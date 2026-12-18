@@ -20,6 +20,10 @@ try {
         if($LASTEXITCODE -ne 0){throw 'VST host build failed'}
         & $cl @flags @includes "$PSScriptRoot\Video.cpp" /FeOtoRoom.Video.exe /link mfplat.lib mfreadwrite.lib mfuuid.lib @lib
         if($LASTEXITCODE -ne 0){throw 'Video encoder build failed'}
+        $world=Join-Path $root 'vendor\World\src'
+        $sources=@(Get-ChildItem -LiteralPath $world -File -Filter '*.cpp' | Sort-Object Name | ForEach-Object FullName)
+        & $cl @flags @includes "/I$world" /LD "$PSScriptRoot\Voice.cpp" @sources /FeOtoRoom.Voice.dll /link @lib
+        if($LASTEXITCODE -ne 0){throw 'Singing voice library build failed'}
     } else {
         & $cl @flags @includes /LD "$root\tests\ClockInstrument.cpp" "/FeClockInstrument.vst3" /link @lib
         if($LASTEXITCODE -ne 0){throw 'Failed to build test clock'}

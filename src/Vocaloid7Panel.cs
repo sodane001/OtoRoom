@@ -89,27 +89,6 @@ public partial class Studio
         if(dlg.ShowDialog(this)==true)_=ConnectVocaloid7(dlg.FileName);
     }
 
-    readonly DockPanel vocaloidRollBar=new(){Height=30,Background=B("#253637"),Visibility=Visibility.Collapsed};
-    readonly TextBlock vocaloidHint=Label("",12,Muted);
-    readonly Button vocaloidOpen=new();
-    FrameworkElement VocaloidRollBar()
-    {
-        vocaloidOpen.Click+=(_,_)=>StartVocaloid7();vocaloidOpen.Height=24;vocaloidOpen.Padding=new(9,0,9,0);
-        vocaloidOpen.Background=B("#2A645C");vocaloidOpen.Cursor=Cursors.Hand;
-        vocaloidRollBar.Put(vocaloidOpen,Dock.Left,4);
-        vocaloidRollBar.Put(Btn("歌詞付き MIDI…",VocaloidMelody,"このメロディを VOCALOID7 に読み込むための MIDI ファイルを作成",116,24,Edge),Dock.Right,4);
-        vocaloidRollBar.Put(vocaloidHint,margin:7);
-        return vocaloidRollBar;
-    }
-    void UpdateVocaloidRoll()
-    {
-        bool use=ClipSelection==null&&Vocaloid7.IsEditor(Item.Generator);
-        vocaloidRollBar.Visibility=use?Visibility.Visible:Visibility.Collapsed;
-        if(!use)return;
-        vocaloidOpen.Content=VocaloidAction;
-        vocaloidHint.Text=VocaloidReady?"下のノートは下書きです。歌詞付き MIDI をエディターで読み込めます。":"未接続です。保存した歌声は再接続すると使えます。";
-        vocaloidHint.ToolTip=vocaloidHint.Text;
-    }
     void VocaloidProperties(Effect fx)
     {
         var host=Audio.Plugins.Get(fx);

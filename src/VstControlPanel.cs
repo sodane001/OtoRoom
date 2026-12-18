@@ -117,6 +117,7 @@ public partial class Studio
             byte[] updated=patch.State;patch.State=old;Checkpoint();patch.State=updated;
         }
         lastRecorded=now;lastRecordedFx=group?fx:null;
+        VocaloidStateChanged(fx);
         UpdateTitle();
     }
     internal bool FlushVst()

@@ -82,11 +82,13 @@ public partial class Studio
         ZoomButtons(a,Timeline);
         Workspace.AddPanel("arrange","タイムライン","\uE8EF",WithTools(Timeline,a),Row());
         var r=Row();
-        RollButtons(r);
+        rollEditTools=r.Put(Row());
+        RollButtons(rollEditTools);
+        r.Put(editorReadOnly);
         GhostToggle(r);
         r.Put(UI.Drop("アイテム ▾",ItemPicker,"編集するアイテムを選択"));
-        NoteUnits(r);
-        r.Put(HintFor(Btn("＋ コード",Chord,"コードを挿入"),"chord"),margin:5);
+        rollEntryTools=r.Put(Row());NoteUnits(rollEntryTools);
+        rollEntryTools.Put(HintFor(Btn("＋ コード",Chord,"コードを挿入"),"chord"),margin:5);
         ZoomButtons(r,Roll);
         var piano=new DockPanel();piano.Put(VoiceControls(true),Dock.Top);piano.Put(VocaloidRollBar(),Dock.Top);piano.Put(Roll);
         Workspace.AddPanel("roll","ピアノロール","\uE8F1",WithTools(piano,r),Row());
@@ -159,7 +161,8 @@ public partial class Studio
         SetRollTool((RollTool)Prefs.NoteTool,false);
         row.Put(Divider());
     }
-    void RollHint()=>Status(Roll.Tool==RollTool.Draw?Hint("クリックで入力　・　右クリックで削除　・　再生","play"):PianoRoll.ToolTitle(Roll.Tool)+"　｜　"+PianoRoll.ToolInfo(Roll.Tool));
+    void RollHint()=>Status(SequencerNotes!=null?"歌声の表示中　｜　音符にマウスを重ねると歌詞と音程を確認できます。ダブルクリックで編集画面を開きます。":
+        Roll.Tool==RollTool.Draw?Hint("クリックで入力　・　右クリックで削除　・　再生","play"):PianoRoll.ToolTitle(Roll.Tool)+"　｜　"+PianoRoll.ToolInfo(Roll.Tool));
     public void SetRollTool(RollTool selected,bool save=true)
     {
         Roll.Tool=selected;if(VocalRoll!=null)VocalRoll.Tool=selected;Prefs.NoteTool=(int)selected;

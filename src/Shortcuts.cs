@@ -125,6 +125,9 @@ public partial class Studio
         Add("newVoice","歌声アイテムを追加","Ctrl+Shift+U",()=>AddSinger());
         Add("voiceRegister","UTAU 音源を読み込んで保存","",RegisterVoice);
         Add("voiceList","UTAU 保存済み音源を開く","",()=>OpenVoices());
+        Add("voiceSolo","歌声だけを試聴・停止","Ctrl+Space",PlayVoiceSelection);
+        Add("previousLyric","UTAU 前の歌詞へ","",()=>{if(Item.Vocal)NavigateLyric(-1);});
+        Add("nextLyric","UTAU 次の歌詞へ","",()=>{if(Item.Vocal)NavigateLyric(1);});
         Add("ustIn","UST を読み込む","",ImportUst);
         Add("ustOut","UST を書き出す","",ExportUst);
         Add("item","楽器アイテムを追加","Ctrl+Shift+T",()=>NewPart());
@@ -250,7 +253,8 @@ public partial class Studio
         if(Keyboard.FocusedElement is Dial&&key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Home)return false;
         if(key==Key.Escape&&mods==ModifierKeys.None&&(Roll.CancelSelection()||VocalRoll.CancelSelection()))return true;
         if(!byGesture.TryGetValue(Gesture(key,mods),out var cmd))return false;
-        if(Score.IsKeyboardFocusWithin&&cmd.Id is "cut" or "paste" or "delete" or "split" or "duplicate" or "up" or "down" or "left" or "right" or "octaveUp" or "octaveDown" or "velocity" or "quantize" or "variation" or "chord" or "pattern")return true;
+        if(Roll.IsKeyboardFocusWithin&&SequencerNotes!=null&&cmd.Id is "all" or "copy")return true;
+        if((Score.IsKeyboardFocusWithin||Roll.IsKeyboardFocusWithin&&SequencerNotes!=null)&&cmd.Id is "cut" or "paste" or "delete" or "split" or "duplicate" or "up" or "down" or "left" or "right" or "octaveUp" or "octaveDown" or "velocity" or "quantize" or "variation" or "chord" or "pattern")return true;
         if(Mouse.Captured!=null&&cmd.Id is not ("play" or "stop"))return false;
         if(!repeated||cmd.Repeat)cmd.Execute();
         return true;

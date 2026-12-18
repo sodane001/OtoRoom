@@ -18,6 +18,11 @@ public static class Ust
         {
             if(tempo==0&&double.TryParse(data.GetValueOrDefault("Tempo"),CultureInfo.InvariantCulture,out double t)&&t>=30&&t<=300)
                 tempo=(int)Math.Round(t);
+            if(title.Equals("SETTING",StringComparison.OrdinalIgnoreCase)){
+                if(Enum.TryParse<VoiceStyle>(data.GetValueOrDefault("OtoRoomVoiceStyle"),true,out var style)&&Enum.IsDefined(style))m.VoiceStyle=style;
+                int strength=Num("OtoRoomExpression",-1);
+                if(strength is >=0 and <=150)m.Expression=strength;
+            }
             if(!int.TryParse(title,out _))return;
             long span=Num("Length",480);
             if(span<=0||span>5000000||time+span>5000000)throw new InvalidDataException("UST のノート長が範囲外です。");
@@ -48,6 +53,8 @@ public static class Ust
     {
         if(!item.Vocal||item.Notes.Count==0)throw new InvalidOperationException("歌声アイテムを選択してください。");
         var text=new StringBuilder("[#VERSION]\r\nUST Version1.2\r\n[#SETTING]\r\nTempo="+bpm+".00\r\nTracks=1\r\nMode2=True\r\n");
+        text.AppendLine("OtoRoomVoiceStyle="+item.VoiceStyle);
+        if(item.Expression.HasValue)text.AppendLine("OtoRoomExpression="+item.Expression);
         int index=0,time=item.From;
         void Write(int len,Note? n=null){
             string lyric=n?.Lyric??(n==null?"R":"あ");
@@ -76,15 +83,27 @@ public partial class Studio
         if(dlg.ShowDialog(this)!=true)return;
         LoadUst(dlg.FileName);
     }
-    void LoadUst(string file)
+    async void LoadUst(string file)
     {
         if(loading!=null||rendering!=null)return;
         try{
             var r=VoiceLibrary.All.FirstOrDefault(v=>v.Id==(Item.Vocal?Item.Singer:defaultSinger))??VoiceLibrary.All[0];
-            var m=Ust.Load(file,r,out int bpm);
-            AddPart(m,Song.GridAt(PositionTick,GridTicks));Workspace.Activate("utau");
+            int at=Song.GridAt(PositionTick,GridTicks);
+            using var cts=loading=new();
+            Busy(true);Status("歌声を準備中　"+Path.GetFileName(file));
+            var (m,bpm)=await Task.Run(()=>{
+                var part=Ust.Load(file,r,out int tempo);
+                if(at+part.End-part.From>Limit)throw new InvalidDataException("配置できる範囲を超えています。");
+                part.Move(at);_ = new VocalLine(part,Song.Frame,cts.Token);
+                return (part,tempo);
+            },cts.Token);
+            cts.Token.ThrowIfCancellationRequested();
+            AddPart(m,at);Workspace.Activate("utau");
             if(bpm!=0&&bpm!=Song.Bpm)Status($"UST　{bpm} BPM　｜　プロジェクトのテンポ {Song.Bpm} BPM に合わせました。");
-        }catch(Exception ex){Error(ex);}
+            if(Audio.VoiceWarning is {} warning)Status(warning);
+        }catch(OperationCanceledException){Status("UST の読み込みを中止しました。");}
+        catch(Exception ex){Error(ex);}
+        finally{loading=null;Busy(false);}
     }
     void ExportUst()
     {

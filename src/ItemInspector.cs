@@ -44,13 +44,17 @@ public partial class Studio
     static string PanLabel(int n)=>n==0?"中央":(n<0?"L ":"R ")+Math.Abs(n);
     void PanControl(int pan,Action<int> set,string title="左右")
         =>Parameter(properties,new(title,-100,100,0),pan,set,Current.Tint,PanLabel);
+    Button? itemLengthButton;
+    MusicItem? lengthTarget;
+    string ItemLengthText(MusicItem m)=>$"{(m.End-m.From)/(double)Bar:0.##} 小節　{(m==Item?SequencerNotes?.Count:null)??m.Notes.Count} 音";
     void ItemProperties()
     {
         var m=Item;string tint=Current.Tint;
         var buttons=properties.Put(new UniformGrid{Columns=2,Height=26});
         buttons.Put(Btn(Position(m.From),()=>MoveItemTo(m),"開始位置　小節.拍.tick",double.NaN,22,Field),margin:1);
         int length=m.End-m.From;
-        buttons.Put(Btn($"{length/(double)Bar:0.##} 小節　{m.Notes.Count} 音",()=>{
+        lengthTarget=m;
+        itemLengthButton=buttons.Put(Btn(ItemLengthText(m),()=>{
             int min=m.Notes.Select(n=>n.End-m.From).DefaultIfEmpty(1).Max();
             if(Number("アイテムの長さ（tick）",Math.Max(1,length),min,Limit-m.From) is int n)
                 Edit(()=>{m.FollowSong=false;m.Tick=m.From;m.Span=n;});

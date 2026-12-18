@@ -96,8 +96,8 @@ public partial class Studio:Window
         }
         if(VocalRoll.IsMouseCaptured)VocalRoll.ScrollSelection();
         if(Roll.IsMouseCaptured)Roll.ScrollSelection();
-        ReceiveTransport();WatchVst();CheckVocaloidDock();
-        SoundBrowser.UpdatePreview();
+        ReceiveTransport();WatchVst();CheckVocaloidDock();PollVocaloidScore();
+        SoundBrowser.UpdatePreview();UpdatePhrasePreview();
         foreach(var m in meters)m.InvalidateVisual();
     }
     public void Status(string text)=>status.Text=text;
@@ -149,7 +149,7 @@ public partial class Studio:Window
         if(Selected.Count>0)ItemFocus=false;
         Roll.InvalidateVisual();Timeline.InvalidateVisual();
         UpdateVocaloidRoll();RefreshVocal();RefreshNoteInspector();Score.SyncSelection();View.InvalidateVisual();UpdateOperationState();
-        selection.Text=Selected.Count==0?$"{Current.Name}  /  {ItemLabel}   {Current.Notes.Count} 音":$"{Selected.Count} ノート選択中";
+        selection.Text=Selected.Count==0?$"{Current.Name}  /  {ItemLabel}   {SequencerNotes?.Count??Current.Notes.Count} 音":$"{Selected.Count} ノート選択中";
         selection.Foreground=B(Current.Tint);
         if(ClipSelection is AudioClip c)selection.Text=c.Name+"　"+c.Seconds.ToString("0.00")+" 秒";
         if(Selected.Count==1)
@@ -335,6 +335,11 @@ public partial class Studio:Window
             bool midi=Path.GetExtension(path).ToLowerInvariant() is ".mid" or ".midi";
             var song=await Task.Run(()=>midi?MidiIO.Read(path):Song.Load(path,cts.Token),cts.Token);
             cts.Token.ThrowIfCancellationRequested();
+            if(song.Tracks.SelectMany(t=>t.Items).Any(m=>m.Vocal&&m.Notes.Count>0)){
+                Status("歌声を準備中　"+Path.GetFileName(path));
+                await Task.Run(()=>WarmVoices(song,cts.Token),cts.Token);
+                cts.Token.ThrowIfCancellationRequested();
+            }
             if(VstRack.Effects(song).Any())
             {
                 Status(Vocaloid7.HasEditor(song)?Vocaloid7.Waiting:"VST を起動中　"+Path.GetFileName(path));

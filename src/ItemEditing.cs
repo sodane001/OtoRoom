@@ -10,7 +10,10 @@ public partial class Studio
         if(track<0||track>=Song.Tracks.Count||number<0||number>=Song.Tracks[track].Items.Count)return;
         Index=track;Current.ActiveItem=number;Selected.Clear();ClipSelection=null;ItemFocus=focus;
         CloseEffectsList();RefreshAll();Timeline.Reveal();Roll.Center();
-        if(reveal){Roll.Start=Item.From/Bar*Bar;Timeline.Follow(Item.From);}
+        if(reveal){
+            Roll.Start=(SequencerNotes?.FirstOrDefault()?.Tick??(Item.Vocal?Item.Notes.MinBy(n=>n.Tick)?.Tick:null)??Item.From)/Bar*Bar;
+            Timeline.Follow(Item.From);
+        }
         Status($"アイテム　{ItemLabel}　｜　{Item.Instrument}　{Item.Notes.Count} 音　{Item.Effects.Count} エフェクト");
     }
     static void PutPart(Track t,MusicItem part)
@@ -26,7 +29,7 @@ public partial class Studio
         if(!part.Listed||part.End<=at)part.Span=Math.Min(Bar*Prefs.ItemBars,Limit-at);
         Checkpoint();Index=track;ClipSelection=null;ItemFocus=true;Selected.Clear();
         PutPart(Current,part);Commit();Roll.Center();
-        if(reveal){Roll.Start=at/Bar*Bar;Timeline.Reveal();Timeline.Follow(at);}
+        if(reveal){Roll.Start=(part.Vocal?part.Notes.MinBy(n=>n.Tick)?.Tick??at:at)/Bar*Bar;Timeline.Reveal();Timeline.Follow(at);}
         Status("アイテムを追加　"+ItemLabel+"　"+Position(at));
     }
     public void NewPart(int sound=-1,int? position=null)

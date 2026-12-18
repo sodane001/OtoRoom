@@ -8,9 +8,31 @@ public sealed class PianoRoll(Studio s):Board(s)
     protected override double Scale=>Math.Max(118,(W-Gutter)/4)*zoom;
     double zoom=1;
     public int Top=81;
+    internal void OpenVocalView(PianoRoll? previous=null)
+    {
+        if(!Singing||!IsVisible||DisplayNotes.Count==0)return;
+        if(previous!=null&&previous!=this&&T.Item.Vocal){
+            Start=previous.Start;zoom=previous.zoom;Top=previous.Top;vocalRows=previous.vocalRows;
+        }else Center();
+        if(DisplayNotes.Count>0){
+            int low=DisplayNotes.Min(n=>n.Pitch),high=DisplayNotes.Max(n=>n.Pitch);
+            if(high-low<Rows)Top=Math.Clamp(Top,high,Math.Min(127,low+Rows-1));
+            else if(!DisplayNotes.Any(n=>n.Tick<Last&&n.End>Start&&n.Pitch<=Top&&n.Pitch>Top-Rows))Center();
+        }
+        var n=!Mirrored?S.Selected.MinBy(t=>t.Tick):null;
+        if(n==null&&!DisplayNotes.Any(t=>t.Tick<Last&&t.End>Start&&t.Pitch<=Top&&t.Pitch>Top-Rows))
+            n=DisplayNotes.MinBy(t=>t.Tick);
+        if(n!=null)Reveal(n);
+        InvalidateVisual();
+    }
     bool centerWhenVisible;
-    double RowH=>T.Item.Vocal?Math.Clamp(Math.Floor((Line-Ruler)/13),14,22):Math.Clamp(Math.Floor((Line-Ruler)/14),11,15);
-    double Line=>H-(H>200?56:0);
+    bool Mirrored=>this==S.Roll&&S.SequencerNotes!=null;
+    bool Singing=>T.Item.Vocal||Mirrored;
+    IReadOnlyList<Note> DisplayNotes=>this==S.Roll?S.SequencerNotes??T.Notes:T.Notes;
+    int vocalRows=14;
+    double RowH=>Singing?Math.Clamp(Math.Floor((Line-Ruler)/vocalRows),13,22):Math.Clamp(Math.Floor((Line-Ruler)/14),11,15);
+    double Line=>H-(H>(Singing?245:200)?56:0);
+    internal bool InView(Note n)=>n.Pitch<=Top&&n.Pitch>Top-Rows&&n.Tick<Last&&n.End>Start;
     int Rows=>Math.Max(1,(int)((Line-Ruler)/RowH));
     public bool Ghost;
     public RollTool Tool=RollTool.Draw;
@@ -33,9 +55,9 @@ public sealed class PianoRoll(Studio s):Board(s)
     protected override void OnRenderSizeChanged(SizeChangedInfo size)
     {
         base.OnRenderSizeChanged(size);
-        if(!size.HeightChanged||size.PreviousSize.Height<=0||!IsVisible||!T.Item.Vocal||mode!=""||IsMouseCaptured)return;
-        if(T.Notes.Count==0)return;
-        int low=T.Notes.Min(n=>n.Pitch),high=T.Notes.Max(n=>n.Pitch);
+        if(!size.HeightChanged||size.PreviousSize.Height<=0||!IsVisible||!Singing||mode!=""||IsMouseCaptured)return;
+        if(DisplayNotes.Count==0)return;
+        int low=DisplayNotes.Min(n=>n.Pitch),high=DisplayNotes.Max(n=>n.Pitch);
         if(high-low>=Rows&&S.Selected.Count>0){low=S.Selected.Min(n=>n.Pitch);high=S.Selected.Max(n=>n.Pitch);}
         if(high-low<Rows)Top=Math.Clamp(Top,high,Math.Min(127,low+Rows-1));
     }
@@ -49,11 +71,12 @@ public sealed class PianoRoll(Studio s):Board(s)
     public void Center()
     {
         centerWhenVisible=!IsVisible||H<=Ruler;
-        int center=T.Notes.Count==0?(T.Drums?43:65):(int)Math.Round(T.Notes.Average(n=>n.Pitch));
-        if(T.Drums&&T.Notes.All(n=>n.Pitch>=35))center=Math.Max(center,34+(Rows+1)/2);
+        if(Singing)vocalRows=DisplayNotes.Count==0?14:Math.Clamp(DisplayNotes.Max(n=>n.Pitch)-DisplayNotes.Min(n=>n.Pitch)+2,14,20);
+        int center=DisplayNotes.Count==0?(T.Drums?43:65):(int)Math.Round(DisplayNotes.Average(n=>n.Pitch));
+        if(T.Drums&&DisplayNotes.All(n=>n.Pitch>=35))center=Math.Max(center,34+(Rows+1)/2);
         int top=center+Rows/2;
-        if(T.Notes.Count>0){
-            int low=T.Notes.Min(n=>n.Pitch),high=T.Notes.Max(n=>n.Pitch);
+        if(DisplayNotes.Count>0){
+            int low=DisplayNotes.Min(n=>n.Pitch),high=DisplayNotes.Max(n=>n.Pitch);
             if(high-low<Rows)top=Math.Clamp(top,high,low+Rows-1);
         }
         Top=Math.Clamp(top,Math.Min(127,Rows-1),127);InvalidateVisual();
@@ -89,29 +112,46 @@ public sealed class PianoRoll(Studio s):Board(s)
         d.PushClip(new RectangleGeometry(new Rect(Gutter,Ruler,Math.Max(0,W-Gutter),H)));
         foreach(var other in (Ghost?Song.Tracks.SelectMany(t=>t.Items):T.Items).Where(m=>m!=T.Item&&m.Drums==T.Drums))
             foreach(var n in other.Notes)if(n.End>=Start&&n.Tick<Last)d.Rect("#444D5B",X(n.Tick),Y(n.Pitch)+2,n.Length*Pixels-1,RowH-4,2);
-        foreach(var n in T.Notes)
+        var voice=T.Item.Vocal?S.Audio.VoiceOf(T.Item):null;
+        foreach(var n in DisplayNotes)
         {
             if(n.Tick>=Last||n.End<Start||n.Pitch>Top||n.Pitch<Top-Rows)continue;
             double x=X(n.Tick)+.5,y=Y(n.Pitch)+1,w=Math.Max(3,n.Length*Pixels-1.5);
             bool sel=S.Selected.Contains(n);
-            d.Rect(sel?"#F5FAFF":T.Tint,x,y,w,RowH-2,2.5);
+            bool missing=voice?.Missing.Contains(n)==true;
+            d.Rect(sel?"#F5FAFF":missing?"#F39B91":Mirrored?S.SequencerColor(n):T.Item.Vocal&&VoiceCurve.Rest(n)?"#929AA5":T.Tint,x,y,w,RowH-2,2.5);
+            if(missing)d.Rect("#D33036",x,y+RowH-4,w,2,0);
             d.Rect("#48081120",x,y+RowH-4,w,2,1);
-            if(T.Item.Vocal&&w>5&&(n.Detune!=0||n.Vibrato!=0||n.Slide!=0)){
-                double prev=0;
-                var stroke=new Pen(B("#AFEF739E"),1.45);
-                for(int i=0;i<=Math.Min(w,300);i+=2){
-                    double u=i/Math.Min(w,300);
-                    double shift=n.Detune+n.Slide*Math.Exp(-10*u)+(u>.36?n.Vibrato*Math.Sin(u*Math.Tau*5):0);
-                    double py=y+RowH*.5-Math.Clamp(shift/100,-4,4)*RowH;
-                    if(i>0)d.DrawLine(stroke,new Point(x+w*(i-2)/Math.Min(w,300),prev),new Point(x+w*u,py));
-                    prev=py;
+            if(T.Item.Vocal&&w>5&&!VoiceCurve.Rest(n)){
+                var detail=voice?.Curves.GetValueOrDefault(n);
+                var curve=detail is {Curve.Duration:>0}?detail.Value.Curve:VoiceCurve.Create(T.Item,n,null,null,Song.Frame(n.End)-Song.Frame(n.Tick));
+                if(curve.Auto>0||n.Detune!=0||n.Vibrato!=0||n.Slide!=0){
+                    double seconds=curve.Duration/(double)Synth.Rate;
+                    double pre=detail is {Joined:true}?Math.Min(.055,detail.Value.Early/(double)Synth.Rate):0;
+                    var path=new StreamGeometry();
+                    using(var context=path.Open()){
+                        int segments=Math.Clamp((int)Math.Ceiling(w*.65),6,360);
+                        for(int i=0;i<=segments;i++){
+                            double t=(seconds+pre)*i/segments-pre;
+                            double shift=curve.Cents(t,pre>0);
+                            double py=y+RowH*.74-Math.Clamp(shift*.01,-12,12)*RowH;
+                            var point=new Point(x+w*t/seconds,py);
+                            if(i==0)context.BeginFigure(point,false,false);else context.LineTo(point,true,false);
+                        }
+                    }
+                    d.DrawGeometry(null,new Pen(B("#B5FFB5DA"),2.1),path);
+                    d.DrawGeometry(null,new Pen(B("#D59A2255"),1.05),path);
                 }
             }
-            bool lyrics=T.Item.Vocal&&S.Prefs.ShowLyrics;
-            if(lyrics&&w>=12&&w<22){
+            bool lyrics=Mirrored||T.Item.Vocal&&S.Prefs.ShowLyrics;
+            if(lyrics&&w>=8&&w<23){
                 string word=n.Lyric??"あ";
-                if(word.Length>0)d.Txt(System.Globalization.StringInfo.GetNextTextElement(word),x+1.5,y+(RowH-2)*.5,Math.Min(12,w-3),Dark,true,max:w-2);
-            }else if(w>=20)d.Txt(lyrics?n.Lyric??"あ":KeyName(n.Pitch,T.Drums),x+4,y+(RowH-2)*.5,T.Item.Vocal?12:10,Dark,true,max:w-6);
+                if(word.Length>0)d.Txt(System.Globalization.StringInfo.GetNextTextElement(word),x+1,y+(RowH-2)*.47,Math.Min(12,w-2),Dark,true,max:w-1);
+            }else if(w>=20){
+                bool named=lyrics&&Singing&&w>=((n.Lyric?.Length??1)<=1?49:66);
+                d.Txt(lyrics?n.Lyric??"あ":KeyName(n.Pitch,T.Drums),x+4,y+(RowH-2)*.47,Singing?12:10,Dark,true,max:w-(named?33:6));
+                if(named)d.Txt(KeyName(n.Pitch),x+w-27,y+(RowH-2)*.48,10,"#394853",true,max:25);
+            }
         }
         if(mode is "box" or "time" && ranged)
         {
@@ -129,12 +169,14 @@ public sealed class PianoRoll(Studio s):Board(s)
             d.Rect("#2A2F38",0,Line+1,Gutter-1,H-Line);
             d.Txt("ベロシティ",6,Line+15,10.5,Muted);
             for(int i=Start/Pulse*Pulse;i<=Last;i+=Pulse)if(i>=Start)d.Rect("#303540",X(i),Line+1,1,H-Line);
-            foreach(var n in T.Notes)if(n.Tick>=Start&&n.Tick<Last)
+            foreach(var n in DisplayNotes)if(n.Tick>=Start&&n.Tick<Last)
             {
                 double h=(H-Line-9)*n.Velocity/127;
-                d.Rect(S.Selected.Contains(n)?Ink:T.Tint,X(n.Tick)+1,H-h,5,h,2);
+                d.Rect(S.Selected.Contains(n)?Ink:Mirrored?S.SequencerColor(n):T.Tint,X(n.Tick)+1,H-h,5,h,2);
             }
         }
+        if(T.Item.Vocal&&S.Audio.PhraseTick is int tick&&tick>=Start&&tick<Last)
+            d.Rect(Accent,X(tick),Ruler,1.5,H-Ruler);
     }
     string mode="";
     Point origin,last;
@@ -144,11 +186,35 @@ public sealed class PianoRoll(Studio s):Board(s)
     Note? hit;
     Dictionary<Note,Note> initial=[];
     HashSet<Note> prior=[];
-    Note? Find(Point p)=>T.Notes.LastOrDefault(n=>n.Pitch==Pitch(p.Y)&&n.Tick<=Time(p.X)&&X(n.End)+1>=p.X);
+    Note? Find(Point p,bool projection=false)
+    {
+        int pitch=Pitch(p.Y),tick=Time(p.X);
+        var notes=projection?DisplayNotes:T.Notes;
+        for(int i=notes.Count-1;i>=0;i--){
+            var n=notes[i];
+            if(n.Pitch==pitch&&n.Tick<=tick&&X(n.End)+1>=p.X)return n;
+        }
+        return null;
+    }
+    string? LyricHint(Note? n)
+    {
+        if(!Singing||n==null)return null;
+        string lyric=n.Lyric??(Mirrored?"":"あ");
+        if(lyric.Length==0)lyric="歌詞なし";
+        string source=Mirrored?S.SequencerSource(n):
+            S.Audio.VoiceOf(T.Item)?.Missing.Contains(n)==true?"原音なし　・　歌詞または原音を確認してください":T.Item.SingerName;
+        return $"{lyric}　　{KeyName(n.Pitch)}\n{Song.Position(n.Tick)}　・　{n.Length} tick　・　ベロシティ {n.Velocity}\n{source}";
+    }
+    protected override void OnMouseLeave(MouseEventArgs e)
+    {
+        base.OnMouseLeave(e);ToolTip=null;
+    }
     void BeginEdit(){if(!changed){S.Checkpoint();changed=true;}}
     protected override void Down(Point p,MouseButtonEventArgs e)
     {
         if(e.ChangedButton is not (MouseButton.Left or MouseButton.Right))return;
+        ToolTip=null;
+        if(Mirrored&&e.ClickCount==2&&e.ChangedButton==MouseButton.Left){_=S.ConnectVocaloid7();e.Handled=true;return;}
         if(e.ClickCount==2&&e.ChangedButton==MouseButton.Left&&T.Item.Vocal&&Tool!=RollTool.Erase&&p.X>=Gutter&&p.Y<Line&&Find(p) is {} n){S.EditLyric(n);e.Handled=true;return;}
         if(Press(p,e.ChangedButton,Keyboard.Modifiers))CaptureMouse();
         e.Handled=true;
@@ -157,6 +223,15 @@ public sealed class PianoRoll(Studio s):Board(s)
     {
         if(p.Y<Ruler||p.Y>=H||mode!="")return false;
         S.ItemFocus=false;
+        if(Mirrored){
+            if(button==MouseButton.Left&&p.X>=Gutter){
+                int tick=Time(p.X);
+                var note=DisplayNotes.FirstOrDefault(n=>n.Tick<=tick&&tick<n.End&&(p.Y>=Line||n.Pitch==Pitch(p.Y)));
+                S.Seek(note?.Tick??tick,this);
+                if(note!=null)S.Status($"VOCALOID7　｜　{note.Lyric}　{KeyName(note.Pitch)}　・　{note.Length} tick　｜　ダブルクリックで編集画面へ");
+            }
+            return false;
+        }
         if(S.ClipSelection!=null)S.SelectAudio(null);
         add=modifiers.HasFlag(ModifierKeys.Control);remove=modifiers.HasFlag(ModifierKeys.Alt);
         pitch=Pitch(p.Y);origin=last=p;anchor=Time(p.X);changed=ranged=false;
@@ -261,7 +336,13 @@ public sealed class PianoRoll(Studio s):Board(s)
         Point previous=last;last=p;
         if(mode=="")
         {
-            var n=Find(p);
+            var n=Find(p,true);
+            var hint=p.Y>=Ruler&&p.Y<Line&&p.X>=Gutter?LyricHint(n):null;
+            if((ToolTip as string)!=hint)ToolTip=hint;
+            if(Mirrored){
+                Cursor=p.X<Gutter?Cursors.Arrow:n!=null?Cursors.Hand:Cursors.SizeWE;
+                return;
+            }
             Cursor=p.X<Gutter?Cursors.Hand:p.Y>=Line?Cursors.SizeNS:
                 Tool==RollTool.Erase?Cursors.No:Tool==RollTool.Time?Cursors.SizeWE:Tool==RollTool.Box?Cursors.Cross:
                 n==null?(Tool==RollTool.Select?Cursors.Arrow:Cursors.Cross):p.X>=X(n.End)-Math.Min(7,n.Length*Pixels*.33)?Cursors.SizeWE:Cursors.SizeAll;

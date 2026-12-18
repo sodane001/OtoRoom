@@ -65,7 +65,7 @@ public partial class Studio
             };
             case "items":
                 return Page(a,t.Items.Select((v,i)=>(object)new{item=i,name=v.Name,tags=v.Tags,tick=v.From,length=v.End-v.From,notes=v.Notes.Count,type=v.Vocal?"voice":v.Generator!=null?"plugin":"instrument",
-                        sound=v.Sound,instrument=v.Instrument,singer=v.Singer,plugin=v.Generator?.External?.Id,enabled=v.Generator?.Enabled,connected=v.Generator!=null&&Audio.Plugins.Get(v.Generator) is {Healthy:true},followSong=v.WholeSong,viewColor=v.ViewColor,light=v.ViewLight??t.ViewLight,drums=v.Drums,
+                        sound=v.Sound,instrument=v.Instrument,singer=v.Singer,voiceStyle=v.VoiceStyle.ToString().ToLowerInvariant(),expression=v.Expression??100,plugin=v.Generator?.External?.Id,enabled=v.Generator?.Enabled,connected=v.Generator!=null&&Audio.Plugins.Get(v.Generator) is {Healthy:true},followSong=v.WholeSong,viewColor=v.ViewColor,light=v.ViewLight??t.ViewLight,drums=v.Drums,
                         gain=v.Gain,pan=v.Pan,mute=v.Mute,effects=v.Effects.Count})
                     .Concat(t.Clips.Select((c,i)=>new{clip=i,type="audio",name=c.Name,tags=c.Tags,tick=c.Tick,length=Song.Ticks(c.Frames),frames=c.Frames,@in=c.In,
                         gain=c.Gain,pan=c.Pan,mute=c.Mute,fadeIn=c.FadeIn,fadeOut=c.FadeOut,seconds=c.Seconds,format=c.Source.Type,sourceFrames=c.Source.Frames,effects=c.Effects.Count})));

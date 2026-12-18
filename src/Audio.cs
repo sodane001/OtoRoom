@@ -16,6 +16,8 @@ public sealed partial class Synth:ISampleProvider,IDisposable
     Dictionary<Effect,EffectUnit> units=[];
     public readonly VstRack Plugins=new();
     public string? VoiceWarning {get;private set;}
+    Dictionary<MusicItem,VocalLine> vocals=[];
+    internal VocalLine? VoiceOf(MusicItem item)=>vocals.GetValueOrDefault(item);
     Channel? preview;
     int previewTime,previewFrames,previewSound=-1;
     public readonly float[] Peaks=new float[66];
@@ -35,6 +37,9 @@ public sealed partial class Synth:ISampleProvider,IDisposable
     int frame,end,pulse=Beat,numerator=4;
     public int Tick {get{lock(gate)return (int)Math.Round(frame/samplesPerTick);}}
     public int PreviewSound {get{lock(gate)return preview==null?-1:previewSound;}}
+    internal const int PhrasePreview=-5;
+    int phraseBase;
+    internal int PhraseTick {get{lock(gate)return preview!=null&&previewSound==PhrasePreview?(int)Math.Round((previewTime+phraseBase)/samplesPerTick):-1;}}
     public bool Audible {get{lock(gate)return Playing||preview!=null;}}
     int Frame(int tick)=>(int)Math.Round(tick*samplesPerTick);
 
@@ -44,6 +49,7 @@ public sealed partial class Synth:ISampleProvider,IDisposable
         readonly VocalLine? singer;
         readonly VstInstrument? generator;
         public VstInstrument? Generator=>generator;
+        public bool IsVocal=>singer!=null;
         readonly List<Voice> active=[];
         readonly (AudioClip Clip,int At,EffectUnit[] Rack)[] clips;
         readonly float[] clipBuffer=new float[Block*2];
@@ -161,6 +167,7 @@ public sealed partial class Synth:ISampleProvider,IDisposable
         foreach(var t in song.Tracks.Where(t=>!t.Mute&&(!solo||t.Solo)&&t.Volume>0))
             foreach(var part in t.Items.Where(m=>m.Vocal&&!m.Mute&&m.Gain>0&&m.Notes.Count>0))
                 sung[part]=new VocalLine(part,song.Frame,token);
+        vocals=sung;
         VoiceWarning=sung.Values.Select(v=>v.Warning).FirstOrDefault(w=>w!=null);
         Plugins.Prepare(song,token);
         lock(gate)
@@ -224,8 +231,11 @@ public sealed partial class Synth:ISampleProvider,IDisposable
     static int DemoClock(int ticks)=>(int)Math.Round(ticks*Rate*.5/Beat);
     void StartPreview(Track t,int samples,int sound,bool live)
     {
+        if(t.Item.Vocal){
+            if(Playing)Pause();else StopPreview();
+        }
         var sung=t.Item.Vocal?new VocalLine(t.Item,DemoClock):null;
-        if(sound==-4&&sung?.Warning is {} warning)throw new InvalidDataException(warning);
+        if(sound==BankPreview&&sung?.Warning is {} warning)throw new InvalidDataException(warning);
         if(live)Device();
         lock(gate)
         {
@@ -241,11 +251,33 @@ public sealed partial class Synth:ISampleProvider,IDisposable
         if(Vocaloid7.IsEditor(track.Item.Generator))return;
         if(track.Item.Generator!=null)sample.Item.Generator=track.Item.Generator;
         if(track.Item.Vocal){
+            sample.Item.VoiceStyle=track.Item.VoiceStyle;sample.Item.Expression=track.Item.Expression;
             sample.Item.Singer=track.Item.Singer;sample.Item.SingerName=track.Item.SingerName;
             var n=sample.Notes[0];n.Lyric=source?.Lyric??"あ";n.Length=Beat;n.Vibrato=source?.Vibrato??0;n.Slide=source?.Slide??0;n.Detune=source?.Detune??0;
         }
         StartPreview(sample,Rate,-1,live);
     }
+    // Preview the chosen notes dry, without the track's insert effects,
+    // overlapping items, metronome, or the VOCALOID monitor. Leave transport time intact.
+    internal void AuditionPhrase(Song song,MusicItem item,IEnumerable<Note> notes,bool live=true)
+    {
+        if(!item.Vocal)return;
+        var part=new MusicItem{Singer=item.Singer,SingerName=item.SingerName,VoiceStyle=item.VoiceStyle,Expression=item.Expression,
+            Notes=notes.OrderBy(n=>n.Tick).Select(n=>n.Copy()).ToList()};
+        if(part.Notes.Count==0)return;
+        Pause();
+        int origin=Math.Max(0,song.Frame(part.Notes[0].Tick)-Rate/8);
+        int Time(int tick)=>song.Frame(tick)-origin;
+        var line=new VocalLine(part,Time);
+        if(line.Warning is {} problem)throw new InvalidDataException(problem);
+        var channel=new Channel(64,new Track{Volume=100},Time,_=>[],part,vocal:line);
+        if(live)Device();
+        lock(gate){
+            preview=channel;previewTime=0;previewFrames=Time(part.End);
+            phraseBase=origin;previewSound=PhrasePreview;
+        }
+    }
+    internal const int BankPreview=-4;
     public void AuditionVoice(VoiceRef voice,bool live=true)
     {
         var bank=VoiceLibrary.Get(voice.Id);
@@ -260,7 +292,7 @@ public sealed partial class Synth:ISampleProvider,IDisposable
                 bank.Aliases.FirstOrDefault(a=>a is not ("R" or "r" or "休"))??throw new InvalidDataException("試聴できる原音がありません。");
             track.Add(i*60,pitch,i==4?110:60,100);track.Notes[^1].Lyric=lyric;
         }
-        StartPreview(track,Rate*2,-4,live);
+        StartPreview(track,Rate*2,BankPreview,live);
     }
     public void Audition(int sound,bool live=true)
     {
@@ -320,7 +352,7 @@ public sealed partial class Synth:ISampleProvider,IDisposable
                     if(Click)Metronome(buffer,offset,length);
                     frame+=length;
                 }
-                else if(monitorEditors){
+                else if(monitorEditors&&preview?.IsVocal!=true){
                     foreach(var track in tracks){
                         float peak=track.Monitor(temporary,buffer,offset,frame,length);
                         Peaks[track.Index]=Math.Max(Peaks[track.Index],peak);

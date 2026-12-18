@@ -11,7 +11,7 @@ foreach ($script in Get-ChildItem -LiteralPath 'tests','native' -File -Filter '*
 }
 dotnet run --project tests -c Release -- samples
 Confirm-BuildStep
-foreach ($suite in 'extended','mcp','vocaloid7','utau','dock'){
+foreach ($suite in 'extended','mcp','vocaloid7','utau','voice8','dock'){
     dotnet run --project tests -c Release --no-build -- $suite
     Confirm-BuildStep
 }
@@ -27,6 +27,7 @@ Copy-Item -LiteralPath "$core\THIRD-PARTY-NOTICES.TXT" -Destination build/OtoRoo
 Copy-Item -LiteralPath "$desktop\LICENSE" -Destination build/OtoRoom/licenses/WindowsDesktop.txt
 Copy-Item -LiteralPath installer/NAudio.txt,installer/NLayer.txt,installer/Bravura.txt -Destination build/OtoRoom/licenses/
 Copy-Item -LiteralPath vendor/pluginterfaces/LICENSE.txt -Destination build/OtoRoom/licenses/VST3.txt
+Copy-Item -LiteralPath vendor/World/LICENSE.txt -Destination build/OtoRoom/licenses/World.txt
 $exampleDir = 'build/OtoRoom/VST サンプル'
 New-Item -ItemType Directory -Path $exampleDir -Force | Out-Null
 foreach ($name in 'RoomTrim','RoomKeys'){
@@ -59,7 +60,7 @@ $source = "OtoRoom-$version-Source.zip"
 $zipPath = Join-Path $PSScriptRoot "dist/$source"
 $inputs = @(Get-Item -LiteralPath '.gitignore','README.md','build.ps1' -Force)
 $inputs += @(Get-ChildItem -LiteralPath 'assets','installer','native','src','tests','tests/fixtures' -File)
-$inputs += @(Get-ChildItem -LiteralPath vendor/pluginterfaces -Recurse -File)
+$inputs += @(Get-ChildItem -LiteralPath vendor/pluginterfaces,vendor/World -Recurse -File)
 $handle = [System.IO.File]::Create($zipPath)
 try {
     $archive = [System.IO.Compression.ZipArchive]::new($handle,[System.IO.Compression.ZipArchiveMode]::Create)

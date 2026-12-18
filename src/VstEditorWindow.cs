@@ -59,6 +59,22 @@ internal sealed class VstEditorWindow
     internal static (int W,int H) SizeOf(nint h)=>GetClientRect(h,out var r)?(r.Right,r.Bottom):(0,0);
     static bool Owned(nint h,int pid)=>h!=0&&pid>0&&GetWindowThreadProcessId(h,out var actual)!=0&&actual==pid;
 
+    // Only query the sequencer state when its own modal dialogs have closed.
+    // A WPF editor embedded as a child can stay enabled during an owned dialog.
+    internal static bool DialogOpen(int pid)
+    {
+        bool found=false;
+        EnumWindows((h,_)=>{
+            if(!Owned(h,pid)||!IsWindowVisible(h))return true;
+            var name=new StringBuilder(200);GetClassName(h,name,name.Capacity);
+            string type=name.ToString();
+            if(type=="#32770"||GetParent(h)!=0&&type.StartsWith("HwndWrapper[",StringComparison.Ordinal)&&(GetWindowLongW(h,Extended)&0x80)==0){
+                found=true;return false;
+            }
+            return true;
+        },0);
+        return found;
+    }
     internal static nint FindMain(int pid)
     {
         nint result=0;

@@ -3,7 +3,7 @@ namespace OtoRoom;
 
 // Ticks stay in project time, so moving a whole item keeps all its notes in sync
 // with the timeline, piano roll, score and the audio engine.
-public sealed class MusicItem
+public sealed partial class MusicItem
 {
     public string Name {get;set;}="";
     public string Tags {get;set;}="";
@@ -44,6 +44,7 @@ public sealed class MusicItem
         foreach(var n in Notes)n.Tick+=delta;
     }
     public bool Valid(int duration)=>Name is {Length:<=128}&&Tags is {Length:<=100}&&
+        Enum.IsDefined(VoiceStyle)&&Expression is null or >=0 and <=150&&
         Singer is {Length:<=150}&&SingerName is {Length:<=128}&&Sound>=0&&Sound<Sounds.Length&&
         ViewColor>=-1&&ViewColor<StageColors.Length&&Tick>=0&&Tick<=duration&&Span>=0&&Span<=duration-Tick&&
         Gain is >=0 and <=200&&Pan is >=-100 and <=100&&

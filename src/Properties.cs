@@ -98,6 +98,11 @@ public partial class Studio
                 var vocal=properties.Put(new UniformGrid{Columns=2,Height=28});
                 vocal.Put(UI.Drop("歌声音源 ▾",SingerMenu),margin:1);
                 vocal.Put(Btn("UTAU で編集",()=>Workspace.Activate("utau"),null,double.NaN,24,Edge),margin:1);
+                var tuning=properties.Put(new DockPanel{Height=26});
+                tuning.Put(Label("自動調声",12,Muted)).Width=81;
+                string value=StyleName(Item.VoiceStyle)+(Item.VoiceStyle==VoiceStyle.Manual?"":$"　{Item.Expression??100}%");
+                var menu=tuning.Put(UI.Drop(value+"  ▾",VoiceStyleMenu,"歌声の自動調声と試聴"));
+                menu.Background=B(Field);menu.Height=22;
             }
             ItemProperties();
         }

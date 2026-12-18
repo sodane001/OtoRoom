@@ -15,13 +15,16 @@ public sealed class VstPatch
     public string Name {get;set;}="";
     public string Vendor {get;set;}="";
     public byte[] State {get;set;}=[];
+    [JsonInclude,JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    internal VocaloidReference? ScoreReference {get;set;}
     [JsonIgnore] public bool Instrument=>Id.StartsWith("VST3i:");
     [JsonIgnore] public string Format=>Instrument||Id.StartsWith("VST3:")?"VST3":"VST2";
     public bool Valid()=>Id is {Length:>5 and <=256}&&(Instrument||Id.StartsWith("VST3:")||Id.StartsWith("VST2:"))
-        &&Name is {Length:>0 and <=512}&&Vendor is {Length:<=512}&&State is {Length:<8388608};
+        &&Name is {Length:>0 and <=512}&&Vendor is {Length:<=512}&&State is {Length:<8388608}
+        &&(ScoreReference==null||Id==Vocaloid7.ClassId&&ScoreReference.Valid());
     // Snapshots share immutable opaque state. A subsequent edit replaces the byte array.
     internal object Identity {get;set;}=new();
-    public VstPatch Copy()=>new(){Id=Id,Name=Name,Vendor=Vendor,State=State};
+    public VstPatch Copy()=>new(){Id=Id,Name=Name,Vendor=Vendor,State=State,ScoreReference=ScoreReference};
 }
 public sealed record VstRegistration(string Id,string Key,string Name,string Vendor,string Path,string Hash)
 {
@@ -159,7 +162,7 @@ public sealed class VstSession:IDisposable
             if(Environment.TickCount64>=end)throw new TimeoutException(Sequencer?"VOCALOID7 の応答がありません。ヤマハの確認画面やボイスバンクを確認して再接続してください。":"プラグインの応答がありません。");
         }
     }
-    BinaryReader Request(int op,Action<BinaryWriter>? write=null,CancellationToken token=default)
+    BinaryReader Request(int op,Action<BinaryWriter>? write=null,CancellationToken token=default,bool forDisplay=false)
     {
         lock(sync)
         {
@@ -176,7 +179,7 @@ public sealed class VstSession:IDisposable
             try{
                 if(op==0){map.Write(1096,Sequencer?1:0);EnableTransport(Sequencer);started=process.Start();}
                 else command.Set();
-                int timeout=op switch{0 or 4 when Sequencer=>180000,0 or 4 or 9=>15000,3 when Sequencer=>15000,_=>3000};
+                int timeout=op switch{0 or 4 when Sequencer=>180000,0 or 4 or 9=>15000,3 when Sequencer=>forDisplay?900:15000,_=>3000};
                 Wait(timeout,token);
             }
             catch(TimeoutException)when(Sequencer&&op==3){replyPending=true;throw;}
@@ -255,17 +258,19 @@ public sealed class VstSession:IDisposable
         using var r=Request(8,w=>{w.Write(id);Write(w,value);});
         var x=r.ReadDouble();return x is >=0 and <=1?x:null;
     }
-    public byte[] Snapshot(CancellationToken token=default)
+    public byte[] Snapshot(CancellationToken token=default,bool forDisplay=false)
     {
+        if(forDisplay&&!Monitor.TryEnter(sync))throw new IOException("VST は処理中です。");
+        if(!forDisplay)Monitor.Enter(sync);
         capturing=true;
         try{
-            using var r=Request(3,token:token);
+            using var r=Request(3,token:token,forDisplay:forDisplay);
             var state=Read(r);
             if(Sequencer&&(state.Length<16||BitConverter.ToInt32(state,4)==0&&BitConverter.ToInt32(state,8)==0))
                 throw new InvalidDataException("VOCALOID7 のシーケンスが空です。専用画面でも保存してください。");
             return state;
         }
-        finally{capturing=false;}
+        finally{capturing=false;Monitor.Exit(sync);}
     }
     public bool OpenEditor(bool show=true,CancellationToken token=default)
     {

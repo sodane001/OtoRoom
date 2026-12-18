@@ -56,7 +56,7 @@ public static class VocaloidMidi
 
 public partial class Studio
 {
-    void VocaloidLyrics()
+    async void VocaloidLyrics()
     {
         if(ClipSelection!=null||Item.Drums||Item.Notes.Count==0){
             Status("先にメロディを選択してください。");return;
@@ -65,18 +65,18 @@ public partial class Studio
         if(Selected.Count==1)notes=notes.SkipWhile(n=>!Selected.Contains(n)).ToList();
         var panel=new StackPanel();
         panel.Put(Label($"先頭 {Position(notes[0].Tick)}　・　対象 {notes.Count} 音",13,Accent,true));
-        var info=panel.Put(Label("ひらがなは自動で区切ります。スペースで区切ると 1 区切りを 1 音に割り当てます。",12,Muted));
+        var info=panel.Put(Label(Item.Vocal?"かなを音符ごとに区切ります。連続音の原音名は [a か] のように指定します。":"ひらがなは自動で区切ります。スペースで区切ると 1 区切りを 1 音に割り当てます。",12,Muted));
         info.TextWrapping=TextWrapping.Wrap;info.Margin=new(0,6,0,9);
-        var text=panel.Put(new TextBox{Height=32,MaxLength=8000,Text=string.Join(" ",notes.Select(n=>n.Lyric??"")).Trim()});
+        var text=panel.Put(new TextBox{Height=32,MaxLength=8000,Text=Item.Vocal?KeepWords(notes.Select(n=>n.Lyric??"あ")):string.Join(" ",notes.Select(n=>n.Lyric??"")).Trim()});
         var count=panel.Put(Label("",12,Muted));count.Margin=new(0,8,0,0);
         void Update(){
-            var words=Kana.Split(text.Text);
+            var words=Item.Vocal?Kana.SingingWords(text.Text,VoiceLibrary.Get(Item.Singer),notes[0].Pitch):Kana.Split(text.Text);
             count.Text=$"{words.Length} 音分　"+(words.Length>notes.Count?$"末尾の {words.Length-notes.Count} 音分は入りません":"　"+string.Join(" ・ ",words.Take(12)));
         }
         text.TextChanged+=(_,_)=>Update();Update();
         var dlg=Dialog("歌詞を流し込む",panel,450);
         dlg.Loaded+=(_,_)=>{text.Focus();text.SelectAll();};
-        if(dlg.ShowDialog()==true)AssignLyrics(text.Text);
+        if(dlg.ShowDialog()==true)await SubmitLyrics(text.Text);
     }
     void VocaloidMelody()
     {

@@ -335,9 +335,10 @@ public sealed class Arrangement(Studio s):Board(s)
                 d.Rect(hue,x,top,3,ch);
                 string title=part.Name==""||part.Name==part.Instrument?part.Instrument:part.Name+" · "+part.Instrument;
                 if(w>34&&ch>=19)d.Txt(title,x+6,top+8,10.7,Ink,true,max:w-11);
-                if(part.Notes.Count>0&&ch>11){
-                    int min=part.Notes.Min(n=>n.Pitch),max=part.Notes.Max(n=>n.Pitch);
-                    foreach(var n in part.Notes)
+                IReadOnlyList<Note> notes=selected?S.SequencerNotes??part.Notes:part.Notes;
+                if(notes.Count>0&&ch>11){
+                    int min=notes.Min(n=>n.Pitch),max=notes.Max(n=>n.Pitch);
+                    foreach(var n in notes)
                     {
                         double yy=top+ch-4-(n.Pitch-min)/(double)Math.Max(1,max-min)*(ch-Math.Min(22,ch*.72));
                         double nx=Math.Max(x+3,X(n.Tick)+.5);d.Rect(hue,nx,yy,Math.Max(1.6,Math.Min(x+w-1,X(n.End)-.25)-nx),1.8);

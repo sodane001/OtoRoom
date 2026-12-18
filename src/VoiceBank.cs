@@ -29,6 +29,23 @@ public static class Kana
             parts.Add(m.Value);
         return parts.ToArray();
     }
+    internal static string[] SingingWords(string value,VoiceBank? bank,int pitch)
+    {
+        string text=value.Trim();
+        if(text.Length==0)return [];
+        if(text.Length<=128&&bank?.Resolve(text,pitch)!=null)return [text];
+        var words=new List<string>();
+        // Brackets preserve a multi-character alias (for example [a か]).
+        // Otherwise Japanese words are split by mora, including after spaces.
+        foreach(Match m in Regex.Matches(text,@"\[([^\[\]\r\n]+)\]|[^\s,、|。！？!?\[\]]+")){
+            string word=m.Groups[1].Success?m.Groups[1].Value.Trim():m.Value;
+            if(word.Length==0)continue;
+            bool kana=word.All(c=>c is >= 'ぁ' and <= 'ゖ' or >= 'ァ' and <= 'ヺ' or 'ー');
+            if(m.Groups[1].Success||!kana||bank?.Resolve(word,pitch)!=null)words.Add(word);
+            else words.AddRange(Split(word));
+        }
+        return words.ToArray();
+    }
     public static string ReadText(string path)
     {
         if(new FileInfo(path).Length>32*1024*1024)throw new InvalidDataException("設定ファイルが大きすぎます。");
@@ -144,13 +161,18 @@ public sealed class VoiceBank
         var (prefix,suffix)=mapping.GetValueOrDefault(pitch,("",""));
         string raw=lyric.Trim(),kana=Kana.Hiragana(raw);
         if(kana=="ー"||kana=="-")kana=previous switch{"i"=>"い","u"=>"う","e"=>"え","o"=>"お","n"=>"ん",_=>"あ"};
-        foreach(string body in new[]{raw,kana}.Distinct()){
+        string full=kana switch{
+            "ぁ"=>"あ","ぃ"=>"い","ぅ"=>"う","ぇ"=>"え","ぉ"=>"お","ゃ"=>"や","ゅ"=>"ゆ","ょ"=>"よ","ゎ"=>"わ",
+            "を"=>"お","ぢ"=>"じ","づ"=>"ず","ゔ"=>"ぶ",_=>kana
+        };
+        foreach(string body in new[]{raw,kana,full}.Distinct()){
             foreach(var key in new[]{previous+" "+body,body,"- "+body,"_"+body})
                 if(aliases.TryGetValue(prefix+key+suffix,out var list)||aliases.TryGetValue(key,out list))return list[0];
         }
         // If the bank only has VCV takes, permit a vowel other than the exact predecessor.
+        foreach(string body in new[]{kana,full}.Distinct())
         foreach(string vowel in new[]{"a","i","u","e","o","n"}){
-            var key=vowel+" "+kana;
+            var key=vowel+" "+body;
             if(aliases.TryGetValue(prefix+key+suffix,out var group)||aliases.TryGetValue(key,out group))return group[0];
         }
         return null;
