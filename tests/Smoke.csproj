@@ -10,7 +10,7 @@
 <ItemGroup>
   <ExampleSources Include="../native/Room*.cpp;../native/*.h;../native/Build.ps1;../vendor/pluginterfaces/**/*.h" />
 </ItemGroup>
-<Target Name="CompileExamples" BeforeTargets="Build" Inputs="@(ExampleSources)" Outputs="../build/native/RoomTrim.vst3;../build/native/RoomDrive.dll">
+<Target Name="CompileExamples" BeforeTargets="Build" Inputs="@(ExampleSources)" Outputs="../build/native/RoomKeys.vst3;../build/native/RoomTrim.vst3;../build/native/RoomDrive.dll">
   <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildProjectDirectory)/../native/Build.ps1&quot; -Examples" />
 </Target>
 </Project>

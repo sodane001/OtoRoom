@@ -11,7 +11,7 @@ public sealed class VstRack:IDisposable
     readonly Dictionary<Effect,int> lastRevision=[];
     public IReadOnlyDictionary<Effect,VstSession> Sessions=>running;
     public static IEnumerable<Effect> Effects(Song song)=>song.Tracks
-        .SelectMany(t=>t.Effects.Concat(t.Clips.SelectMany(c=>c.Effects))).Where(f=>f.External!=null).Distinct();
+        .SelectMany(t=>t.Items.SelectMany(m=>m.Generator==null?m.Effects:m.Effects.Prepend(m.Generator)).Concat(t.Clips.SelectMany(c=>c.Effects))).Where(f=>f.External!=null).Distinct();
     public VstSession? Get(Effect effect)=>running.GetValueOrDefault(effect);
     public string? Problem(Effect effect)=>unavailable.GetValueOrDefault(effect)??
         (Get(effect) is {Healthy:false} h?h.Fault??"VST ホストが終了しました。":null);

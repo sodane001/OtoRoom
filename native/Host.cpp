@@ -96,7 +96,7 @@ static void run(const wstring& name,HANDLE parent){
     std::unique_ptr<Plugin> fx;
     std::thread worker;
     try{
-        if(bus->protocol!=4)fail("Host protocol mismatch");
+        if(bus->protocol!=5)fail("Host protocol mismatch");
         auto init=Packet::input();
         auto path=wide(init.str());auto key=init.str();auto state=init.bytes();
         if(path.size()<5)fail("Invalid file");

@@ -8,7 +8,7 @@ public partial class Studio
         row.Put(Label(label,11.5,Muted,true)).Margin=new(0,0,8,0);
         row.Put(new Border{Background=B("#4C4F52"),Height=1});
     }
-    void Parameter(StackPanel panel,Knob knob,int value,Action<int> update,string tint,Func<int,string>? format=null,string? explanation=null)
+    void Parameter(StackPanel panel,Knob knob,int value,Action<int> update,string tint,Func<int,string>? format=null,string? explanation=null,Effect? effect=null)
     {
         format??=knob.Display;
         var row=panel.Put(new DockPanel{Height=26});
@@ -26,7 +26,8 @@ public partial class Studio
         slider.Begin=()=>edited=false;
         slider.Changed=n=>{
             if(!edited)Checkpoint();edited=true;
-            update(n);number.Content=format(n);Audio.SetSong(Song);
+            update(n);number.Content=format(n);
+            if(effect!=null)Audio.UpdateEffect(Song,effect);else Audio.SetSong(Song);
         };
         slider.Done=()=>{if(edited){edited=false;Commit();}};
         void Reset(object sender,MouseButtonEventArgs e)
@@ -52,24 +53,26 @@ public partial class Studio
     {
         var t=Current;properties.Children.Clear();
         var head=properties.Put(new DockPanel{Height=28});
-        var color=head.Put(UI.Drop("",()=>MenuOf(Music.Colors.Select<string,(string,string,Action?)>((c,i)=>("■   "+new[]{"ミント","ラベンダー","ブルー","オレンジ","ピンク","グリーン","コーラル","パープル"}[i],"",()=>Edit(()=>t.Color=i))).ToArray()),"トラックカラー"));
-        color.Width=10;color.Height=18;color.Background=B(t.Tint);
+        var color=head.Put(UI.Drop("",TrackPalette,"トラックカラー　"+t.Tint));
+        color.Width=24;color.Height=18;color.Background=B(t.Tint);
         head.Put(UI.Drop("•••",TrackMenu),Dock.Right);
         head.Put(UI.Icon("\uE70F",Rename,Hint("名前を変更","rename"),25,13,Muted),Dock.Right);
         var name=head.Put(Btn(Label($"{Index+1:00}    {t.Name}",13.5,Ink,true),Rename,Hint("名前を変更","rename")));
         name.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+        ItemNameBar();properties.Put(noteInspector);RefreshNoteInspector(true);
         if(ClipSelection is AudioClip selected)
         {
             var file=properties.Put(new DockPanel{Height=26});
             file.Put(UI.Icon("\uE8BB",()=>SelectAudio(null),"トラックの設定に戻る",26,12),Dock.Right);
             file.Put(UI.Icon("\uE768",()=>PreviewAudio(selected),"音声を試聴",26,12,Accent),Dock.Right);
-            file.Put(Label(selected.Name+"   "+selected.Seconds.ToString("0.00")+" 秒",12,t.Tint,true)).ToolTip=selected.Name;
+            file.Put(Label(selected.Source.Type+"　"+selected.Source.OriginalRate+" Hz　"+selected.Source.Channels+" ch　"+selected.Seconds.ToString("0.00")+" 秒",12,t.Tint,true)).ToolTip=selected.Name;
             TagEditor(properties,"タグ",selected.Tags,v=>selected.Tags=v);
             Parameter(properties,new("素材の音量",0,200,100," %"),selected.Gain,v=>selected.Gain=v,t.Tint);
+            PanControl(selected.Pan,v=>selected.Pan=v);
             Parameter(properties,new("フェードイン",0,10000,0," ms"),selected.FadeIn,v=>selected.FadeIn=v,t.Tint);
             Parameter(properties,new("フェードアウト",0,10000,0," ms"),selected.FadeOut,v=>selected.FadeOut=v,t.Tint);
             var actions=properties.Put(Row());
-            actions.Put(Btn("位置を指定",MoveAudioTo,"小節・拍・tick を指定",79,22,Edge),margin:2);
+            actions.Put(Btn(Position(selected.Tick),MoveAudioTo,"小節・拍・tick を指定",79,22,Edge),margin:2);
             actions.Put(Btn("分割",SplitAudio,"再生位置で分割",48,22,Edge),margin:2);
             actions.Put(Btn("複製",()=>Paste(true),"直後に複製",48,22,Edge),margin:2);
             actions.Put(Btn("削除",DeleteNotes,"このクリップを削除",48,22,Edge),margin:2);
@@ -78,19 +81,30 @@ public partial class Studio
         {
             var row=properties.Put(new DockPanel{Height=32});
             row.Put(Label("音源",12,Muted)).Width=56;
-            row.Put(UI.Icon("\uE768",()=>PreviewPhrase(t.Sound),"この音色のサンプルを試聴",29,13,t.Tint),Dock.Right);
+            if(Item.Generator==null&&!Item.Vocal)row.Put(UI.Icon("\uE768",()=>PreviewPhrase(t.Sound),"この音色のサンプルを試聴",29,13,t.Tint),Dock.Right);
             var pick=row.Put(UI.Drop("",QuickSounds,"分類から直接選択"));pick.Height=25;pick.Background=B(Field);
             pick.HorizontalContentAlignment=HorizontalAlignment.Stretch;
             var titleBox=new DockPanel();titleBox.Put(Glyph("\uE70D",11),Dock.Right);
             titleBox.Put(Label("選択",11,Muted),Dock.Right,6);
-            titleBox.Put(Label(Sounds[t.Sound],13,Ink,true));pick.Content=titleBox;
+            titleBox.Put(Label(Item.Instrument,13,Ink,true));pick.Content=titleBox;
             var desc=properties.Put(new DockPanel{Height=19});
             desc.Put(Label("分類",11,Muted)).Width=56;
-            string details=Instruments.All[t.Sound].Category+"   "+string.Join("  ",Tags(Library.Labels.GetValueOrDefault("i."+t.Sound,"")+" "+Instruments.All[t.Sound].Keywords).Take(4).Select(tag=>"#"+tag));
+            string details=Item.Generator!=null?"VST3 インストゥルメント":Item.Vocal?"UTAU 歌声アイテム":Instruments.All[t.Sound].Category+"   "+string.Join("  ",Tags(Library.Labels.GetValueOrDefault("i."+t.Sound,"")+" "+Instruments.All[t.Sound].Keywords).Take(4).Select(tag=>"#"+tag));
             desc.Put(Label(details,11,Muted)).ToolTip=details;
-            TagEditor(properties,"タグ",t.Tags,v=>t.Tags=v);
+            if(Item.Generator is {} vst)AddVstEditorButton(properties,vst);
+            if(Item.Vocal){
+                var vocal=properties.Put(new UniformGrid{Columns=2,Height=28});
+                vocal.Put(UI.Drop("歌声音源 ▾",SingerMenu),margin:1);
+                vocal.Put(Btn("UTAU で編集",()=>Workspace.Activate("utau"),null,double.NaN,24,Edge),margin:1);
+            }
+            ItemProperties();
         }
-        Heading(properties,"トラック");
+        Heading(properties,$"トラック　{Index+1:00}　{t.Items.Count(m=>m.Listed)+t.Clips.Count} アイテム");
+        var options=properties.Put(new DockPanel{Height=27});
+        options.Put(Btn("ミュート",()=>Toggle(Index,false),null,63,22,t.Mute?"#945850":Edge),Dock.Right,2);
+        options.Put(Btn("ソロ",()=>Toggle(Index,true),null,52,22,t.Solo?"#82642E":Edge),Dock.Right,2);
+        var tint=options.Put(UI.Drop("■　"+t.Tint+"  ▾",TrackPalette,"トラックの色を選択"));tint.Foreground=B(t.Tint);tint.Background=B(Field);tint.Height=22;
+        TagEditor(properties,"タグ",t.Tags,v=>t.Tags=v);
         Parameter(properties,new("音量",0,100,75," %"),t.Volume,v=>t.Volume=v,t.Tint);
         Parameter(properties,new("パン",-100,100,0),t.Pan,v=>t.Pan=v,t.Tint,v=>v==0?"中央":(v<0?"L ":"R ")+Math.Abs(v));
         var commands=properties.Put(new UniformGrid{Columns=2,Rows=1,Margin=new(0,5,0,1)});
@@ -159,14 +173,12 @@ public partial class Studio
         Edit(()=>Chain.AddRange(effects.Select(f=>f.Copy())));
         Dispatcher.BeginInvoke(()=>fxScroll.ScrollToEnd());
     }
-    void EffectRack()
+    void EffectRack(bool refreshPanel=true)
     {
-        RefreshVstPanel();
+        RefreshVstPanel();if(refreshPanel)RefreshEffectPanel();
         fxRows.Children.Clear();var list=Chain;
         fxName.Text=OnClip?FxTarget:$"{Index+1:00}   {FxTarget}";fxName.Foreground=B(Current.Tint);
-        fxName.ToolTip=OnClip?"この音声だけに適用　"+FxTarget:"トラック全体に適用　"+FxTarget;
-        fxScope.Visibility=ClipSelection!=null?Visibility.Visible:Visibility.Collapsed;
-        fxScope.Content=OnClip?"音声 ▾":"全体 ▾";
+        fxName.ToolTip="選択中のアイテムに適用　"+FxTarget;
         fxCount.Text=list.Count+" 件";
         if(list.Count==0)
         {
@@ -179,19 +191,20 @@ public partial class Studio
             int i=k;
             var fx=list[i];var info=fx.Info;
             var unit=fxRows.Put(new StackPanel{Background=B("#2D2F32"),Margin=new(4,4,4,0),AllowDrop=true});
-            var head=unit.Put(new DockPanel{Height=27,Background=B("#3A3C40")});
+            var head=unit.Put(new DockPanel{Height=27,Background=B(SelectedEffect==fx?"#38504F":"#3A3C40")});
             head.Put(UI.Icon(fx.Folded?"\uE76C":"\uE70D",()=>{fx.Folded=!fx.Folded;EffectRack();},"折りたたみ / 展開",23,10,Muted));
             head.Put(UI.Icon(fx.Enabled?"\uE73A":"\uE739",()=>Edit(()=>fx.Enabled=!fx.Enabled),"有効 / 無効",24,14,fx.Enabled?Accent:Muted));
             head.Put(UI.Icon("\uE8BB",()=>Edit(()=>list.RemoveAt(i)),"削除",23,10,Muted),Dock.Right);
             var menu=head.Put(UI.Drop("•••",()=>EffectOptions(fx,i),"複製・初期化・タグを編集"),Dock.Right);menu.Padding=new(3,0,3,0);menu.Height=25;
             head.Put(UI.Icon("\uE74B",()=>MoveEffect(i,i+1),"下へ移動",23,11,Muted),Dock.Right).IsEnabled=i+1<list.Count;
             head.Put(UI.Icon("\uE74A",()=>MoveEffect(i,i-1),"上へ移動",23,11,Muted),Dock.Right).IsEnabled=i>0;
+            head.Put(UI.Icon("\uE9D9",()=>ChooseEffect(fx),"エフェクトパネルを開く",24,14,SelectedEffect==fx?Accent:Muted),Dock.Right);
             var grip=head.Put(Label(info.Name,12.5,fx.Enabled?Ink:Muted,true),margin:4);
-            grip.Cursor=Cursors.SizeAll;grip.ToolTip=info.Description+"　｜　ドラッグで順序変更";
+            grip.Cursor=Cursors.Hand;grip.ToolTip=info.Description+"　｜　クリックでパネルを開く、ドラッグで順序変更";
             const string move="OtoRoom.Rack";
             Point? start=null;
             grip.MouseLeftButtonDown+=(_,e)=>{start=e.GetPosition(grip);grip.CaptureMouse();};
-            grip.MouseLeftButtonUp+=(_,_)=>{grip.ReleaseMouseCapture();start=null;};
+            grip.MouseLeftButtonUp+=(_,_)=>{bool activate=start!=null;grip.ReleaseMouseCapture();start=null;if(activate)ChooseEffect(fx);};
             grip.MouseMove+=(_,e)=>{
                 if(start==null||e.LeftButton!=MouseButtonState.Pressed||(e.GetPosition(grip)-start.Value).Length<5)return;
                 grip.ReleaseMouseCapture();start=null;DragDrop.DoDragDrop(grip,new DataObject(move,i.ToString()),DragDropEffects.Move);
@@ -208,9 +221,9 @@ public partial class Studio
             string tags=string.Join("  ",Tags(fx.Labels+" "+Library.Labels.GetValueOrDefault("f."+fx.Kind,"")+" "+info.Category+" "+info.Tags).Select(t=>"#"+t));
             var tag=details.Put(Label(tags,10.5,"#A1C5C1"));tag.Height=18;tag.ToolTip=info.Description+"\n"+tags;
             if(fx.External!=null)AddVstEditorButton(details,fx);
-            else Parameter(details,info.A,fx.A,v=>fx.A=v,Accent,explanation:info.Description);
-            if(info.B is Knob b)Parameter(details,b,fx.B,v=>fx.B=v,Accent,explanation:info.Description);
-            Parameter(details,new("適用量",0,100,info.Mix," %"),fx.Mix,v=>fx.Mix=v,Accent,explanation:"0 % で元の音、100 % で処理後の音になります。");
+            else Parameter(details,info.A,fx.A,v=>fx.A=v,Accent,explanation:info.Description,effect:fx);
+            if(info.B is Knob b)Parameter(details,b,fx.B,v=>fx.B=v,Accent,explanation:info.Description,effect:fx);
+            Parameter(details,new("適用量",0,100,info.Mix," %"),fx.Mix,v=>fx.Mix=v,Accent,explanation:"0 % で元の音、100 % で処理後の音になります。",effect:fx);
         }
     }
 }

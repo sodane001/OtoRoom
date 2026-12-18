@@ -5,35 +5,54 @@ namespace OtoRoom;
 public sealed class FallingView:FrameworkElement
 {
     readonly Studio s;
-    Preferences P=>s.Prefs;
+    readonly Song? snapshot;
+    readonly Preferences? options;
+    readonly Track? focus;
+    readonly MusicItem? target;
+    Song Project=>snapshot??s.Song;
+    Track Current=>focus??s.Current;
+    MusicItem Active=>target??s.Item;
+    Preferences P=>options??s.Prefs;
+    public bool Single {get=>single;set{single=value;Refresh();}}
+    sealed record Part(Track Layer,MusicItem Item){
+        public string Name=>Layer.Name==Item.Instrument?Layer.Name:Layer.Name+" / "+Item.Instrument;
+        public string StageTint=>Item.Tint(Layer);
+        public bool ViewLight=>Item.ViewLight??Layer.ViewLight;
+        public bool Drums=>Item.Drums;
+        public List<Note> Notes=>Item.Notes;
+    }
     public readonly StackPanel Toolbar=Row();
     readonly Button track,lights,range,span,scope;
     bool single,sameSound;
     int first,last,clockTick;
     long stamp;
     double playTick;
-    readonly List<Track> visible=[];
-    readonly List<(int pitch,Track t,double since,int velocity)> hits=[];
-    readonly List<(Rect rect,Track track)> legend=[];
-    readonly List<(Rect rect,Note n,Track track)> bars=[];
+    readonly List<Part> visible=[];
+    readonly List<(int pitch,Part t,double since,int velocity)> hits=[];
+    readonly List<(Rect rect,Part track)> legend=[];
+    readonly List<(Rect rect,Note n,Part track)> bars=[];
     readonly (double Left,double Width)[] keys=new (double,double)[128];
-    readonly Track?[] held=new Track?[128];
+    readonly Part?[] held=new Part?[128];
     readonly Dictionary<(string,string),Brush> gradients=[];
     readonly Dictionary<string,Brush> halos=[];
     static readonly int[] lengths=[2,4,6,8,12,16,24];
     static readonly string[] ranges=["自動","88 鍵","全音域"];
     static readonly string[] names=["ミント","藤","空","オレンジ","ローズ","若葉","コーラル","紫","水色","ライム","赤","ピンク","シアン","黄緑","黄","白"];
-    public FallingView(Studio studio)
+    public FallingView(Studio studio,Song? copy=null,Preferences? prefs=null)
     {
-        s=studio;ClipToBounds=true;SnapsToDevicePixels=false;
-        track=Toolbar.Put(UI.Drop("",s.PerformanceTrackMenu,"色や光を変更するトラック"));
-        Toolbar.Put(UI.Drop("色  ▾",Palette,"トラックごとの色と発光を設定"));
+        s=studio;snapshot=copy;options=prefs;
+        if(copy!=null){focus=copy.Tracks[s.Index];target=focus.Item;single=studio.View.Single;}
+        ClipToBounds=true;SnapsToDevicePixels=false;
+        Toolbar.Put(Btn(Pair("\uE714","MP4",Accent,12),s.ExportMovie,"ピアノロールビューを音声付きで書き出す"));
+        track=Toolbar.Put(UI.Drop("",s.PerformanceTrackMenu,"色や光を変更する楽器"));
+        Toolbar.Put(UI.Drop("色  ▾",Palette,"楽器ごとの色と発光を設定"));
         lights=Toolbar.Put(Btn(Label("発光"),()=>Change(()=>P.Glow=!P.Glow),"鍵盤の光と粒子を切り替え"));
         Toolbar.Put(UI.Drop("演出  ▾",StyleMenu,"明るさ・鍵盤の点灯・音名表示"));
         Toolbar.Put(Divider());
         scope=Toolbar.Put(Btn("",()=>{single=!single;Refresh();},"表示を全トラックまたは選択中のトラックに切り替え"));
         range=Toolbar.Put(UI.Drop("",()=>Choices(ranges,P.ViewRange,i=>Change(()=>P.ViewRange=i)),"鍵盤の表示範囲"));
         span=Toolbar.Put(UI.Drop("",()=>Choices(lengths.Select(n=>$"{n} 拍先まで").ToArray(),Array.IndexOf(lengths,P.ViewBeats),i=>Change(()=>P.ViewBeats=lengths[i])),"表示する長さ（短いほど速く降ります）"));
+        if(copy!=null){Refresh();return;}
         IsVisibleChanged+=(_,_)=>{
             CompositionTarget.Rendering-=Frame;
             if(IsVisible){Sync(s.PositionTick,true);CompositionTarget.Rendering+=Frame;}
@@ -44,11 +63,12 @@ public sealed class FallingView:FrameworkElement
     void Change(Action set){set();s.SavePreferences();Refresh();}
     public void StageStyle(int? color,bool? light,bool same)
     {
-        var current=s.Current;
+        var current=s.Item;
         s.Edit(()=>{
-            foreach(var t in s.Song.Tracks)
+            foreach(var layer in s.Song.Tracks)
+            foreach(var t in layer.Items)
             {
-                if(t!=current&&(!same||current.Sound!=t.Sound))continue;
+                if(t.Instrument!=current.Instrument||!same&&layer!=s.Current)continue;
                 if(color is int c&&c>=-1&&c<StageColors.Length)t.ViewColor=c;
                 if(light is bool on)t.ViewLight=on;
             }
@@ -56,9 +76,9 @@ public sealed class FallingView:FrameworkElement
     }
     ContextMenu Palette()
     {
-        var t=s.Current;
+        var t=s.Item;bool lit=t.ViewLight??s.Current.ViewLight;
         var m=MenuOf(("トラック本来の色",t.ViewColor<0?"✓":"",()=>StageStyle(-1,null,sameSound)),
-            ("この楽器を光らせる",t.ViewLight?"✓":"",()=>StageStyle(null,!t.ViewLight,sameSound)),
+            ("この楽器を光らせる",lit?"✓":"",()=>StageStyle(null,!lit,sameSound)),
             ("同じ音源にも適用",sameSound?"✓":"",()=>sameSound=!sameSound),("-","",null));
         var colors=new UniformGrid{Columns=4,Rows=4,Margin=new(0,5,0,5)};
         for(int i=0;i<StageColors.Length;i++)
@@ -83,13 +103,14 @@ public sealed class FallingView:FrameworkElement
     }
     public void Refresh()
     {
-        TrackLabel(track,s,true);Mark(lights,P.Glow);
+        if(snapshot==null)TrackLabel(track,s,true);Mark(lights,P.Glow);
         range.Content=ranges[P.ViewRange]+"  ▾";span.Content=P.ViewBeats+" 拍  ▾";
         scope.Content=single?"選択のみ":"全トラック";Mark(scope,single);
         visible.Clear();
-        bool solo=s.Song.Tracks.Any(t=>t.Solo);
-        foreach(var t in s.Song.Tracks)
-            if(t.Notes.Count>0&&!t.Mute&&t.Volume!=0&&(!solo||t.Solo)&&(!single||t==s.Current))visible.Add(t);
+        bool solo=Project.Tracks.Any(t=>t.Solo);
+        foreach(var t in Project.Tracks)
+            if(!t.Mute&&t.Volume!=0&&(!solo||t.Solo)&&(!single||t==Current))
+                foreach(var m in t.Items.Where(m=>m.Notes.Count>0&&!m.Mute&&m.Gain>0))visible.Add(new(t,m));
         if(P.ViewRange==1){first=21;last=108;}
         else if(P.ViewRange==2){first=0;last=127;}
         else
@@ -98,11 +119,12 @@ public sealed class FallingView:FrameworkElement
             foreach(var t in visible)foreach(var n in t.Notes){lo=Math.Min(lo,n.Pitch);hi=Math.Max(hi,n.Pitch);}
             first=Math.Max(0,(lo-3)/12*12);last=Math.Min(127,(hi+3)/12*12+11);
         }
-        Sync(s.PositionTick,true);
+        Sync(snapshot==null?s.PositionTick:0,true);
     }
+    public void DrawFrame(double time){playTick=time;InvalidateVisual();}
     public void Sync(int tick,bool force=false)
     {
-        if(force||!s.Audio.Playing||tick>=s.Song.Duration){clockTick=tick;playTick=tick;stamp=Stopwatch.GetTimestamp();}
+        if(force||!s.Audio.Playing||tick>=Project.Duration){clockTick=tick;playTick=tick;stamp=Stopwatch.GetTimestamp();}
         else if(IsVisible)Advance(tick);
         InvalidateVisual();
     }
@@ -158,7 +180,7 @@ public sealed class FallingView:FrameworkElement
         double head=h>135?25:0;
         int white=Enumerable.Range(first,last-first+1).Count(n=>!Black(n));
         double size=w/white,kh=Math.Min((h-head)*.29,Math.Clamp(size*3.7,44,122)),line=h-kh;
-        double horizon=s.Song.Pulse*P.ViewBeats,scale=(line-head)/horizon;
+        double horizon=Project.Pulse*P.ViewBeats,scale=(line-head)/horizon;
         int ordinal=0;
         d.DrawRectangle(Gradient("#0D1119","#1C2430"),null,new(0,0,w,line));
         for(int p=first;p<=last;p++)
@@ -169,7 +191,7 @@ public sealed class FallingView:FrameworkElement
             ordinal++;d.Rect(p%12==0?"#394452":"#202835",x,head,1,line-head);
         }
         d.PushClip(new RectangleGeometry(new Rect(0,head,w,line-head)));
-        var song=s.Song;
+        var song=Project;
         for(int at=(int)(playTick/song.Pulse)*song.Pulse;at<=Math.Min(song.Duration,playTick+horizon);at+=song.Pulse)
         {
             double y=line-(at-playTick)*scale;bool main=at%song.Bar==0;
@@ -246,12 +268,12 @@ public sealed class FallingView:FrameworkElement
         {
             d.Rect("#191C21",0,0,w,head);
             double x=11;
-            foreach(var t in visible)
+            foreach(var t in visible.DistinctBy(p=>(p.Layer,p.Item.Instrument,p.StageTint)))
             {
                 double wid=Math.Min(142,30+t.Name.Sum(c=>c>255?12:7));
                 if(x+wid>w-15){d.Txt("…",x,12);break;}
                 d.Rect(t.StageTint,x,8,8,8);
-                d.Txt(t.Name,x+14,12,11.7,t==s.Current?Ink:Muted,t==s.Current,null,wid-16);
+                d.Txt(t.Name,x+14,12,11.7,t.Layer==Current?Ink:Muted,t.Layer==Current,null,wid-16);
                 legend.Add((new Rect(x,0,wid,head),t));x+=wid;
             }
         }
@@ -259,12 +281,12 @@ public sealed class FallingView:FrameworkElement
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
         var p=e.GetPosition(this);
-        foreach(var (rect,t) in legend)if(rect.Contains(p)){s.SelectTrack(s.Song.Tracks.IndexOf(t));e.Handled=true;return;}
+        foreach(var (rect,t) in legend)if(rect.Contains(p)){s.SelectPart(s.Song.Tracks.IndexOf(t.Layer),t.Layer.Items.IndexOf(t.Item),false,false);e.Handled=true;return;}
         for(int i=bars.Count-1;i>=0;i--)
         {
             var (rect,n,t)=bars[i];
             if(!rect.Contains(p))continue;
-            s.SelectTrack(s.Song.Tracks.IndexOf(t));s.Selected.Add(n);s.Seek(n.Tick);s.UpdateSelection();e.Handled=true;return;
+            s.SelectPart(s.Song.Tracks.IndexOf(t.Layer),t.Layer.Items.IndexOf(t.Item),false,false);s.Selected.Add(n);s.Seek(n.Tick);s.UpdateSelection();e.Handled=true;return;
         }
     }
 }

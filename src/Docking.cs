@@ -14,8 +14,8 @@ public sealed class Partition
     public Partition? B {get;set;}
     public static Partition Leaf(params string[] ids)=>new(){Tabs=[..ids],Active=ids[0]};
     public static Partition Split(Partition a,Partition b,bool across,double ratio=.5)=>new(){A=a,B=b,Across=across,Ratio=ratio};
-    public static Partition Default()=>Split(Split(Leaf("arrange","view"),Leaf("roll","score","mix","settings"),false,.46),
-        Split(Leaf("track","sounds","actions"),Leaf("fx","media","vst"),false,.42),true,.73);
+    public static Partition Default()=>Split(Split(Leaf("arrange","view"),Leaf("roll","score","mix","settings","utau","mcp"),false,.46),
+        Split(Leaf("track","sounds","actions","fxpanel"),Leaf("fx","media","vst"),false,.42),true,.73);
     public IEnumerable<string> Keys()=>A==null?Tabs:A.Keys().Concat(B!.Keys());
     public Partition? Find(string tab)=>A==null?(Tabs.Contains(tab)?this:null):A.Find(tab)??B!.Find(tab);
     public Partition? Remove(string id)
@@ -51,7 +51,7 @@ public sealed class FloatState
 public sealed class WorkspaceState
 {
     public Partition Root {get;set;}=Partition.Default();
-    public HashSet<string> Hidden {get;set;}=["settings","vst"];
+    public HashSet<string> Hidden {get;set;}=["settings","vst","fxpanel","utau","mcp"];
     public List<FloatState> Floating {get;set;}=[];
 }
 
@@ -374,12 +374,12 @@ public sealed class DockWorkspace:Grid
         {
             var data=JsonSerializer.Deserialize<WorkspaceState>(File.ReadAllText(path))!;
             // Add tools introduced in 0.0.2 without disturbing existing splits or floating groups.
-            foreach(var (id,target) in new[]{("view","arrange"),("score","roll"),("actions","track"),("settings","roll"),("vst","fx")})
+            foreach(var (id,target) in new[]{("view","arrange"),("score","roll"),("actions","track"),("settings","roll"),("vst","fx"),("fxpanel","track"),("utau","roll"),("mcp","roll")})
             {
                 if(data.Root.Find(id)!=null||data.Root.Find(target) is not Partition group)continue;
                 if(id=="score")group.Tabs.Insert(group.Tabs.IndexOf(target)+1,id);
                 else group.Tabs.Add(id);
-                if(id is "settings" or "vst")data.Hidden.Add(id);
+                if(id is "settings" or "vst" or "fxpanel" or "utau" or "mcp")data.Hidden.Add(id);
             }
             var away=data.Floating.SelectMany(f=>f.Tabs).Concat(data.Hidden).ToList();
             if(!data.Root.Valid()||!data.Root.Keys().Order().SequenceEqual(tools.Keys.Order())||

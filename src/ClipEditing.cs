@@ -11,10 +11,12 @@ public partial class Studio
 
     FrameworkElement BuildMediaPanel()
     {
-        var body=new DockPanel();
+        SetupDrop();var body=new DockPanel();
+        body.AllowDrop=true;
+        body.Drop+=(_,e)=>{if(e.Data.GetData(DataFormats.FileDrop) is string[] paths){e.Handled=true;_=ImportMaterials(paths);}};
         var bar=body.Put(new DockPanel{Height=34,Background=B(Header)},Dock.Top);
-        bar.Put(HintFor(Btn(Pair("\uE710","MP3・WAV を追加",Ink,12),BrowseAudio,"音声を追加",148,25,Edge),"import"),margin:5);
-        bar.Put(Label("音声を重ねて配置",11,Muted),margin:5);
+        bar.Put(HintFor(Btn(Pair("\uE710","素材を読込",Ink,12),BrowseMaterials,"MP3・WAV・MIDI を一覧へ追加",105,25,Edge),"materials"),margin:5);
+        bar.Put(Label("タイムラインへドラッグで配置",11,Muted),margin:5);
         var filter=body.Put(new DockPanel{Margin=new(5,4,5,3),Height=26},Dock.Top);
         filter.Put(Label("名前・タグ",11,Muted),margin:4);
         filter.Put(UI.Icon("\uE8BB",()=>mediaFilter.Clear(),"検索を解除",24,11),Dock.Right);
@@ -28,6 +30,8 @@ public partial class Studio
     {
         mediaList.Children.Clear();
         string[] query=Tags(mediaFilter.Text);
+        MaterialRows(query);
+        if(Song.Tracks.Any(t=>t.Clips.Count>0))Heading(mediaList,"配置済みの音声");
         for(int j=0;j<Song.Tracks.Count;j++)
         {
             int i=j;var track=Song.Tracks[i];
@@ -51,7 +55,7 @@ public partial class Studio
         }
         if(mediaList.Children.Count==0)
         {
-            var message=mediaList.Put(Label(query.Length==0?"MP3・WAV をここにドロップできます":"一致する素材がありません",12,Muted),margin:11);
+            var message=mediaList.Put(Label(query.Length==0?"MP3・WAV・MIDI をここにドロップできます":"一致する素材がありません",12,Muted),margin:11);
             message.Height=45;
         }
     }
@@ -59,9 +63,9 @@ public partial class Studio
     {
         if(clip!=null&&!Current.Clips.Contains(clip))return;
         if(clip!=null)Selected.Clear();
-        if(clip!=ClipSelection)trackScope=false;
+        ItemFocus=false;
         ClipSelection=clip;
-        Inspector();EffectRack();FxBrowser.OnTrack();RefreshMedia();UpdateSelection();
+        Inspector();EffectRack();FxBrowser.OnTrack();SoundBrowser.OnTrack();RefreshMedia();UpdateSelection();
     }
     void PreviewAudio(AudioClip clip)
     {
@@ -82,6 +86,7 @@ public partial class Studio
     {
         if(e.Data.GetData(DataFormats.FileDrop) is not string[] paths||paths.Length==0)return;
         e.Handled=true;
+        if(paths.All(path=>IsAudio(path)||Path.GetExtension(path).ToLowerInvariant() is ".mid" or ".midi")&&!paths.All(IsAudio)){_=ImportMaterials(paths);return;}
         if(paths.All(IsAudio))
         {
             int at=PositionTick;
@@ -142,10 +147,11 @@ public partial class Studio
         Checkpoint();
         foreach(var clip in clips)
         {
+            Song.RememberAudio(clip);
             var t=new Track{Name=clip.Name[..Math.Min(40,clip.Name.Length)],Color=Song.Tracks.Count%Music.Colors.Length,Tags="音声",Clips=[clip]};
             Song.Tracks.Add(t);
         }
-        Index=first;Selected.Clear();ClipSelection=clips[0];trackScope=false;
+        Index=first;Selected.Clear();ClipSelection=clips[0];ItemFocus=false;
         Commit();Timeline.Reveal();Seek(clips[0].Tick);
         Workspace.Activate("arrange");Workspace.Activate("track");Workspace.Activate("media");
         Status($"{clips.Count} 件の音声を追加しました　｜　両端をドラッグでトリミング　・　分割 {ShortcutText("split")}");
@@ -163,16 +169,7 @@ public partial class Studio
     void MoveAudioTo()
     {
         if(ClipSelection is not AudioClip clip)return;
-        var text=Prompt("開始位置（小節.拍.tick）",Position(clip.Tick),20);
-        if(text==null)return;
-        var p=text.Split('.',StringSplitOptions.TrimEntries);
-        if(p.Length==3&&int.TryParse(p[0],out int bar)&&bar is >=1 and <=MaxBars&&
-            int.TryParse(p[1],out int beat)&&beat>=1&&beat<=Song.Numerator&&int.TryParse(p[2],out int tick)&&tick>=0&&tick<Song.Pulse)
-        {
-            int at=(bar-1)*Bar+(beat-1)*Song.Pulse+tick;
-            if(at+Song.Ticks(clip.Frames)<=Limit){Edit(()=>clip.Tick=at);Seek(at);return;}
-        }
-        Status("開始位置を確認してください。例　001.1.00");
+        if(AskTime(clip.Tick,Song.Ticks(clip.Frames)) is int at){Edit(()=>clip.Tick=at);Seek(at);}
     }
     public void SplitAudio()
     {

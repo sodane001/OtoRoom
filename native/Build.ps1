@@ -18,9 +18,11 @@ try {
     if(!$Examples) {
         & $cl @flags @includes "$PSScriptRoot\Host.cpp" "$PSScriptRoot\Legacy.cpp" "$PSScriptRoot\Modern.cpp" /FeOtoRoom.VstHost.exe /link /SUBSYSTEM:WINDOWS @lib
         if($LASTEXITCODE -ne 0){throw 'VST host build failed'}
+        & $cl @flags @includes "$PSScriptRoot\Video.cpp" /FeOtoRoom.Video.exe /link mfplat.lib mfreadwrite.lib mfuuid.lib @lib
+        if($LASTEXITCODE -ne 0){throw 'Video encoder build failed'}
     } else {
-        foreach($sample in 'RoomTrim','RoomDrive'){
-            $ext=if($sample -eq 'RoomTrim'){'vst3'}else{'dll'}
+        foreach($sample in 'RoomTrim','RoomDrive','RoomKeys'){
+            $ext=if($sample -ne 'RoomDrive'){'vst3'}else{'dll'}
             & $cl @flags @includes /LD "$PSScriptRoot\$sample.cpp" "/Fe$sample.$ext" /link @lib
             if($LASTEXITCODE -ne 0){throw "Failed to build $sample"}
         }

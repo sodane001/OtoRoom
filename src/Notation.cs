@@ -8,7 +8,6 @@ public sealed partial class ScoreSurface
     static readonly int[] degree=[0,0,1,1,2,3,3,4,4,5,5,6];
     // From bottom to top: bass drum, toms, snare, hi-hat and cymbals.
     static readonly int[] drumPitches=[35,36,41,43,38,40,45,47,50,42,46,51,49,39];
-    static int FromDrumStep(int step)=>drumPitches[Math.Clamp(step,0,drumPitches.Length-1)];
     static int Natural(int step)
     {
         int octave=(int)Math.Floor(step/7.0);
@@ -60,8 +59,8 @@ public sealed partial class ScoreSurface
     {
         octave=0;bass=false;
         if(T.Drums)return 0;
-        if(Grand)return 37;
-        double avg=T.Notes.Count==0?66:T.Notes.Average(n=>n.Pitch);
+        if(GrandStaff)return 37;
+        double avg=T.Notes.Length==0?66:T.Notes.Average(n=>n.Pitch);
         bass=clefMode==2||clefMode==0&&avg<59;
         int bottom=bass?25:37;
         double fromCenter=Step((int)avg,false,false)-bottom-4;
@@ -82,47 +81,70 @@ public sealed partial class ScoreSurface
     void Engrave(DrawingContext d,double w,double h)
     {
         heads.Clear();measures.Clear();
-        int bottom=ComputeClef(out bool bass,out int octave);
-        double desired=10.4*scales[zoomIndex]*.01;
-        int density=0;
-        bool tight=false;
-        foreach(var bar in T.Notes.GroupBy(n=>n.Tick/Song.Bar))
-        {
-            var times=bar.Select(n=>n.Tick).Distinct().Order().ToArray();
-            density=Math.Max(density,times.Length);
-            for(int i=1;i<times.Length;i++)
-                if(times[i]-times[i-1]<=Song.Bar/16)tight=true;
+        double sp=Math.Min(10.4*scales[zoomIndex]*.01,w/40.0);
+        double left=Math.Clamp(w*.18,75,150)+sp*1.25,right=w-17;
+        double lead=Song.Numerator>=10||Song.Denominator>=10?7.7:6.5;
+        var sizes=new List<(int bottom,bool bass,int octave,double above,double gap,double height)>();
+        double total=0;int density=0;
+        for(int index=0;index<staves.Count;index++){
+            T=staves[index];
+            int bottom=ComputeClef(out bool bass,out int octave);
+            int maxStep=bottom+8,minStep=GrandStaff?25:bottom;
+            foreach(var n in T.Notes){
+                int st=Step(n,T.Drums);maxStep=Math.Max(maxStep,st);minStep=Math.Min(minStep,st);
+            }
+            int notes=T.Notes.GroupBy(n=>n.Tick/Song.Bar).Select(g=>g.Select(n=>n.Tick).Distinct().Count()).DefaultIfEmpty().Max();
+            density=Math.Max(density,notes);
+            double above=Math.Max(7.3,(maxStep-bottom)*.5+2.35),below=Math.Max(3.1,((GrandStaff?25:bottom)-minStep)*.5+2.2);
+            double gap=GrandStaff?10.4:0;
+            double rowHeight=T.Audio?Math.Max(45,6*sp):Math.Max(68,(above+gap+below+1.25)*sp);
+            sizes.Add((bottom,bass,octave,above,gap,rowHeight));
+            if(revealStaff==index){
+                scrolling=true;
+                if(total<Scroll.Value||total+rowHeight>Scroll.Value+h)Scroll.Value=Math.Max(0,total-3);
+                scrolling=false;
+            }
+            total+=rowHeight;
         }
-        double extent=Math.Max(tight?30:18,Math.Max(Math.Min(density,24)*2.15,Math.Min(10,Song.Numerator)*4.8));
-        double left=Grand?Math.Max(24,desired*1.78):16,right=w-17,lead=Song.Numerator>=10||Song.Denominator>=10?7.7:6.5;
-        perRow=Math.Clamp((int)((right-left-lead*desired)/(extent*desired)),1,Math.Min(6,Song.Bars));
-        int maxStep=bottom+8,minStep=Grand?25:bottom;
-        foreach(var n in T.Notes)
-        {
-            int st=Step(n,T.Drums);maxStep=Math.Max(maxStep,st);minStep=Math.Min(minStep,st);
-        }
-        double above=Math.Max(7.25,(maxStep-bottom)*.5+2.2);
-        double below=Math.Max(3.05,((Grand?25:bottom)-minStep)*.5+2.1);
-        double gap=Grand?10.4:0;
-        double lines=above+below+gap+1.5;
-        int rows=Math.Clamp((int)(h/(lines*desired)),1,Math.Max(1,(Song.Bars+perRow-1)/perRow));
-        capacity=perRow*rows;
-        first=Math.Clamp(first,0,Song.Bars-1)/perRow*perRow;
+        revealStaff=-1;
+        scrolling=true;Scroll.ViewportSize=h;Scroll.LargeChange=h*.85;Scroll.Maximum=Math.Max(0,total-h);
+        Scroll.IsEnabled=Scroll.Maximum>0;scrolling=false;
+        double extent=Math.Max(21,Math.Max(Math.Min(density,24)*2.1,Math.Min(10,Song.Numerator)*4.9));
+        double head=sp*lead,x0=left+head;
+        capacity=Math.Clamp((int)((right-x0)/(extent*sp)),1,Math.Min(8,Song.Bars));
         anchorBar=Math.Clamp(anchorBar,0,Song.Bars-1);
-        if(anchorBar<first||anchorBar>=first+capacity)first=anchorBar/perRow*perRow;
-        double rowHeight=h/rows,sp=Math.Min(Math.Min(desired,rowHeight/lines),(right-left)/12.0);
-        double head=sp*lead,x0=left+head,bw=(right-x0)/perRow;
-        for(int r=0;r<rows;r++)
+        first=anchorBar/capacity*capacity;
+        int start=first,count=VisibleBars;
+        double bw=(right-x0)/capacity,y0=-Scroll.Value;
+        for(int r=0;r<staves.Count;r++)
         {
-            int start=first+r*perRow;
-            if(start>=Song.Bars)break;
-            int count=Math.Min(perRow,Song.Bars-start);
-            double y0=r*rowHeight,upper=y0+(rowHeight+(above-below-gap)*sp)*.5;
+            T=staves[r];
+            var (bottom,bass,octave,above,gap,rowHeight)=sizes[r];
+            if(r>0)y0+=sizes[r-1].height;
+            if(y0+rowHeight<=0||y0>=h)continue;
+            double upper=y0+above*sp;
+            double mid=y0+rowHeight*.5;
+            bool active=T.Layer==s.Current;
+            d.Rect(active?"#EAF1F5":"#F0F0EB",0,y0,left-2.2*sp,rowHeight);
+            d.Rect(T.Layer.Tint,0,y0+1,5,rowHeight-2);
+            d.Txt($"{T.Index+1:00}　{T.Layer.Name}",11,mid-9,11.5,Print,true,null,left-sp*2.3-14);
+            d.Txt(T.Name,11,mid+10,11,Quiet,false,null,left-sp*2.3-14);
+            d.Rect("#DBDBD8",0,y0,w,1);
+            if(T.Audio){
+                foreach(var clip in T.Layer.Clips){
+                    double a=(clip.Tick/(double)Song.Bar-start)*bw+x0,b=a+Song.Ticks(clip.Frames)*bw/(double)Song.Bar;
+                    if(b<=x0||a>=right)continue;
+                    a=Math.Max(a,x0);b=Math.Min(b,right);
+                    d.Rect("#D9E2E8",a,mid-9,b-a,19);
+                    d.Txt(clip.Name,a+4,mid,10.5,Print,false,null,Math.Max(1,b-a-6));
+                }
+                continue;
+            }
             double edge=x0+count*bw,boundary=upper+(gap-4)*.5*sp;
             double extentY=sp*(4+gap),systemTop=upper-sp*4;
-            if(Grand)Brace(d,left,systemTop,extentY,sp);
+            if(GrandStaff)Brace(d,left,systemTop,extentY,sp);
             d.Rect(StaffInk,left,systemTop,.98,extentY);
-            for(int side=0;side<(Grand?2:1);side++)
+            for(int side=0;side<(GrandStaff?2:1);side++)
             {
                 double bottomY=upper+side*gap*sp;
                 double top=bottomY-sp*4;
@@ -132,12 +154,12 @@ public sealed partial class ScoreSurface
                 if(octave!=0)d.Txt((Math.Abs(octave)*7+1).ToString(),left+sp*1.55,octave>0?top-sp*1.95:bottomY+sp*2.15,sp,Print,true);
                 Meter(d,Song.Numerator,left+head-sp*1.68,top+sp,sp);
                 Meter(d,Song.Denominator,left+head-sp*1.68,top+sp*3,sp);
-                double hitTop=side==1?boundary:y0,hitBottom=Grand&&side==0?boundary:y0+rowHeight;
+                double hitTop=side==1?boundary:y0,hitBottom=GrandStaff&&side==0?boundary:y0+rowHeight;
                 for(int col=0;col<count;col++)
                 {
                     int bar=start+col;
                     double x=x0+col*bw;
-                    var m=new StaffBar(bar,new Rect(x,hitTop,bw,hitBottom-hitTop),sp,side==0?bottom:25,bottomY,Song.Bar,T.Drums,Grand?side+1:0);
+                    var m=new StaffBar(bar,new Rect(x,hitTop,bw,hitBottom-hitTop),sp,side==0?bottom:25,bottomY,Song.Bar,T.Drums,GrandStaff?side+1:0);
                     measures.Add(m);
                     if(side==0)
                     {
@@ -156,20 +178,19 @@ public sealed partial class ScoreSurface
     protected override void OnRender(DrawingContext d)
     {
         double w=ActualWidth,height=ActualHeight,h=height-Footer;
-        candidate=null;
         d.Rect(Paper,0,0,w,height);
-        if(w<145||height<76)
+        if(w<225||height<76)
         {
             heads.Clear();measures.Clear();stampDirty=true;
             d.Txt("表示を広げてください",6,height/2,11,Quiet,false,null,Math.Max(2,w-12));return;
         }
-        // Draw static notation once per edit or page. Playback only moves the cursor.
         if(engraving==null||stampDirty||engravedFirst!=first||engravedSize!=RenderSize)
         {
             engraving=new DrawingGroup();
             using(var notation=engraving.Open())Engrave(notation,w,h);
             engraving.Freeze();stampDirty=false;engravedFirst=first;engravedSize=RenderSize;
         }
+        d.DrawDrawing(engraving);
         int tick=s.PositionTick;
         foreach(var staff in measures)if(tick/Song.Bar==staff.Index)
         {
@@ -177,25 +198,7 @@ public sealed partial class ScoreSurface
             d.Rect("#192673EB",cur-sp*.87,top-1.3*sp,1.74*sp,6.6*sp);
             d.Rect("#90407ED3",cur-.7,top-1.3*sp,1.4,6.6*sp);
         }
-        d.DrawDrawing(engraving);
-        if(hover is Point cursor&&drag==null&&input&&NoteAt(cursor)==null&&Locate(cursor,Grid) is {} p)
-        {
-            var m=measures.First(z=>z.Index==p.tick/Song.Bar&&z.Accept(p.pitch));
-            int step=Step(p.pitch,p.flat,m.Drums);
-            double x=m.X(p.tick),y=m.Y(step);
-            candidate=p;
-            d.Rect("#663577C5",x-.5,m.BottomY-m.Space*5.5,1,7*m.Space);
-            d.PushOpacity(.64);
-            Ledger(d,m,step,x);
-            Draw(d,s.LengthTicks>=Whole?0xE0A2:s.LengthTicks>=Whole/2?0xE0A3:0xE0A4,x,y,m.Space,Blue);
-            if(accidental!=0&&!m.Drums)Draw(d,accidental==1?0xE262:0xE260,x-m.Space*1.13,y,m.Space,Blue);
-            d.Pop();
-        }
         d.Rect("#E5E6E6",0,h,w,Footer);d.Rect("#C4C7C9",0,h,w,1);
-        string info=candidate is {} pos?$"{KeyName(pos.pitch,T.Drums)}   {Song.Position(pos.tick)}":s.Selected.Count>0?s.Selected.Count+" 音選択中":"";
-        string note=info!=""?info+"　｜　":"";
-        note+=input?"空白で入力　・　ドラッグで移動　・　右クリックで削除":"空白で再生位置を移動　・　Ctrl + クリックで複数選択";
-        d.Txt(note,12,h+12,11.7,"#3F4652",false,null,Math.Max(10,w-162));
-        d.Txt(Grand?"大譜表   C4 で分割":(T.Drums?"打楽器":clefMode==0?"音部記号   自動":clefs[clefMode]),w-135,h+12,11.5,"#465160",true);
+        d.Txt($"全 {Song.Tracks.Count} トラック　{StaffCount} パート　｜　ホイールで上下移動　・　Shift でページ送り　・　Ctrl で拡大縮小",12,h+12,11.5,"#3F4652",false,null,Math.Max(10,w-20));
     }
 }

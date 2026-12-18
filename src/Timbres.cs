@@ -115,6 +115,24 @@ public sealed partial class Synth
             75=>(.68*Harmonics(x+.6*Exp(-28*t),.42,.72,.48,.33)+.31*Sin(x*1.007)+.27*Sin(5.05*x)*Exp(-6*t))*Exp(-2.55*t),
             76=>.77*(Saw(x,v.Omega)-Saw(x+2+.72*Sin(t*11),v.Omega)),
             77=>.41*(a+Sin(1.006*x)+.69*Sin(.998*x+.32*Sin(t*4))+(1-Exp(-2*t))*Harmonics(2.001*x,.32,.38)),
+            80=>(.95*a+.29*Sin(x*2.003)+.12*Sin(x*3.012)+.23*Sin(x*4.02)*Exp(-6*t)+.11*Noise(age)*Exp(-66*t))*Exp(-2.17*t),
+            81=>(Harmonics(x,.41,.28)+Harmonics(x*1.013,.44,.22)+.79*Sin(x*.988))*Exp(-2.91*t)*.48,
+            82=>.77*Harmonics(x,.26,.63,.24,.08)+.25*Sin(2.001*x)+.02*Noise(age),
+            83=>.64*Tanh(Harmonics(x,.86,-.44,.25)*1.85)+.45*Harmonics(x*.994,.31,.36,.14),
+            84=>(.69*Harmonics(x,.38,.16)+.54*Harmonics(2.006*x,.37,.22)+.25*Sin(x*.993)+.11*Noise(age)*Exp(-42*t))*Exp(-2.74*t),
+            85=>.86*Harmonics(x+3.8*Exp(-13*t)+.36*Sin(32*t),.14,.29,.06)*Exp(-1.07*t),
+            86=>.81*Tanh(3.6*(a+.63*Sin(2*x)+.39*Sin(3.002*x)))+.24*Sin(x*.5),
+            87=>.57*(Brass(x,t,2.4)+Saw(x*1.007,v.Omega)+Saw(x*.992,v.Omega))*(.75+.25*Exp(-6*t)),
+            88=>Saw(x*(((int)(t*19)%3) switch{0=>1,1=>1.259921,_=>1.498307}),v.Omega*1.5,true)*.94,
+            89=>Sin(x-.62*Exp(-108*t)+2.79*Sin(2.618*x)*Exp(-8*t))*Exp(-4.91*t),
+            90=>.72*Harmonics(x+.43*Sin(36*t)+1.52*Exp(-18*t),.67,.43,.35,.24)+.034*Noise(age),
+            91=>.67*(Harmonics(x,.83,.35,.39)+.51*Sin(1.004*x)+.33*Sin(6.04*x)*Exp(-5.35*t))*Exp(-2.4*t),
+            92=>.91*Sin(x+.16*Sin(t*32)+.9*Exp(-32*t))+.09*Sin(x*2.01)+(.06+.26*Exp(-25*t))*Noise(age),
+            93=>.86*Tanh(1.71*Harmonics(x+.14*Sin(31*t),.76,.49,.21,.12))+.24*Sin(x*2.996)+.043*Noise(age),
+            94=>.44*(Harmonics(x,.74,.41,.23,.2)+Harmonics(x*1.002,.4,.58,.32)+.54*Sin(3*x+.1*Sin(t*22))),
+            95=>(.74*a+.33*Sin(x*2.539)+.32*Sin(x*2.571)+.23*Sin(x*4.421)*Exp(-4*t))*Exp(-2.2*t),
+            96=>(.43*Sin(x+.54*Sin(t*2))+.39*Sin(x*1.005)+.37*Sin(x*1.499)+.26*Sin(4.002*x+.82*Sin(t*11))),
+            97=>.72*Harmonics(x+.09*Sin(t*32),.29+.29*Sin(t*5),.42,.12,.1)+.29*Sin(x*.995)+.24*Sin(3.006*x),
             _=>Drum(v.Sound,v.Pitch,t,age)
         };
         return (float)(wave*envelope*v.Level);
@@ -151,9 +169,34 @@ public sealed partial class Synth
             double x=Tau*((kick?129:snare?285:key==60?406:key==61?309:190+key%10*13)*t+.48*(1-Exp(-67*t)));
             return (Sin(x)+.29*Sin(x*1.54)+.31*Sin(x*2.17)*Exp(-12*t)+.55*noise*Exp(-67*t))*Exp(-(kick?13:17)*t);
         }
+        if(sound==98)
+        {
+            if(kick)return (1.37*Tanh(1.56*Sin(phase*1.17))+.47*noise*Exp(-83*t))*Exp(-9*t);
+            if(snare)return (1.02*noise+.54*Sin(t*1347)+.66*Noise(age/4))*Exp(-7.4*t)*Min(1,Max(0,(.225-t)*48));
+            if(hat)return (noise+.45*Sign(Sin(t*38010)))*.64*Exp(-(key==42?38:5.3)*t);
+        }
+        if(sound==99)
+        {
+            if(kick)return 1.6*Sin(.91*phase+1.64*Exp(-110*t))*Exp(-6.2*t);
+            if(snare)return (Sin(t*1218+3.4*Exp(-47*t))+.72*noise+.36*Sign(Noise(age/2)))*Exp(-13*t);
+            if(hat)return .46*(Sign(Sin(t*21666)*Sin(t*25484))+noise)*Exp(-(key is 42 or 44?64:11)*t);
+            return Sin(Tau*(85+key%18*18)*t-4*Exp(-22*t))*Exp(-12*t);
+        }
+        if(key is 41 or 43 or 45 or 47 or 48 or 50){
+            double hz=key switch{41=>82,43=>107,45=>126,47=>150,48=>177,_=>213};
+            double u=Tau*(hz*t+.58*(1-Exp(-32*t)));
+            return (Sin(u)+.33*Sin(1.59*u)+.22*Sin(2.36*u)+.31*noise*Exp(-53*t))*Exp(-8*t);
+        }
+        if(key==37)return (Sin(t*2866)+.44*Sin(t*6986)+.5*noise)*Exp(-71*t);
+        if(key==39)return (noise+.55*Noise(age/4))*Exp(-16*t)*(.79+.21*Cos(t*424));
+        if(key==56)return .62*(Sin(t*3398)+Sin(t*5167))*Exp(-11*t);
+        if(key is 49 or 51 or 52 or 53 or 55 or 57 or 59 or 80 or 81)
+            return (.6*noise+.29*Sin(t*735*key)+.28*Sin(t*549*key))*(key==53?1.16:.88)*Exp(-(key is 49 or 52 or 57 or 81?4.65:key==80?34:9.7)*t);
+        if(key is 54 or 58 or 69 or 70 or 73 or 74)return (noise-Noise(age-1))*.64*Exp(-(key%2==0?27:48)*t);
+        if(key>=60)return (Sin(Tau*(184+(key*7)%15*43)*t)+.49*noise*Exp(-77*t))*Exp(-(key%3==1?35:15)*t);
         if(kick)return 1.7*Sin(phase)*Exp(-11*t);
         if(snare)return (noise*1.38+Sin(1180*t)*.62)*Exp(-17*t);
-        if(hat)return (noise+.3*Sin(51200*t))*Exp(-(key is 42 or 44?54:9)*t)*.76;
+        if(hat)return (noise+.3*Sin(51200*t))*Exp(-(key==42?54:key==44?82:9)*t)*.76;
         return Sin(Tau*(95+(key%24)*9)*t)*Exp(-13*t);
     }
 }

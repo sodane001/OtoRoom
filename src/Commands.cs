@@ -2,20 +2,21 @@ namespace OtoRoom;
 public partial class Studio
 {
     public ContextMenu TrackMenu()=>MenuOf(
-        ("トラックを追加",ShortcutText("track"),()=>AddTrack()),("ドラムを追加","",()=>AddTrack(11)),
+        ("歌声アイテムを追加",ShortcutText("newVoice"),()=>AddSinger()),("トラックを追加",ShortcutText("track"),()=>AddTrack()),("ドラムを追加","",()=>AddTrack(11)),
+        ("トラックの色を変更…","",()=>ShowMenu(Timeline,TrackPalette(),true)),("アイテムを追加",ShortcutText("item"),()=>NewPart()),
         ("複製","",()=>AddTrack(0,true)),("名前を変更",ShortcutText("rename"),Rename),
         ("上へ移動","",Index>0?()=>ShiftTrack(-1):null),("下へ移動","",Index<Song.Tracks.Count-1?()=>ShiftTrack(1):null),
         ("ミュート",ShortcutText("mute"),()=>Toggle(Index,false)),("ソロ",ShortcutText("solo"),()=>Toggle(Index,true)),
         ("トラックを削除","",Song.Tracks.Count>1?RemoveTrack:null));
     public ContextMenu NoteMenu()=>MenuOf(
         ("元に戻す",ShortcutText("undo"),past.Count>0?()=>Undo():null),("やり直す",ShortcutText("redo"),future.Count>0?()=>Undo(true):null),("-","",null),
-        ("切り取り",ShortcutText("cut"),Selected.Count>0||ClipSelection!=null?()=>CopyNotes(true):null),("コピー",ShortcutText("copy"),Selected.Count>0||ClipSelection!=null?()=>CopyNotes():null),
-        ("貼り付け",ShortcutText("paste"),clipboard.Count>0||copiedClip!=null?()=>Paste():null),("複製",ShortcutText("duplicate"),Selected.Count>0||ClipSelection!=null?()=>Paste(true):null),
-        ("音声を分割",ShortcutText("split"),ClipSelection==null?null:SplitAudio),("削除",ShortcutText("delete"),Selected.Count>0||ClipSelection!=null?DeleteNotes:null),("すべてのノートを選択",ShortcutText("all"),All),
+        ("切り取り",ShortcutText("cut"),Selected.Count>0||ItemFocus||ClipSelection!=null?()=>CopyNotes(true):null),("コピー",ShortcutText("copy"),Selected.Count>0||ItemFocus||ClipSelection!=null?()=>CopyNotes():null),
+        ("貼り付け",ShortcutText("paste"),clipboard.Count>0||copiedItem!=null||copiedClip!=null?()=>Paste():null),("複製",ShortcutText("duplicate"),Selected.Count>0||ItemFocus||ClipSelection!=null?()=>Paste(true):null),
+        ("アイテムを分割",ShortcutText("split"),SplitPart),("削除",ShortcutText("delete"),Selected.Count>0||ItemFocus||ClipSelection!=null?DeleteNotes:null),("すべてのノートを選択",ShortcutText("all"),All),
         ("グリッドに揃える",ShortcutText("quantize"),Selected.Count>0?Quantize:null),("ベロシティを設定",ShortcutText("velocity"),Velocity));
     ContextMenu Files()=>MenuOf(("新規プロジェクト",ShortcutText("new"),()=>New()),("開く…",ShortcutText("open"),()=>Browse()),
-        ("MP3・WAV を追加…",ShortcutText("import"),BrowseAudio),("VSTエフェクトを読み込む…",ShortcutText("vstImport"),BrowseVst),("VST3フォルダーを読み込む…",ShortcutText("vstFolder"),BrowseVstFolder),("デモ曲を開く","",()=>New(true)),("-","",null),("保存",ShortcutText("save"),()=>Save()),("名前を付けて保存…",ShortcutText("saveAs"),()=>Save(true)),
-        ("-","",null),("MIDI を読み込む…",ShortcutText("midiIn"),()=>Browse(true)),("MIDI を書き出す…",ShortcutText("midiOut"),()=>Export(true)),("WAV を書き出す…",ShortcutText("export"),()=>Export(false)),
+        ("素材を読み込む（MP3・WAV・MIDI）…",ShortcutText("materials"),BrowseMaterials),("歌声シーケンスを読み込む（UST）…",ShortcutText("ustIn"),ImportUst),("MP3・WAV を直接配置…",ShortcutText("import"),BrowseAudio),("VSTエフェクトを読み込む…",ShortcutText("vstImport"),BrowseVst),("VST3フォルダーを読み込む…",ShortcutText("vstFolder"),BrowseVstFolder),("-","",null),("デモ曲「星のしずく」を開く","",()=>New(true)),("歌声デモ「ひかりのつぶ」を開く","",OpenVoiceDemo),("-","",null),("保存",ShortcutText("save"),()=>Save()),("名前を付けて保存…",ShortcutText("saveAs"),()=>Save(true)),
+        ("-","",null),("MIDI を素材に追加…",ShortcutText("midiIn"),BrowseMidiMaterials),("MIDI を曲として開く…","",()=>Browse(true)),("MIDI を書き出す…",ShortcutText("midiOut"),()=>Export(true)),("WAV を書き出す…",ShortcutText("export"),()=>Export(false)),("ピアノロールビューを MP4 に書き出す…",ShortcutText("video"),ExportMovie),
         ("-","",null),("終了","Alt+F4",Close));
     ContextMenu WindowsMenu()=>MenuOf(("ウィンドウ一覧",ShortcutText("tools"),ShowTools),("すべて表示","",Workspace.ShowAll),("レイアウトを初期化","",()=>Workspace.Restore()),
         ("音域を中央に表示",ShortcutText("center"),Roll.Center),("ズームをリセット","",()=>{Roll.Zoom(0);Timeline.Zoom(0);}));
@@ -58,7 +59,7 @@ public partial class Studio
     }
     int? Number(string name,int value,int min,int max)
     {
-        var text=Prompt($"{name}    {min} 〜 {max}",value.ToString(),5);
+        var text=Prompt($"{name}    {min} 〜 {max}",value.ToString(),9);
         if(text==null)return null;
         if(int.TryParse(text,out int n)&&n>=min&&n<=max)return n;
         Status($"{min} 〜 {max} の数値を入力してください");return null;

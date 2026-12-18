@@ -82,7 +82,7 @@ static class InteractionChecks
         Check(!dock.Visible("roll")&&dock.Grouped("fx","track")&&dock.IsCurrent("media")&&dock.Floating("sounds")&&
             dock.Grouped("arrange","view")&&dock.Grouped("roll","score")&&dock.Grouped("track","actions")&&!dock.Visible("settings"),"preserve 0.0.1 floating and hidden tabs while adding 4 tools");
         var previous=Song.Load("tests/fixtures/Legacy-0.0.2.otoloom");
-        Check(previous.Tracks[0].ViewColor==10&&!previous.Tracks[0].ViewLight&&previous.Tracks[0].Notes.Any(n=>n.Flat),"legacy 0.0.2 project retains stage colors and flats");
+        Check(previous.Tracks[0].ViewColor==10&&!previous.Tracks[0].ViewLight&&previous.Tracks[0].AllNotes.Any(n=>n.Flat),"legacy 0.0.2 project retains stage colors and flats");
         dock.Restore(true,"tests/fixtures/Layout-0.0.2.json");layout("");
         Check(!dock.Visible("vst")&&dock.IsCurrent("view")&&dock.IsCurrent("score")&&!dock.Visible("settings"),"preserve the 0.0.2 workspace when adding VST");
         dock.Restore();layout("");

@@ -129,6 +129,20 @@ struct Changes final:IParameterChanges {
         auto& q=changes[count++];q.id=id;q.set=true;q.value=value;q.offset=0;
     }
 };
+struct NoteEvents final:IEventList {
+    STATIC_INTERFACE(IEventList)
+    std::array<Event,room::MaxEvents> notes{};
+    int32 count=0;
+    int32 PLUGIN_API getEventCount() override{return count;}
+    tresult PLUGIN_API getEvent(int32 index,Event& out) override{
+        if(index<0||index>=count)return kResultFalse;
+        out=notes[index];return kResultOk;
+    }
+    tresult PLUGIN_API addEvent(Event& e) override{
+        if(count>=room::MaxEvents)return kResultFalse;
+        notes[count++]=e;return kResultOk;
+    }
+};
 struct EmptyEvents final:IEventList {
     STATIC_INTERFACE(IEventList)
     int32 PLUGIN_API getEventCount() override{return 0;}

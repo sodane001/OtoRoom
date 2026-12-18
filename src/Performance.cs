@@ -8,8 +8,9 @@ public partial class Studio
     {
         View=new(this);
         Score=new(this);
-        Workspace.AddPanel("view","ビュー","\uE8D6",WithTools(View,View.Toolbar),Row());
-        Workspace.AddPanel("score","五線譜","\uE8A5",WithTools(Score,Score.Toolbar),Row());
+        Workspace.AddPanel("view","ピアノロールビュー","\uE8D6",WithTools(View,View.Toolbar),Row());
+        var sheet=new DockPanel();sheet.Put(Score.Scroll,Dock.Right);sheet.Put(Score);
+        Workspace.AddPanel("score","五線譜","\uE8A5",WithTools(sheet,Score.Toolbar),Row());
     }
     static DockPanel WithTools(FrameworkElement surface,StackPanel tools)
     {
@@ -40,17 +41,20 @@ public partial class Studio
         var m=new ContextMenu();
         foreach(var (t,i) in Song.Tracks.Select((t,i)=>(t,i)))
         {
-            var row=Row();row.Put(new Border{Width=10,Height=10,Background=B(t.StageTint)});
+            foreach(var (item,j) in t.Items.Select((v,n)=>(v,n)).DistinctBy(x=>x.v.Instrument))
+            {
+            var row=Row();row.Put(new Border{Width=10,Height=10,Background=B(item.Tint(t))});
             row.Put(Label($"{i+1:00}　{t.Name}",13,Ink),margin:8).MaxWidth=180;
-            row.Put(Label(Sounds[t.Sound],12,Muted));
-            var entry=new MenuItem{Header=row,InputGestureText=i==Index?"✓":""};
-            entry.Click+=(_,_)=>SelectTrack(i);m.Items.Add(entry);
+            row.Put(Label(item.Instrument,12,Muted));
+            var entry=new MenuItem{Header=row,InputGestureText=i==Index&&item.Instrument==Item.Instrument?"✓":""};
+            entry.Click+=(_,_)=>SelectPart(i,j);m.Items.Add(entry);
+            }
         }
         return m;
     }
     internal void SetNoteLength(int length,bool apply)
     {
-        LengthTicks=length;
+        LengthTicks=Prefs.Length=length;SavePreferences();
         lenBtn.Content=Unit(LengthTicks)+"  ▾";
         if(apply&&Selected.Count>0)ChangeNotes(n=>n.Length=Math.Min(length,Limit-n.Tick));
         Score.SyncSelection();
@@ -63,8 +67,8 @@ public static class PerformanceTools
     {
         var t=s.Current;
         var row=Row();
-        row.Put(new Border{Width=9,Height=12,Background=B(stage?t.StageTint:t.Tint)});
-        row.Put(Label($"{s.Index+1:00}  {t.Name}",12.5),margin:6).MaxWidth=119;
+        row.Put(new Border{Width=9,Height=12,Background=B(stage?t.Item.Tint(t):t.Tint)});
+        row.Put(Label($"{s.Index+1:00}  {t.Item.Instrument}",12.5),margin:6).MaxWidth=119;
         row.Put(Glyph("\uE70D",10));button.Content=row;
     }
     public static ContextMenu Choices(string[] titles,int current,Action<int> choose)

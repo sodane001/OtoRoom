@@ -1,0 +1,106 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using static OtoRoom.McpArgs;
+namespace OtoRoom;
+
+public partial class Studio
+{
+    internal async Task<object> McpRun(McpTransport source,string name,JsonObject args,CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        Require(bridge==source&&!Dispatcher.HasShutdownStarted,"Disconnected");
+        Require(!mcpBusy&&loading==null,"OtoRoom is busy");
+        McpCatalog.Validate(name,args);
+        if(name=="otoroom_state")return McpRead(args);
+        if(name=="otoroom_catalog")return McpLibrary(args);
+        Require(mcpEdit,"Read-only. Enable 読み書き in the MCP 接続 window.");
+        Require(IsEnabled&&rendering==null&&!editingVst&&Mouse.Captured==null,"Finish the current dialog, gesture or export first");
+        mcpBusy=true;
+        try{
+            string op=args.Str("action","set");
+            switch(name){
+                case "otoroom_track":McpTrack(op,args);break;
+                case "otoroom_item":McpItem(op,args);break;
+                case "otoroom_audio":McpAudio(op,args);break;
+                case "otoroom_notes":McpNotes(op,args);break;
+                case "otoroom_compose":McpCompose(op,args);break;
+                case "otoroom_effect":McpEffect(op,args);break;
+                case "otoroom_plugin":await McpPlugin(op,args);break;
+                case "otoroom_material":McpMaterial(op,args);break;
+                case "otoroom_file":return await McpFile(op,args,token);
+                case "otoroom_window":McpWindow(op,args);break;
+                case "otoroom_transport":McpPlay(op,args);break;
+                case "otoroom_song":McpSong(op,args);break;
+                case "otoroom_settings":McpSettings(args);break;
+                case "otoroom_command":McpCommand(args);break;
+                case "otoroom_library":McpLabels(args);break;
+                default:throw new InvalidOperationException("Unknown tool");
+            }
+            return new{ok=true,selection=McpSelection(),revision,playing=Audio.Playing,tick=PositionTick,warning=Audio.VoiceWarning};
+        }finally{mcpBusy=false;}
+    }
+    object McpSelection()=>new{track=Index,item=ClipSelection==null?Current.ActiveItem:-1,clip=ClipSelection==null?-1:Current.Clips.IndexOf(ClipSelection),
+        notes=Item.Notes.Select((n,i)=>(n,i)).Where(x=>Selected.Contains(x.n)).Take(2048).Select(x=>x.i).ToArray(),selectedCount=Selected.Count,
+        effect=SelectedEffect==null?-1:Chain.IndexOf(SelectedEffect),itemFocus=ItemFocus};
+    static object Page(JsonObject args,IEnumerable<object> rows)
+    {
+        int skip=args.Int("offset",0),take=args.Int("count",160,1,2000);
+        var list=rows.Skip(skip).Take(take+1).ToArray();
+        return new{offset=skip,more=list.Length>take,entries=list.Take(take).ToArray()};
+    }
+    static object EffectData(Effect f,int i)=>new{effect=i,key=f.Kind,name=f.Info.Name,enabled=f.Enabled,mix=f.Mix,a=f.A,b=f.B,tags=f.Labels,plugin=f.External?.Id};
+    object McpRead(JsonObject a)
+    {
+        int ti=a.Id("track",Song.Tracks.Count,Index);var t=Song.Tracks[ti];
+        int part=a.Id("item",t.Items.Count,t.ActiveItem);var m=t.Items[part];
+        var clip=a.ContainsKey("clip")?t.Clips[a.Id("clip",t.Clips.Count)]:!a.ContainsKey("track")&&!a.ContainsKey("item")?ClipSelection:null;
+        var rack=clip?.Effects??m.Effects;
+        switch(a.Str("section","project")){
+            case "project":return new{
+                title,version=UI.Version,modified=revision!=saved,revision,bpm=Song.Bpm,bars=Song.Bars,numerator=Song.Numerator,denominator=Song.Denominator,
+                ticksPerQuarter=Beat,barTicks=Bar,duration=Song.Duration,master=Song.Master,playing=Audio.Playing,loop=Audio.Loop,click=Audio.Click,tick=PositionTick,
+                selection=McpSelection(),write=mcpEdit,files=mcpEdit&&mcpFolder!=null,materials=Song.Materials.Count,warning=Audio.VoiceWarning,
+                tracks=Song.Tracks.Select((v,i)=>new{track=i,name=v.Name,tags=v.Tags,color=v.Tint,volume=v.Volume,pan=v.Pan,mute=v.Mute,solo=v.Solo,
+                    items=v.Items.Count,clips=v.Clips.Count,notes=v.AllNotes.Count(),instruments=v.Items.Select(x=>x.Instrument).Distinct().Take(48).ToArray()}).ToArray()
+            };
+            case "items":
+                return Page(a,t.Items.Select((v,i)=>(object)new{item=i,name=v.Name,tags=v.Tags,tick=v.From,length=v.End-v.From,notes=v.Notes.Count,type=v.Vocal?"voice":v.Generator!=null?"plugin":"instrument",
+                        sound=v.Sound,instrument=v.Instrument,singer=v.Singer,plugin=v.Generator?.External?.Id,enabled=v.Generator?.Enabled,viewColor=v.ViewColor,light=v.ViewLight??t.ViewLight,drums=v.Drums,
+                        gain=v.Gain,pan=v.Pan,mute=v.Mute,effects=v.Effects.Count})
+                    .Concat(t.Clips.Select((c,i)=>new{clip=i,type="audio",name=c.Name,tags=c.Tags,tick=c.Tick,length=Song.Ticks(c.Frames),frames=c.Frames,@in=c.In,
+                        gain=c.Gain,pan=c.Pan,mute=c.Mute,fadeIn=c.FadeIn,fadeOut=c.FadeOut,seconds=c.Seconds,format=c.Source.Type,sourceFrames=c.Source.Frames,effects=c.Effects.Count})));
+            case "notes":return Page(a,m.Notes.Select((n,i)=>new{index=i,tick=n.Tick,pitch=n.Pitch,key=KeyName(n.Pitch,m.Drums),length=n.Length,velocity=n.Velocity,flat=n.Flat,
+                    lyric=n.Lyric,detune=n.Detune,vibrato=n.Vibrato,slide=n.Slide,selected=Selected.Contains(n)}));
+            case "effects":return Page(a,rack.Select(EffectData));
+            case "parameters":{
+                var fx=a.ContainsKey("effect")?rack[a.Id("effect",rack.Count)]:m.Generator;
+                var host=fx==null?null:Audio.Plugins.Get(fx);
+                if(host==null)throw new ArgumentException("No active VST here");
+                host.Refresh();
+                return Page(a,host.Controls.Select(c=>new{parameter=c.Id,name=c.Title,value=c.Value,display=c.Caption,unit=c.Unit,steps=c.Steps,initial=c.Default}));
+            }
+            case "materials":return Page(a,Song.Materials.Select((v,i)=>new{material=i,name=v.Name,type=v.Audio?.Source.Type??"MIDI",bpm=v.Audio==null?v.Bpm:0,parts=v.Parts.Count,seconds=v.Audio?.Seconds}));
+            case "windows":return new{items=Workspace.All.Select(v=>new{id=v.Id,title=v.Title,visible=Workspace.Visible(v.Id),focusedTab=Workspace.IsCurrent(v.Id),floating=Workspace.Floating(v.Id)}).ToArray(),
+                timeline=Timeline.Start,roll=Roll.Start,scoreFirst=Score.FirstBar,scoreParts=Score.StaffNames};
+            case "history":return new{undo=past.Count,redo=future.Count,revision,dirty=revision!=saved};
+            case "selection":return McpSelection();
+            default:return JsonSerializer.SerializeToNode(Prefs,new JsonSerializerOptions{PropertyNamingPolicy=JsonNamingPolicy.CamelCase})!;
+        }
+    }
+    object McpLibrary(JsonObject a)
+    {
+        var query=a.Str("query","");
+        IEnumerable<object> rows=a.Str("type") switch{
+            "sounds"=>Instruments.All.Select((v,i)=>new{sound=i,name=v.Name,category=v.Category,keywords=v.Keywords,drums=v.Kit,tags=Library.Labels.GetValueOrDefault("i."+i),favorite=Library.Stars.Contains("i."+i)}),
+            "drums"=>DrumNames.Select((name,i)=>new{pitch=35+i,name}),
+            "effects"=>Effects.All.Select(v=>new{key=v.Key,name=v.Name,category=v.Category,description=v.Description,a=v.A,b=v.B,mix=v.Mix,tags=Library.Labels.GetValueOrDefault("f."+v.Key),favorite=Library.Stars.Contains("f."+v.Key)}),
+            "vst"=>Catalog.Items.Select(v=>new{id=v.Id,name=v.Name,format=v.Format,vendor=v.Vendor,instrument=v.Instrument}),
+            "singers"=>VoiceLibrary.All.Select(v=>new{id=v.Id,name=v.Name}),
+            "aliases"=>(VoiceLibrary.Get(Item.Singer)?.Aliases??Array.Empty<string>()).Select(lyric=>new{lyric}),
+            "commands"=>Shortcuts.Select(v=>new{id=v.Id,title=v.Title,group=v.Category,gesture=Prefs.Bindings.GetValueOrDefault(v.Id,v.Default)}),
+            "presets"=>Library.Presets.Select(k=>new{key=k.Key,count=k.Value.Count}),
+            _=>throw new ArgumentException("Unknown catalog")
+        };
+        return Page(a,query==""?rows:rows.Where(r=>r.ToString()?.Contains(query,StringComparison.OrdinalIgnoreCase)==true));
+    }
+}

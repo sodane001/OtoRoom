@@ -14,7 +14,8 @@ struct Channels {
     std::vector<SpeakerArrangement> layout;
     void read(IComponent* comp,IAudioProcessor* proc,BusDirection dir){
         int count=comp->getBusCount(kAudio,dir);
-        if(count<1||count>64)fail("An audio input and output are required");
+        if(count==0&&dir==kInput)return;
+        if(count<1||count>64)fail("An audio output is required");
         layout.resize(count);buses.resize(count);memory.resize(count);
         for(int i=0;i<count;i++){
             BusInfo info{};
@@ -44,7 +45,7 @@ struct Channels {
             buses[i].silenceFlags=i==main?0:~uint64(0);
             for(float* p:memory[i].pointers)std::fill_n(p,n,0.f);
         }
-        return memory[main].pointers.data();
+        return main<0?nullptr:memory[main].pointers.data();
     }
 };
 static string keyFor(const TUID cid){
@@ -74,7 +75,9 @@ struct Modern final:Plugin,IHostApplication,IComponentHandler,IComponentHandler2
     std::unordered_map<ParamID,size_t> indices;
     std::vector<double> pending,returned;
     Changes incoming,outgoing;
+    NoteEvents notes;
     EmptyEvents events;
+    bool generator=false,acceptsNotes=false;
     Channels input,output;
     FUnknown* context(){return static_cast<IHostApplication*>(this);}
     uint32 PLUGIN_API addRef() override{return 2;}
@@ -149,11 +152,13 @@ struct Modern final:Plugin,IHostApplication,IComponentHandler,IComponentHandler2
             PClassInfo2 more{};
             if(f2&&f2->getClassInfo2(i,&more)==kResultOk){
                 string category=text(more.subCategories,sizeof more.subCategories);
-                if(category.find("Instrument")!=string::npos||category.find("Generator")!=string::npos)continue;
+                if(category.find("Instrument")!=string::npos||category.find("Generator")!=string::npos)d.key.insert(4,"i");
                 if(more.vendor[0])d.vendor=text(more.vendor,sizeof more.vendor);
             }
             PClassInfoW unicode{};
             if(f3&&f3->getClassInfoUnicode(i,&unicode)==kResultOk){
+                string tags=text(unicode.subCategories,sizeof unicode.subCategories);
+                if(!d.key.starts_with("VST3i:")&&(tags.find("Instrument")!=string::npos||tags.find("Generator")!=string::npos))d.key.insert(4,"i");
                 if(unicode.name[0])d.name=toString(unicode.name,std::size(unicode.name));
                 if(unicode.vendor[0])d.vendor=toString(unicode.vendor,std::size(unicode.vendor));
             }
@@ -165,9 +170,11 @@ struct Modern final:Plugin,IHostApplication,IComponentHandler,IComponentHandler2
     void start(const string& key,const Bytes& state) override{
         for(auto& d:list())if(d.key==key)meta=d;
         if(meta.key.empty())fail("VST3 ID changed");
+        generator=key.starts_with("VST3i:");
+        string classKey=generator?"VST3:"+key.substr(6):key;
         for(int i=0;i<factory->countClasses();i++){
             PClassInfo c{};
-            if(factory->getClassInfo(i,&c)!=kResultOk||keyFor(c.cid)!=key)continue;
+            if(factory->getClassInfo(i,&c)!=kResultOk||keyFor(c.cid)!=classKey)continue;
             factory->createInstance(c.cid,IComponent_iid,(void**)&comp);break;
         }
         if(!comp)fail("Cannot create VST3 component");
@@ -195,10 +202,14 @@ struct Modern final:Plugin,IHostApplication,IComponentHandler,IComponentHandler2
             }
         }
         input.read(comp,proc,kInput);output.read(comp,proc,kOutput);
+        if(!generator&&input.buses.empty())fail("VST3 audio effect has no input");
         proc->setBusArrangements(input.layout.data(),(int)input.layout.size(),output.layout.data(),(int)output.layout.size());
         ProcessSetup setup{kRealtime,kSample32,Block,Rate};
         if(proc->setupProcessing(setup)!=kResultOk)fail("VST3 rejected 44.1 kHz, float32");
         input.prepare(comp,kInput);output.prepare(comp,kOutput);
+        if(generator&&comp->getBusCount(kEvent,kInput)>0){
+            comp->activateBus(kEvent,kInput,0,true);acceptsNotes=true;
+        }
         Packet stored(state);
         Stream component,controller;
         if(!state.empty()){
@@ -294,8 +305,8 @@ struct Modern final:Plugin,IHostApplication,IComponentHandler,IComponentHandler2
         std::lock_guard guard(processLock);
         if(reset){proc->setProcessing(false);proc->setProcessing(true);}
         auto ins=input.clear(n);auto outs=output.clear(n);
-        bool mono=input.buses[input.main].numChannels==1;
-        for(int i=0;i<n;i++){
+        bool mono=ins&&input.buses[input.main].numChannels==1;
+        for(int i=0;ins&&i<n;i++){
             float l=bus->samples[2*i],r=bus->samples[2*i+1];
             if(mono)ins[0][i]=(l+r)*.5f;
             else{ins[0][i]=l;ins[1][i]=r;}
@@ -320,7 +331,25 @@ struct Modern final:Plugin,IHostApplication,IComponentHandler,IComponentHandler2
         block.numInputs=(int)input.buses.size();block.inputs=input.buses.data();
         block.numOutputs=(int)output.buses.size();block.outputs=output.buses.data();
         block.processContext=&clock;block.inputParameterChanges=&incoming;block.outputParameterChanges=&outgoing;
-        block.inputEvents=&events;block.outputEvents=&events;
+        notes.count=0;
+        if(acceptsNotes){
+            for(int i=0;i<std::clamp(bus->eventCount,0,MaxEvents);i++){
+                auto& v=bus->midi[i];
+                if(v.offset<0||v.offset>=n||v.pitch<0||v.pitch>127)continue;
+                Event e{};
+                e.busIndex=0;e.sampleOffset=v.offset;
+                e.ppqPosition=clock.projectTimeMusic+v.offset*clock.tempo/(60.*Rate);
+                if(v.velocity>0){
+                    e.type=Event::kNoteOnEvent;e.noteOn.channel=0;e.noteOn.pitch=(int16)v.pitch;
+                    e.noteOn.velocity=v.velocity/127.f;e.noteOn.noteId=v.id;
+                }else{
+                    e.type=Event::kNoteOffEvent;e.noteOff.channel=0;e.noteOff.pitch=(int16)v.pitch;
+                    e.noteOff.velocity=0.f;e.noteOff.noteId=v.id;
+                }
+                notes.addEvent(e);
+            }
+        }
+        block.inputEvents=&notes;block.outputEvents=&events;
         if(proc->process(block)!=kResultOk)fail("VST3 processing failed");
         if(outgoing.count){
             std::lock_guard lock(valuesLock);

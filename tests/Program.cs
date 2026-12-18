@@ -45,17 +45,43 @@ static class Smoke
         try
         {
             Directory.CreateDirectory("checks");
+            Environment.SetEnvironmentVariable("OTOROOM_PROFILE",Path.GetFullPath("checks/TestProfile"));
+            if(args.Contains("bank")){
+                var bank=VoiceBank.Open(args[1]);VoiceLibrary.Register(bank,false);
+                var work=Song.VoiceDemo();work.Tracks.RemoveRange(1,4);
+                var voice=work.Tracks[0].Item;voice.Singer=bank.Ref.Id;voice.SingerName=bank.Ref.Name;
+                Assert(voice.Notes.All(n=>bank.Resolve(n.Lyric,n.Pitch)!=null),"voice library resolves every lyric");
+                using var eng=new Synth();eng.SetSong(work);
+                Assert(eng.VoiceWarning==null,eng.VoiceWarning??"real CV voice samples loaded");
+                Synth.Export(work,"checks/VoiceBank.wav");
+                Assert(AudioAsset.Read("checks/VoiceBank.wav").Peak(0,44100*8)>.01,"CV voice WAV output");
+                return 0;
+            }
+            if(args.Contains("sing")){
+                var example=Song.VoiceDemo();
+                Synth.Export(example,"checks/ひかりのつぶ.wav");
+                example.Tracks.RemoveRange(1,4);
+                Synth.Export(example,"checks/歌声ソロ.wav");Console.WriteLine("OK   voice demo and vocal stem");return 0;
+            }
+            if(args.Contains("synth")){ExtendedChecks.Instrument(args[1]);return 0;}
             if(args.Contains("sdk")){VstChecks.Sdk(args[1]);return 0;}
             if(args.Contains("vst")){VstChecks.Core();return 0;}
             if(args.Contains("media")){RouteChecks.Media("checks/formats");return 0;}
-            if(!args.Contains("ui")&&!args.Contains("preview")){VstChecks.Core();CoreChecks.Run(args);}
+            if(!args.Contains("ui")&&!args.Contains("preview")&&!args.Contains("video")&&!args.Contains("extended")&&!args.Contains("mcp")){VstChecks.Core();CoreChecks.Run(args);}
             if(args.Contains("core"))return 0;
             var app=new App();app.InitializeComponent();
             Art();
             var studio=new Studio(true){Width=1440,Height=900,ShowInTaskbar=false,ShowActivated=false,Opacity=0};
             studio.Show();studio.UpdateLayout();
             studio.Dispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);
-            if(args.Contains("preview")){PlaybackPreview.Render(studio);studio.Close();return 0;}
+            if(args.Contains("video")){
+                studio.Prefs.VideoWidth=int.Parse(args[1]);studio.Prefs.VideoRate=int.Parse(args[2]);
+                if(args.Contains("short")){studio.Song.Bars=1;studio.Song.Tracks.ForEach(t=>{t.Items.RemoveRange(1,t.Items.Count-1);t.Notes.RemoveAll(n=>n.Tick>=384);t.Item.Span=384;});}
+                var task=studio.WriteMovie(args[3]);
+                while(!task.IsCompleted)studio.Dispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);
+                task.GetAwaiter().GetResult();Assert(new FileInfo(args[3]).Length>25000,"MP4 encoded");studio.Close();return 0;
+            }
+            if(args.Contains("preview")){PlaybackPreview.Render(studio,args.Contains("voice"));studio.Close();return 0;}
             var root=(FrameworkElement)studio.Content;
             studio.Roll.Center();studio.UpdateLayout();
             Png(root,(int)root.ActualWidth,(int)root.ActualHeight,"checks/Studio.png");
@@ -76,6 +102,14 @@ static class Smoke
                 target.RaiseEvent(ev);Assert(ev.Handled,"key "+key);
             }
             Layout();
+            if(args.Contains("mcp")){
+                SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(studio.Dispatcher));
+                ExtendedChecks.Pump(McpChecks.Run(studio,Layout,args.ElementAtOrDefault(1)));studio.Close();return 0;
+            }
+            if(args.Contains("extended")){
+                SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(studio.Dispatcher));
+                ExtendedChecks.Run(studio,Layout);studio.Close();return 0;
+            }
             VstChecks.UI(studio,Layout);
             RollChecks.Run(studio,Layout,KeyPress);
             KeyPress(studio.Roll,Key.Space);Assert(studio.Audio.Playing,"main Space starts playback");
@@ -123,13 +157,13 @@ static class Smoke
             var s=studio.Song;
             s.Save("checks/Demo.otoroom");
             Assert(JsonSerializer.Serialize(s)==JsonSerializer.Serialize(Song.Load("checks/Demo.otoroom")),"project roundtrip");
-            int total=s.Tracks.Sum(t=>t.Notes.Count);
+            int total=s.Tracks.Sum(t=>t.AllNotes.Count());
             MidiIO.Save(s,"checks/Demo.mid");var mid=MidiIO.Read("checks/Demo.mid");
-            Assert(mid.Tracks.Count==5&&mid.Bpm==s.Bpm&&mid.Tracks.Sum(t=>t.Notes.Count)==total,"MIDI "+total+" notes");
+            Assert(mid.Tracks.Count==5&&mid.Bpm==s.Bpm&&mid.Tracks.Sum(t=>t.AllNotes.Count())==total,"MIDI "+total+" notes");
             var first=studio.Current.Notes[0];studio.Selected.Add(first);studio.DeleteNotes();
-            Assert(studio.Song.Tracks.Sum(t=>t.Notes.Count)==total-1,"delete");
-            studio.Undo();Assert(studio.Song.Tracks.Sum(t=>t.Notes.Count)==total,"undo");
-            studio.Undo(true);Assert(studio.Song.Tracks.Sum(t=>t.Notes.Count)==total-1,"redo");studio.Undo();
+            Assert(studio.Song.Tracks.Sum(t=>t.AllNotes.Count())==total-1,"delete");
+            studio.Undo();Assert(studio.Song.Tracks.Sum(t=>t.AllNotes.Count())==total,"undo");
+            studio.Undo(true);Assert(studio.Song.Tracks.Sum(t=>t.AllNotes.Count())==total-1,"redo");studio.Undo();
             var song=studio.Song;
             dock.Restore();Layout();
             var sample=AudioAsset.Read("tests/fixtures/試験 440Hz.mp3");
@@ -140,8 +174,8 @@ static class Smoke
             InteractionChecks.Audio(studio,a);
             studio.InsertEffect(0);
             Assert(studio.Chain.Count==1&&studio.Current.Effects.Count==0,"selected clip rack");
-            studio.SetTrackScope(true);studio.InsertEffect(1);Assert(studio.Chain.Single().Kind=="hall","track rack");
-            studio.SetTrackScope(false);Assert(studio.Chain.Single().Kind=="room","return to clip rack");
+            studio.SelectAudio(null);studio.InsertEffect(1);Assert(studio.Chain.Single().Kind=="hall","separate music item");
+            studio.SelectAudio(a);Assert(studio.Chain.Single().Kind=="room","return to clip rack");
             studio.Seek(155);studio.SplitAudio();
             Assert(studio.Current.Clips.Count==2&&studio.Current.Clips.Sum(c=>c.Frames)==a.Source.Frames,"sample-preserving split");
             studio.Undo();Assert(studio.Current.Clips.Count==1&&studio.ClipSelection!=null&&studio.Chain.Single().Kind=="room","undo split");

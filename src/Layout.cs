@@ -7,6 +7,7 @@ public partial class Studio
     readonly StackPanel properties=new(){Margin=new(8,5,8,6)};
     readonly UniformGrid channels=new(){Rows=1};
     readonly List<Meter> meters=[];
+    Button ghostButton=null!;
     Button meterButton=null!,undoBtn=null!,redoBtn=null!,play=null!,click=null!,repeat=null!,bpmBtn=null!,cancelBtn=null!,gridBtn=null!,lenBtn=null!,barsBtn=null!;
     Meter stereo=null!;
     FrameworkElement menusBar=null!,transportBar=null!;
@@ -20,7 +21,7 @@ public partial class Studio
         var menus=top.Put(Row());
         menusBar=menus;WindowChrome.SetIsHitTestVisibleInChrome(menus,true);
         menus.Put(UI.Drop("ファイル",Files));menus.Put(UI.Drop("編集",NoteMenu));menus.Put(UI.Drop("トラック",TrackMenu));
-        menus.Put(UI.Drop("ツール",ToolbarMenu));menus.Put(UI.Drop("表示",WindowsMenu));menus.Put(HintFor(Btn("設定",()=>OpenSettings(),"設定を開く"),"settings"));menus.Put(UI.Drop("ヘルプ",()=>MenuOf(
+        menus.Put(UI.Drop("ボーカロイド",VocaloidMenu));menus.Put(UI.Drop("ツール",ToolbarMenu));menus.Put(UI.Drop("表示",WindowsMenu));menus.Put(HintFor(Btn("設定",()=>OpenSettings(),"設定を開く"),"settings"));menus.Put(UI.Drop("ヘルプ",()=>MenuOf(
             ("操作ガイド",ShortcutText("help"),Help),("OtoRoom について","",()=>MessageBox.Show(this,"OtoRoom   "+UI.Version+"   開発版\n\nWindows x64  •  内蔵シンセサイザー\nNAudio ・ NLayer ・ VST 3 Interfaces   /   MIT License\nBravura   /   SIL Open Font License","OtoRoom")))));
         var buttons=top.Put(Row(),Dock.Right);WindowChrome.SetIsHitTestVisibleInChrome(buttons,true);
         toolsTab=buttons.Put(HintFor(Btn(Pair("\uE8B9","ツール  ▾",Ink,12.5),ShowTools,"ウィンドウの表示・非表示を管理",94,27,Header),"tools"),margin:6);
@@ -39,7 +40,7 @@ public partial class Studio
         var right=strip.Put(Row(),Dock.Right,9);
         stereo=right.Put(new Meter(Audio,64,true){Width=70,Height=17});
         right.Put(Divider());
-        var export=right.Put(UI.Drop("",()=>MenuOf(("WAV オーディオ…",ShortcutText("export"),()=>Export(false)),("MIDI ファイル…",ShortcutText("midiOut"),()=>Export(true)))));
+        var export=right.Put(UI.Drop("",()=>MenuOf(("WAV オーディオ…",ShortcutText("export"),()=>Export(false)),("MIDI ファイル…",ShortcutText("midiOut"),()=>Export(true)),("ピアノロールビュー（MP4）…",ShortcutText("video"),ExportMovie))));
         export.Content=Pair("\uE898","書き出し  ▾",Dark);export.Background=B(Accent);export.Height=28;export.Padding=new(13,2,13,2);
         var mid=strip.Put(Row());mid.HorizontalAlignment=HorizontalAlignment.Center;
         mid.Put(HintFor(UI.Icon("\uE892",()=>Seek(0),"先頭へ",34,16),"home"));
@@ -71,30 +72,36 @@ public partial class Studio
         a.Put(UI.Icon("\uE8C8",()=>AddTrack(0,true),"トラックを複製",28,13,Muted));
         a.Put(UI.Icon("\uE74D",RemoveTrack,"トラックを削除",28,13,Muted));
         a.Put(Divider());
+        a.Put(HintFor(Btn("＋ アイテム",()=>NewPart(),"このトラックに楽器アイテムを追加"),"item"));
+        a.Put(UI.Drop("選択 ▾",ItemPicker,"重なったアイテムも一覧から選べます"));
         a.Put(HintFor(Btn(Pair("\uE8D6","音源",Ink,12),OpenSounds,"試聴して音色を選ぶ"),"sounds"));
         a.Put(HintFor(Btn(Pair("\uE8B7","音声読込",Ink,12),BrowseAudio,"MP3・WAV を追加"),"import"));
         a.Put(Divider());
         barsBtn=a.Put(HintFor(Btn("",SetBars,"曲の長さを変更",79,23,Field),"length"));
+        rowHeight=a.Put(UI.Drop("",Heights,"トラックの高さ"));SetHeight(Prefs.RowHeight);
         ZoomButtons(a,Timeline);
-        Workspace.AddPanel("arrange","タイムライン","\uE8EF",Timeline,a);
+        Workspace.AddPanel("arrange","タイムライン","\uE8EF",WithTools(Timeline,a),Row());
         var r=Row();
         RollButtons(r);
         Button ghost=null!;
-        ghost=r.Put(UI.Icon("\uE7B3",()=>{Roll.Ghost=!Roll.Ghost;Mark(ghost,Roll.Ghost);Roll.InvalidateVisual();},"他のトラックを透かして表示",30,15,Muted));
+        ghostButton=ghost=r.Put(UI.Icon("\uE7B3",()=>{Prefs.ShowGhost=Roll.Ghost=!Roll.Ghost;SavePreferences();Mark(ghost,Roll.Ghost);Roll.InvalidateVisual();},"他のトラックを透かして表示",30,15,Muted));
+        Mark(ghost,Roll.Ghost);
         r.Put(Divider());
+        r.Put(UI.Drop("アイテム ▾",ItemPicker,"編集するアイテムを選択"));
         r.Put(Label("グリッド",11.5,Muted),margin:6);
-        gridBtn=r.Put(UI.Drop("",()=>MenuOf(Units.Select<int,(string,string,Action?)>(n=>(Unit(n),"",(Action?)(()=>{GridTicks=n;gridBtn.Content=Unit(n)+"  ▾";Roll.InvalidateVisual();Score.SyncSelection();}))).ToArray())));
+        gridBtn=r.Put(UI.Drop("",()=>MenuOf(Units.Select<int,(string,string,Action?)>(n=>(Unit(n),"",(Action?)(()=>{GridTicks=Prefs.Grid=n;SavePreferences();gridBtn.Content=Unit(n)+"  ▾";Roll.InvalidateVisual();VocalRoll.InvalidateVisual();Score.SyncSelection();}))).ToArray())));
         r.Put(Label("音長",11.5,Muted),margin:8);
         lenBtn=r.Put(UI.Drop("",()=>MenuOf(Units.Select<int,(string,string,Action?)>(n=>(Unit(n),"",(Action?)(()=>{SetNoteLength(n,true);}))).ToArray())));
         foreach(var btn in new[]{gridBtn,lenBtn}){btn.Width=72;btn.Height=23;btn.Background=B(Field);}
         r.Put(HintFor(Btn("＋ コード",Chord,"コードを挿入"),"chord"),margin:5);
         ZoomButtons(r,Roll);
-        Workspace.AddPanel("roll","ピアノロール","\uE8F1",WithTools(Roll,r),Row());
+        var piano=new DockPanel();piano.Put(VoiceControls(true),Dock.Top);piano.Put(Roll);
+        Workspace.AddPanel("roll","ピアノロール","\uE8F1",WithTools(piano,r),Row());
         var inspect=new ScrollViewer{Content=properties,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false};
         Workspace.AddPanel("track","プロパティ","\uE9E9",inspect,Row());
         var mix=new ScrollViewer{Content=channels,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled,Focusable=false};
         Workspace.AddPanel("mix","ミキサー","\uE9D9",mix,Row());
-        BuildLibraries();BuildSettings();BuildPerformance();BuildVstPanel();
+        BuildLibraries();BuildSettings();BuildPerformance();BuildVstPanel();BuildEffectPanel();BuildUtau();BuildMcp();
         RollHint();
     }
     readonly Dictionary<RollTool,(Button button,TextBlock text,System.Windows.Shapes.Path icon)> rollButtons=[];
@@ -123,7 +130,7 @@ public partial class Studio
     void RollHint()=>Status(Roll.Tool==RollTool.Draw?Hint("クリックで入力　・　右クリックで削除　・　再生","play"):PianoRoll.ToolTitle(Roll.Tool)+"　｜　"+PianoRoll.ToolInfo(Roll.Tool));
     public void SetRollTool(RollTool selected,bool save=true)
     {
-        Roll.Tool=selected;Prefs.NoteTool=(int)selected;
+        Roll.Tool=selected;if(VocalRoll!=null)VocalRoll.Tool=selected;Prefs.NoteTool=(int)selected;
         foreach(var (kind,(button,text,icon)) in rollButtons)
         {
             string c=kind==RollTool.Erase?Hot:Accent;
@@ -131,7 +138,7 @@ public partial class Studio
             Mark(button,on,c);
             text.Foreground=icon.Stroke=B(on?c:Ink);
         }
-        if(save){SavePreferences();Status(PianoRoll.ToolTitle(selected)+"　｜　"+PianoRoll.ToolInfo(selected));}
+        if(save){RefreshVocal();SavePreferences();Status(PianoRoll.ToolTitle(selected)+"　｜　"+PianoRoll.ToolInfo(selected));}
     }
     static void ZoomButtons(StackPanel row,Board b)
     {
@@ -151,7 +158,7 @@ public partial class Studio
     void Mixer()
     {
         channels.Children.Clear();meters.Clear();meters.Add(stereo);
-        channels.Columns=Song.Tracks.Count+1;channels.MinWidth=channels.Columns*44;
+        channels.Columns=Song.Tracks.Count+1;channels.MinWidth=channels.Columns*76;
         for(int i=0;i<=Song.Tracks.Count;i++)
         {
             int id=i;
@@ -175,6 +182,14 @@ public partial class Studio
             else actions.Put(Glyph("\uE767",14,Ink));
             var pan=strip.Put(Label(t==null?"OUT":t.Pan==0?"C":(t.Pan<0?"L ":"R ")+Math.Abs(t.Pan),10,Muted),Dock.Top);
             pan.HorizontalAlignment=HorizontalAlignment.Center;pan.Height=19;
+            if(t!=null){
+                var balance=strip.Put(new Fader(-100,100,t.Pan,tint){Margin=new(7,0,7,0),MaxWidth=92,Height=19,
+                    ToolTip="パン　｜　左右にドラッグ　・　右クリックで中央"},Dock.Top);
+                balance.Begin=Checkpoint;
+                balance.Changed=v=>{t.Pan=v;pan.Text=v==0?"C":(v<0?"L ":"R ")+Math.Abs(v);Audio.SetSong(Song);};
+                balance.Done=Commit;
+                balance.MouseRightButtonDown+=(_,e)=>{e.Handled=true;Edit(()=>t.Pan=0);};
+            }else strip.Put(Label("STEREO",10,Muted),Dock.Top).HorizontalAlignment=HorizontalAlignment.Center;
             var pair=strip.Put(new Grid{HorizontalAlignment=HorizontalAlignment.Center,Margin=new(0,4,0,5),Width=40});
             var meter=pair.Put(new Meter(Audio,master?64:id,false){Width=8,Margin=new(0,7,1,7),HorizontalAlignment=HorizontalAlignment.Right});
             meters.Add(meter);

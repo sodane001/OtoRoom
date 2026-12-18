@@ -38,7 +38,7 @@ public partial class Studio
     MenuItem VstMenu()
     {
         var menu=new MenuItem{Header=Pair("\uE83E","VSTエフェクト"),InputGestureText="▶"};
-        var entries=Catalog.Items.ToList();
+        var entries=Catalog.Items.Where(v=>!v.Instrument).ToList();
         var repeated=entries.GroupBy(r=>r.Name,StringComparer.OrdinalIgnoreCase).Where(g=>g.Count()>1)
             .Select(g=>g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach(var r in entries)
@@ -62,13 +62,13 @@ public partial class Studio
     static string ExampleVstDirectory=>Path.Combine(AppContext.BaseDirectory,"VST サンプル");
     void BrowseVst()=>ChooseVst(false);
     void BrowseVstFolder()=>ChooseVst(true);
-    void ChooseVst(bool folder)
+    void ChooseVst(bool folder,bool instruments=false)
     {
         if(VstBusy||rendering!=null){Status("現在のファイル処理が終わるまでお待ちください。");return;}
         var common=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonProgramFiles),"VST3");
         CommonItemDialog dlg=folder?new OpenFolderDialog{Title="信頼できる .vst3 フォルダーを選択（Windows x64）",Multiselect=true}:
-            new OpenFileDialog{Title="VST エフェクトを読み込む　｜　信頼できる Windows x64 版を選択",
-                Filter="VST エフェクト（Windows x64）|*.vst3;*.dll|VST3|*.vst3|VST2|*.dll",Multiselect=true,CheckFileExists=true};
+            new OpenFileDialog{Title="VST を読み込む　｜　信頼できる Windows x64 版を選択",
+                Filter=instruments?"VST3 音源（Windows x64）|*.vst3":"VST（Windows x64）|*.vst3;*.dll|VST3|*.vst3|VST2|*.dll",Multiselect=true,CheckFileExists=true};
         if(Directory.Exists(ExampleVstDirectory)){
             dlg.CustomPlaces.Add(new FileDialogCustomPlace(ExampleVstDirectory));
             if(!Directory.Exists(common))dlg.InitialDirectory=ExampleVstDirectory;
@@ -101,9 +101,10 @@ public partial class Studio
             if(scanned.Count>0){
                 SaveCatalog();
                 if(VstRack.Effects(Song).Any(f=>scanned.ContainsKey(f.External!.Id)))RefreshAll();
-                OpenVstPanel();
+                if(scanned.Values.Any(r=>!r.Instrument))OpenVstPanel();
+                else Workspace.Activate("track");
             }
-            Status(scanned.Count+" 件の VST を登録　｜　ツール → VSTエフェクト → 名前で開けます。");
+            Status(scanned.Count+" 件の VST を登録　｜　"+(scanned.Values.Any(r=>r.Instrument)?"左上の「ボーカロイド」から音源名を選択してください。":"ツール → VSTエフェクト → 名前で開けます。"));
             if(failed.Count!=0){
                 string message=string.Join("\n",failed.Take(8));
                 Status(message);if(!testing)MessageBox.Show(this,message,"VST の読み込み",MessageBoxButton.OK,MessageBoxImage.Warning);
@@ -112,14 +113,15 @@ public partial class Studio
         finally{loading=null;Busy(false);}
         return scanned.Count;
     }
-    public async Task<Effect?> UseVst(VstRegistration registration,bool duplicate=false)
+    public async Task<Effect?> UseVst(VstRegistration registration,bool duplicate=false,bool show=true)
     {
         if(VstBusy||rendering!=null)return null;
         var target=Chain;
-        var fx=duplicate?null:target.LastOrDefault(e=>e.External?.Id==registration.Id);
-        if(fx!=null&&Audio.Plugins.Get(fx) is {Healthy:true}){await ShowVst(fx);return fx;}
+        bool instrument=registration.Instrument;
+        var fx=duplicate?null:instrument?ClipSelection==null&&Item.Generator?.External?.Id==registration.Id?Item.Generator:null:target.LastOrDefault(e=>e.External?.Id==registration.Id);
+        if(fx!=null&&Audio.Plugins.Get(fx) is {Healthy:true}){if(show)await ShowVst(fx);return fx;}
         bool add=fx==null;
-        if(add&&target.Count>=32){Status("エフェクトは各リスト 32 個までです。");return null;}
+        if(add&&!instrument&&target.Count>=32){Status("エフェクトは各リスト 32 個までです。");return null;}
         fx??=registration.Make();
         using var cts=loading=new();Busy(true);
         VstSession? next=null;
@@ -131,14 +133,15 @@ public partial class Studio
             Audio.Plugins.Detach(fx);
             Audio.Plugins.Attach(fx,next);next=null;
             warned.Remove(fx);CloseEffectsList();
-            if(add)Edit(()=>target.Add(fx));else RefreshAll();
+            if(add&&instrument)ConnectInstrument(fx,duplicate||ClipSelection!=null);
+            else if(add)Edit(()=>target.Add(fx));else RefreshAll();
         }catch(Exception ex){
             Status(ex is OperationCanceledException?"VST の起動を中止しました。":"VST の起動に失敗　"+ex.Message);
-            if(!testing&&ex is not OperationCanceledException)Error(ex);
+            if(show&&!testing&&ex is not OperationCanceledException)Error(ex);
             return null;
         }
         finally{next?.Dispose();loading=null;Busy(false);}
-        await ShowVst(fx);return fx;
+        if(show)await ShowVst(fx);return fx;
     }
     async Task ShowVst(Effect fx,bool generated=false)
     {
@@ -152,7 +155,7 @@ public partial class Studio
                     try{opened=await Task.Run(()=>host.OpenEditor(!testing,cts.Token),cts.Token);}
                     finally{loading=null;Busy(false);}
                     if(opened){
-                        Workspace.Activate("fx");CloseEffectsList();
+                        Workspace.Activate(patch.Instrument?"track":"fx");CloseEffectsList();
                         _=Dispatcher.BeginInvoke(()=>{fxScroll.ScrollToEnd();if(!testing)host.FocusEditor();});
                         Status(patch.Name+" の専用画面を開きました　｜　"+FxTarget);return;
                     }
@@ -193,9 +196,9 @@ public partial class Studio
     {
         vstRows.Children.Clear();
         string query=vstFilter.Text.Trim();
-        vstTarget.Text=FxTarget;vstTarget.ToolTip=OnClip?"この音声に適用":"トラック全体に適用";
+        vstTarget.Text=FxTarget;vstTarget.ToolTip="選択中のアイテムに適用";
         if(focusedVst!=null&&!Chain.Contains(focusedVst))
-            focusedVst=Chain.FirstOrDefault(x=>x.External!=null&&x.External.Identity==focusedVst.External!.Identity);
+            focusedVst=ClipSelection==null&&Item.Generator?.External?.Identity==focusedVst.External!.Identity?Item.Generator:Chain.FirstOrDefault(x=>x.External!=null&&x.External.Identity==focusedVst.External!.Identity);
         if(focusedVst is {} fx&&fx.External is {} patch)
         {
             var line=vstRows.Put(new DockPanel{Height=28});
@@ -219,7 +222,7 @@ public partial class Studio
             vstSummary.Text=$"{matches.Length} 項目　｜　数値を押して入力　・　右クリックで初期値";
             return;
         }
-        var registrations=Catalog.Items.Where(v=>(v.Name+" "+v.Vendor+" "+v.Format).Contains(query,StringComparison.OrdinalIgnoreCase)).ToList();
+        var registrations=Catalog.Items.Where(v=>!v.Instrument).Where(v=>(v.Name+" "+v.Vendor+" "+v.Format).Contains(query,StringComparison.OrdinalIgnoreCase)).ToList();
         var guide=vstRows.Put(Label("名前を押すと現在の対象に追加して開きます。＋ で同じ効果を重ねられます。",11.7,Muted));
         guide.TextWrapping=TextWrapping.Wrap;guide.Margin=new(5,3,5,6);
         foreach(var r in registrations){
@@ -242,6 +245,6 @@ public partial class Studio
                 "Room Trim、Room Air、Room Drive の読み込み",double.NaN,27,Edge));
             example.Margin=new(1,6,1,2);
         }
-        vstSummary.Text=$"登録済み {Catalog.Items.Count()} 件　｜　Windows x64";
+        vstSummary.Text=$"登録済み {Catalog.Items.Count(v=>!v.Instrument)} 件　｜　Windows x64";
     }
 }

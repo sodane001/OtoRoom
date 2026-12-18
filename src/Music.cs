@@ -17,11 +17,15 @@ public static class Music
     public static string[] Tags(string text)=>text.Split([' ', '　', ',', '、', '#', '\n','\t'],StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     public static readonly string[] Colors = ["#52DDC4","#A998FF","#64B5FF","#FFBE70","#F1829F","#7CD884","#F38D6A","#D993EF"];
     public static readonly string[] StageColors=[..Colors,"#AAE2FF","#E6F287","#FF7470","#F9A4ED","#35D9F0","#A5F498","#FFDD6F","#FFFFFF"];
-    public static string KeyName(int p, bool drums=false) => drums ? p switch
-    {
-        35 or 36 => "Kick", 38 or 40 => "Snare", 39 => "Clap", 42 => "Hi-Hat", 46 => "Open", 49 => "Crash", 51 => "Ride",
-        _ => KeyName(p)
-    } : Names[p%12]+(p/12-1);
+    public static readonly string[] DrumNames=[
+        "バスドラム","キック","リムショット","スネア","手拍子","電子スネア","ロー・フロアタム",
+        "閉ハイハット","ハイ・フロアタム","ペダルハイハット","ロータム","開ハイハット","ロー・ミドルタム",
+        "ハイ・ミドルタム","クラッシュ 1","ハイタム","ライド 1","チャイナ","ライドベル","タンバリン","スプラッシュ",
+        "カウベル","クラッシュ 2","ビブラスラップ","ライド 2","ハイボンゴ","ローボンゴ","ミュートコンガ",
+        "オープンコンガ","ローコンガ","ハイティンバレス","ローティンバレス","ハイアゴゴ","ローアゴゴ",
+        "カバサ","マラカス","短いホイッスル","長いホイッスル","短いギロ","長いギロ","クラベス",
+        "ウッドブロック 高","ウッドブロック 低","クイーカ 閉","クイーカ 開","トライアングル 閉","トライアングル 開"];
+    public static string KeyName(int p, bool drums=false) => drums ? p is >=35 and <=81?DrumNames[p-35]:"打楽器 "+p : Names[p%12]+(p/12-1);
     public static int Snap(int tick,int grid) => (int)Math.Round(tick/(double)grid, MidpointRounding.AwayFromZero)*grid;
     public static void Atomic(string path,Action<string> write)
     {
@@ -37,14 +41,29 @@ public sealed class Note
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public bool Flat {get;set;}
     public int Length {get;set;}
     public int Velocity {get;set;}=94;
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public string? Lyric {get;set;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public int Detune {get;set;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public int Vibrato {get;set;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public int Slide {get;set;}
     [JsonIgnore] public int End => Tick+Length;
     public Note Copy() => (Note)MemberwiseClone();
 }
 public sealed class Track
 {
     public string Name {get;set;}="ピアノ";
-    public int Sound {get;set;}
+    public List<MusicItem> Items {get;set;}=[new()];
+    [JsonIgnore] public int ActiveItem;
+    [JsonIgnore] public MusicItem Item=>Items[Math.Clamp(ActiveItem,0,Items.Count-1)];
+    [JsonIgnore] public IEnumerable<Note> AllNotes=>Items.SelectMany(m=>m.Notes);
+    [JsonIgnore] public int Sound {get=>Item.Sound;set=>Item.Sound=value;}
+    [JsonIgnore] public List<Effect> Effects {get=>Item.Effects;set=>Item.Effects=value;}
+    [JsonIgnore] public List<Note> Notes {get=>Item.Notes;set=>Item.Notes=value;}
+    // Only used to read projects through 0.0.3.
+    [JsonPropertyName("Sound"),JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public int? LegacySound {get=>null;set{if(value is {} v)Sound=v;}}
+    [JsonPropertyName("Effects"),JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public List<Effect>? LegacyEffects {get=>null;set{if(value is {} v)Effects=v;}}
+    [JsonPropertyName("Notes"),JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public List<Note>? LegacyNotes {get=>null;set{if(value is {} v)Notes=v;}}
     public int Color {get;set;}
+    public string? CustomColor {get;set;}
     public int ViewColor {get;set;}=-1;
     public bool ViewLight {get;set;}=true;
     [JsonIgnore] public string StageTint=>ViewColor<0?Tint:StageColors[ViewColor];
@@ -56,11 +75,9 @@ public sealed class Track
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public int? Reverb {get;set;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public int? Delay {get;set;}
     public string Tags {get;set;}="";
-    public List<Effect> Effects {get;set;}=[];
     public List<AudioClip> Clips {get;set;}=[];
-    [JsonIgnore] public bool Drums => Instruments.All[Sound].Kit;
-    public List<Note> Notes {get;set;}=[];
-    [JsonIgnore] public string Tint => Music.Colors[Color];
+    [JsonIgnore] public bool Drums => Item.Drums;
+    [JsonIgnore] public string Tint => CustomColor??Music.StageColors[Color];
     public void Add(int tick,int pitch,int length,int velocity=94)
     {
         if(tick>=0 && pitch is >=0 and <=127)
@@ -70,15 +87,14 @@ public sealed class Track
     {
         var t=(Track)MemberwiseClone();
         t.Clips=Clips.Select(c=>c.Copy()).ToList();
-        t.Effects=Effects.Select(e=>e.Copy()).ToList();
-        t.Notes=Notes.Select(n=>n.Copy()).ToList();
+        t.Items=Items.Select(m=>m.Copy()).ToList();
         return t;
     }
 }
 
 public sealed partial class Song
 {
-    public int Format {get;set;}=2;
+    public int Format {get;set;}=3;
     public int Bpm {get;set;}=112;
     public int Numerator {get;set;}=4;
     public int Denominator {get;set;}=4;
@@ -100,10 +116,10 @@ public sealed partial class Song
         return origin+(down||within-lower<upper-within?lower:upper);
     }
     [JsonIgnore] public int LastTick => Math.Max(
-        Tracks.SelectMany(t=>t.Notes).Select(n=>n.End).DefaultIfEmpty().Max(),
+        Tracks.SelectMany(t=>t.Items).Select(m=>m.End).DefaultIfEmpty().Max(),
         Tracks.SelectMany(t=>t.Clips).Select(c=>c.Tick+Ticks(c.Frames)).DefaultIfEmpty().Max());
     [JsonIgnore] public int RequiredBars => Math.Max(1,(LastTick+Bar-1)/Bar);
-    public Song Copy() => new(){Bpm=Bpm,Master=Master,Bars=Bars,Numerator=Numerator,Denominator=Denominator,Tracks=Tracks.Select(t=>t.Copy()).ToList()};
+    public Song Copy() => new(){Bpm=Bpm,Master=Master,Bars=Bars,Numerator=Numerator,Denominator=Denominator,Tracks=Tracks.Select(t=>t.Copy()).ToList(),Materials=Materials.Select(m=>m.Copy()).ToList()};
 
     public static Song Demo()
     {
@@ -130,7 +146,9 @@ public sealed partial class Song
             if(i<4)continue;
             AddBeat(kit,at,4,4,i%4==3);
         }
-        return new Song{Tracks=[melody,pads,bass,pluck,kit]};
+        var song=new Song{Tracks=[melody,pads,bass,pluck,kit]};
+        song.GroupLegacyNotes();
+        return song;
     }
     public static void AddBeat(Track kit,int at,int numerator,int denominator,bool fill=false)
     {
@@ -161,21 +179,23 @@ public static class MidiIO
         data.AddTrack();
         data.AddEvent(new TempoEvent(60000000/s.Bpm,0),0);
         data.AddEvent(new TimeSignatureEvent(0,s.Numerator,(int)Math.Log2(s.Denominator),96/s.Denominator,8),0);
-        int channel=0;
-        for(int i=0;i<s.Tracks.Count;i++)
+        int channel=0,i=0;
+        foreach(var t in s.Tracks)
+        foreach(var group in t.Items.Where(m=>m.Notes.Count>0).GroupBy(m=>(m.Sound,m.Instrument,m.Drums)))
         {
-            var t=s.Tracks[i]; int ch=t.Drums?10:(channel++%15+1);
-            if(!t.Drums && ch>=10)ch++;
+            var part=group.First();int ch=part.Drums?10:(channel++%15+1);
+            if(!part.Drums && ch>=10)ch++;
             data.AddTrack();
-            data.AddEvent(new TextEvent($"Track {i+1}",MetaEventType.SequenceTrackName,0),i+1);
-            data.AddEvent(new PatchChangeEvent(0,ch,Programs[t.Sound]),i+1);
+            data.AddEvent(new TextEvent(t.Name.All(char.IsAscii)?t.Name:$"Track {i+1}",MetaEventType.SequenceTrackName,0),i+1);
+            data.AddEvent(new PatchChangeEvent(0,ch,Programs[part.Sound]),i+1);
             data.AddEvent(new ControlChangeEvent(0,ch,MidiController.MainVolume,t.Volume*127/100),i+1);
             data.AddEvent(new ControlChangeEvent(0,ch,MidiController.Pan,(t.Pan+100)*127/200),i+1);
-            foreach(var n in t.Notes.OrderBy(n=>n.Tick))
+            foreach(var n in group.SelectMany(m=>m.Notes).OrderBy(n=>n.Tick))
             {
                 var ev=new NoteOnEvent(n.Tick,ch,n.Pitch,n.Velocity,n.Length);
                 data.AddEvent(ev,i+1);data.AddEvent(ev.OffEvent,i+1);
             }
+            i++;
         }
         data.PrepareForExport();
         Atomic(path,p=>MidiFile.Export(p,data));
@@ -202,16 +222,28 @@ public static class MidiIO
         {
             foreach(var group in seq.OfType<NoteOnEvent>().Where(e=>e.Velocity>0).GroupBy(e=>e.Channel))
             {
-                int patch=seq.OfType<PatchChangeEvent>().FirstOrDefault(p=>p.Channel==group.Key)?.Patch??0;
-                int index=group.Key==10?Enumerable.Range(0,Sounds.Length).FirstOrDefault(i=>Instruments.All[i].Kit&&Programs[i]==patch,11):Enumerable.Range(0,Sounds.Length).Where(k=>!Instruments.All[k].Kit).MinBy(k=>Math.Abs(Programs[k]-patch));
-                var t=new Track{Sound=index,Name=Sounds[index]+" "+(song.Tracks.Count+1),Color=song.Tracks.Count%Music.Colors.Length};
+                var changes=seq.OfType<PatchChangeEvent>().Where(p=>p.Channel==group.Key).OrderBy(p=>p.AbsoluteTime).ToArray();
+                int control(MidiController cc,int fallback)=>seq.OfType<ControlChangeEvent>().FirstOrDefault(p=>p.Channel==group.Key&&p.Controller==cc)?.ControllerValue??fallback;
+                var raw=seq.OfType<TextEvent>().FirstOrDefault(e=>e.MetaEventType==MetaEventType.SequenceTrackName)?.Text;
+                int patch=changes.FirstOrDefault(p=>p.AbsoluteTime<=group.First().AbsoluteTime)?.Patch??0;
+                int Voice(int patch)=>group.Key==10?Enumerable.Range(0,Sounds.Length).FirstOrDefault(i=>Instruments.All[i].Kit&&Programs[i]==patch,11):Enumerable.Range(0,Sounds.Length).Where(k=>!Instruments.All[k].Kit).MinBy(k=>Math.Abs(Programs[k]-patch));
+                int index=Voice(patch),change=0;
+                var t=new Track{Sound=index,Name=!string.IsNullOrWhiteSpace(raw)&&raw.Length<=100&&!raw.Contains('?')?raw:Sounds[index]+" "+(song.Tracks.Count+1),Color=song.Tracks.Count%Music.Colors.Length,
+                    Volume=(int)Math.Round(control(MidiController.MainVolume,95)*100.0/127),Pan=(int)Math.Round((control(MidiController.Pan,64)-64)*100.0/64)};
                 foreach(var e in group)
                 {
+                    int old=patch;
+                    while(change<changes.Length&&changes[change].AbsoluteTime<=e.AbsoluteTime)patch=changes[change++].Patch;
+                    int current=old==patch?t.Sound:Voice(patch);
+                    if(current!=t.Sound){
+                        if(t.Notes.Count>0){t.Items.Add(new MusicItem{Sound=current});t.ActiveItem++;}
+                        else t.Sound=current;
+                    }
                     int at=Scale(e.AbsoluteTime),len=e.OffEvent==null?Beat:Math.Max(1,Scale(e.NoteLength));
                     if(at<0 || at>=song.Limit || len>song.Limit-at)throw new InvalidDataException("512 小節を超えています。");
                     t.Add(at,e.NoteNumber,len,e.Velocity);
                 }
-                song.Tracks.Add(t);
+                t.ActiveItem=0;song.Tracks.Add(t);
             }
         }
         if(song.Tracks.Count is 0 or >64)throw new InvalidDataException("ノートを含むトラックが 1〜64 本必要です。");

@@ -48,7 +48,7 @@ public sealed class LibraryView:DockPanel
     {
         owner=studio;sounds=instruments;
         catalog=sounds?
-            Instruments.All.Select((s,i)=>new LibraryItem("i."+i,s.Name,s.Category,s.Keywords,"試聴して音色名をクリックすると選択中のトラックに適用します。",i)).ToArray():
+            Instruments.All.Select((s,i)=>new LibraryItem("i."+i,s.Name,s.Category,s.Keywords,"試聴して音色名をクリックすると選択中のアイテムに適用します。",i)).ToArray():
             Effects.All.Select((f,i)=>new LibraryItem("f."+f.Key,f.Name,f.Category,f.Tags,f.Description,i)).ToArray();
         var head=this.Put(new DockPanel{Height=27,Background=B(Header)},Dock.Top);
         if(!sounds)head.Put(Icon("\uE72B",owner.CloseEffectsList,"エフェクトの編集に戻る",29,13));
@@ -74,7 +74,7 @@ public sealed class LibraryView:DockPanel
         if(sounds)
         {
             var help=this.Put(new DockPanel{Height=20},Dock.Top);
-            help.Put(Label("▷  試聴　　音色名で適用　　＋  新規トラック",11,Muted),margin:8);
+            help.Put(Label("▷  試聴　　音色名で適用　　＋  新規アイテム",11,Muted),margin:8);
         }
         scroll=this.Put(new ScrollViewer{Content=rows,Focusable=false,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
         Refresh();
@@ -109,20 +109,21 @@ public sealed class LibraryView:DockPanel
     }
     public void OnTrack()
     {
-        string target=sounds?owner.Current.Name:owner.FxTarget;
+        string target=sounds?owner.ClipSelection==null?owner.ItemLabel:"新規アイテム":owner.FxTarget;
         caption.Text=sounds?$"適用先  {target}　｜　{rows.Children.Count} / {catalog.Length} 音色":$"追加先  {target}　｜　{rows.Children.Count} / {catalog.Length} 件";
         caption.Foreground=B(owner.Current.Tint);
         if(sounds)foreach(var (id,row) in rowById)
         {
-            bool active=id==owner.Current.Sound;
+            bool active=HasBuiltin&&id==owner.Current.Sound;
             row.Background=B(active?"#314644":Bg);
             row.BorderBrush=B(active?Accent:"#414346");
         }
     }
+    bool HasBuiltin=>owner.ClipSelection==null&&!owner.Item.Vocal&&owner.Item.Generator==null;
     public void FocusSound()
     {
         OnTrack();
-        if(sounds&&rowById.TryGetValue(owner.Current.Sound,out var row))row.BringIntoView();
+        if(sounds&&HasBuiltin&&rowById.TryGetValue(owner.Current.Sound,out var row))row.BringIntoView();
     }
     public void UpdatePreview()
     {
@@ -154,7 +155,7 @@ public sealed class LibraryView:DockPanel
             bool favorite=owner.Library.Stars.Contains(item.Id);
             var fav=row.Put(Icon(favorite?"\uE735":"\uE734",()=>{owner.Favorite(item.Id);Refresh(true);},
                 favorite?"お気に入りから削除":"お気に入りに追加",24,13,favorite?"#FFCE70":Muted),Dock.Right);
-            if(sounds)row.Put(Icon("\uE710",()=>owner.ApplySound(idx,true),"この音源でトラックを追加",23,12,Muted),Dock.Right);
+            if(sounds)row.Put(Icon("\uE710",()=>owner.ApplySound(idx,true),"この音源でアイテムを追加",23,12,Muted),Dock.Right);
             row.Put(Btn(Label("#",15,Muted),()=>{owner.EditLibraryTags(item);Refresh(true);},"自分のタグを編集",21,25),Dock.Right);
             var body=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
             var name=body.Put(new DockPanel());
@@ -189,15 +190,9 @@ public partial class Studio
     readonly TextBlock fxName=Label("",12,Ink,true);
     readonly TextBlock fxCount=Label("",11,Muted);
     ScrollViewer fxScroll=null!;
-    Button fxScope=null!;
-    bool trackScope;
-    bool OnClip=>ClipSelection!=null&&!trackScope;
-    public List<Effect> Chain=>OnClip?ClipSelection!.Effects:Current.Effects;
-    public string FxTarget=>OnClip?ClipSelection!.Name:Current.Name;
-    public void SetTrackScope(bool track)
-    {
-        trackScope=track;EffectRack();FxBrowser.OnTrack();
-    }
+    bool OnClip=>ClipSelection!=null;
+    public List<Effect> Chain=>ClipSelection?.Effects??Item.Effects;
+    public string FxTarget=>ClipSelection?.Name??ItemLabel;
     void BuildLibraries()
     {
         if(!testing)Library=LibraryPreferences.Read();
@@ -208,8 +203,6 @@ public partial class Studio
         var presets=bar.Put(UI.Drop("セット ▾",PresetMenu,"エフェクトの組み合わせを保存・追加"),Dock.Right);
         presets.Padding=new(4,0,4,0);presets.Height=24;presets.FontSize=12;
         bar.Put(fxCount,Dock.Right,3);
-        fxScope=bar.Put(UI.Drop("",()=>MenuOf(("選択した音声",OnClip?"✓":"",()=>SetTrackScope(false)),("トラック全体",OnClip?"":"✓",()=>SetTrackScope(true))),"適用先の変更"),margin:3);
-        fxScope.Background=B(Edge);fxScope.Padding=new(5,1,5,1);fxScope.FontSize=11;fxScope.Height=23;
         bar.Put(fxName,margin:5);
         fxScroll=rack.Put(new ScrollViewer{Content=fxRows,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Focusable=false});
         fxPage.Put(rack);fxPage.Put(FxBrowser);FxBrowser.Visibility=Visibility.Collapsed;
@@ -250,21 +243,15 @@ public partial class Studio
     public void ApplySound(int index,bool add)
     {
         Audio.StopPreview();
-        if(add)
-        {
-            if(Song.Tracks.Count>=64){Status("トラックは最大 64 本です。");return;}
-            AddTrack(index);
-        }
-        else if(Current.Sound!=index)
+        if(add||ClipSelection!=null)NewPart(index);
+        else if(Item.Sound!=index||Item.Vocal||Item.Generator!=null)
         {
             Edit(()=>{
-                if(Current.Name==Sounds[Current.Sound]||Current.Name=="ピアノ")Current.Name=Sounds[index];
-                Current.Sound=index;
+                Item.Singer=Item.SingerName="";Item.Generator=null;Item.Sound=index;
             });
             Roll.Center();
         }
-        Status($"{Current.Name} の音源を {Sounds[index]} に設定しました。");
-        if(!add&&Current.Clips.Count!=0&&Current.Notes.Count==0)Status("この音源はノートに使われます。読み込んだ音声の音色は維持されます。");
+        Status(ItemLabel+" の音源を "+Sounds[index]+" に設定しました。");
     }
     public void BrowseEffects()
     {
@@ -276,7 +263,7 @@ public partial class Studio
     {
         if(Chain.Count>=32){Status("エフェクトは各リスト 32 個までです。");return;}
         var fx=OtoRoom.Effect.Create(Effects.All[index].Key);
-        CloseEffectsList();Edit(()=>Chain.Add(fx));
+        CloseEffectsList();Edit(()=>Chain.Add(fx));ChooseEffect(fx,Prefs.AutoPanel);
         Dispatcher.BeginInvoke(()=>fxScroll.ScrollToEnd());
         Status(fx.Info.Name+" を追加しました。上から順に処理します。");
     }

@@ -15,8 +15,9 @@ public sealed class VstPatch
     public string Name {get;set;}="";
     public string Vendor {get;set;}="";
     public byte[] State {get;set;}=[];
-    [JsonIgnore] public string Format=>Id.StartsWith("VST3:")?"VST3":"VST2";
-    public bool Valid()=>Id is {Length:>5 and <=256}&&(Id.StartsWith("VST3:")||Id.StartsWith("VST2:"))
+    [JsonIgnore] public bool Instrument=>Id.StartsWith("VST3i:");
+    [JsonIgnore] public string Format=>Instrument||Id.StartsWith("VST3:")?"VST3":"VST2";
+    public bool Valid()=>Id is {Length:>5 and <=256}&&(Instrument||Id.StartsWith("VST3:")||Id.StartsWith("VST2:"))
         &&Name is {Length:>0 and <=512}&&Vendor is {Length:<=512}&&State is {Length:<8388608};
     // Snapshots share immutable opaque state. A subsequent edit replaces the byte array.
     internal object Identity {get;set;}=new();
@@ -24,7 +25,8 @@ public sealed class VstPatch
 }
 public sealed record VstRegistration(string Id,string Key,string Name,string Vendor,string Path,string Hash)
 {
-    public string Format=>Key.StartsWith("VST3:")?"VST3":"VST2";
+    [JsonIgnore] public bool Instrument=>Key.StartsWith("VST3i:");
+    public string Format=>Instrument||Key.StartsWith("VST3:")?"VST3":"VST2";
     public Effect Make()=>new(){Kind="vst",Mix=100,External=new(){Id=Id,Name=Name,Vendor=Vendor}};
     internal static string Identifier(string key,string name,string vendor)=>key.StartsWith("VST2:")
         ?key+"-"+Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(name+"\n"+vendor)))[..16]:key;
@@ -92,6 +94,8 @@ public sealed record VstControl(uint Id,int Steps,double Value,double Default,st
 public sealed class VstSession:IDisposable
 {
     const int AudioOffset=4096,DataOffset=8192,Capacity=8*1024*1024;
+    const int EventsOffset=DataOffset+Capacity;
+    internal const int MaxEvents=2048;
     readonly MemoryMappedFile file;
     readonly MemoryMappedViewAccessor map;
     readonly EventWaitHandle command,answer,audio,done;
@@ -116,9 +120,9 @@ public sealed class VstSession:IDisposable
     VstSession()
     {
         string tag=@"Local\OtoRoomFX."+Guid.NewGuid().ToString("N");
-        file=MemoryMappedFile.CreateNew(tag,DataOffset+Capacity);
+        file=MemoryMappedFile.CreateNew(tag,EventsOffset+8+16*MaxEvents);
         map=file.CreateViewAccessor();
-        map.Write(12,4);map.Write(24,Bpm);map.Write(28,Numerator);map.Write(32,Denominator);
+        map.Write(12,5);map.Write(24,Bpm);map.Write(28,Numerator);map.Write(32,Denominator);
         command=Signal(tag+".command");answer=Signal(tag+".answer");audio=Signal(tag+".audio");done=Signal(tag+".done");
         var info=new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,"OtoRoom.VstHost.exe")){
             UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=AppContext.BaseDirectory};
@@ -198,7 +202,7 @@ public sealed class VstSession:IDisposable
             if(key.Length is <6 or >128||name.Length is <1 or >512||vendor.Length>512)continue;
             result.Add(new(VstRegistration.Identifier(key,name,vendor),key,name,vendor,path,hash));
         }
-        if(result.Count==0)throw new InvalidDataException("オーディオエフェクトがありません。VST 音源には未対応です。");
+        if(result.Count==0)throw new InvalidDataException("対応する VST3 音源または VST エフェクトがありません。");
         return result;
     }
     public static VstSession Start(VstRegistration registration,VstPatch patch,CancellationToken token=default)
@@ -257,12 +261,15 @@ public sealed class VstSession:IDisposable
     }
     public void CloseEditor(){if(EditorOpen){using var r=Request(5);}}
     public void Reset()=>Interlocked.Increment(ref reset);
-    public void ProcessBlock(float[] samples,int count,int frame,double mix)
+    public void ProcessBlock(float[] samples,int count,int frame,double mix)=>ProcessMidi(samples,count,frame,mix,[],0);
+    internal void ProcessMidi(float[] samples,int count,int frame,double mix,MidiMessage[] events,int used)
     {
         if(disposed||fault!=null||count==0||mix<=0)return;
         if(count<0||count>wet.Length||count>samples.Length||count%2!=0)throw new ArgumentOutOfRangeException(nameof(count));
         try{
             map.WriteArray(AudioOffset,samples,0,count);
+            map.Write(EventsOffset,used);
+            if(used>0)map.WriteArray(EventsOffset+8,events,0,used);
             map.Write(16,count/2);map.Write(20,0);map.Write(24,Bpm);map.Write(28,Numerator);
             map.Write(32,Denominator);map.Write(36,frame);map.Write(40,reset);audio.Set();
             if(!done.WaitOne(Offline?5000:250)||map.ReadInt32(20)!=1)

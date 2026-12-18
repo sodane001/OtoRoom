@@ -15,6 +15,10 @@ public partial class App:Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if(e.Args.Length==1&&e.Args[0]=="--mcp"){
+            ShutdownMode=ShutdownMode.OnExplicitShutdown;
+            int code=Task.Run(McpTransport.Stdio).GetAwaiter().GetResult();Shutdown(code);return;
+        }
         var window=new Studio();
         MainWindow=window;window.Show();
         if(e.Args.Length>0 && File.Exists(e.Args[0]))window.Open(e.Args[0]);

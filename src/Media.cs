@@ -152,6 +152,8 @@ public sealed class AudioClip
     public int In {get;set;}
     public int Frames {get;set;}
     public int Gain {get;set;}=100;
+    public int Pan {get;set;}
+    public bool Mute {get;set;}
     public int FadeIn {get;set;}
     public int FadeOut {get;set;}
     [JsonIgnore] public AudioAsset Source {get;set;}=null!;
@@ -173,7 +175,9 @@ public sealed class AudioClip
 public sealed partial class Song
 {
     const int JsonLimit=64*1024*1024;
-    [JsonIgnore] public IEnumerable<AudioAsset> Sources=>Tracks.SelectMany(t=>t.Clips).Select(c=>c.Source).DistinctBy(a=>a.Key);
+    public List<MediaItem> Materials {get;set;}=[];
+    [JsonIgnore] public IEnumerable<AudioClip> AllClips=>Tracks.SelectMany(t=>t.Clips).Concat(Materials.Select(m=>m.Audio).OfType<AudioClip>());
+    [JsonIgnore] public IEnumerable<AudioAsset> Sources=>AllClips.Select(c=>c.Source).DistinctBy(a=>a.Key);
     public void Save(string file)
     {
         Validate();
@@ -181,7 +185,7 @@ public sealed partial class Song
         Atomic(file,tmp=>{
             var json=JsonSerializer.SerializeToUtf8Bytes(this);
             if(json.Length>JsonLimit)throw new InvalidDataException("プロジェクトのノート数が多すぎます。");
-            if(!Tracks.Any(t=>t.Clips.Count!=0)){File.WriteAllBytes(tmp,json);return;}
+            if(!AllClips.Any()){File.WriteAllBytes(tmp,json);return;}
             using var zip=ZipFile.Open(tmp,ZipArchiveMode.Create);
             using(var data=zip.CreateEntry("song.json",CompressionLevel.Fastest).Open())data.Write(json);
             foreach(var source in Sources)source.Store(zip);
@@ -209,8 +213,9 @@ public sealed partial class Song
                 if(track.Delay>0)track.Effects.Add(Effect.Create("delay",track.Delay));
             }
             track.Reverb=null;track.Delay=null;
-            foreach(var c in track.Clips)
-            {
+        }
+        foreach(var c in song.AllClips)
+        {
                 token.ThrowIfCancellationRequested();
                 if(!known.TryGetValue(c.AssetKey,out var asset))
                 {
@@ -222,23 +227,59 @@ public sealed partial class Song
                 }
                 if(c.In>asset.Frames-c.Frames)throw new InvalidDataException("クリップ範囲が不正です。");
                 c.Source=asset;
-            }
         }
-        song.Format=2;
+        if(song.Format<3){
+            song.GroupLegacyNotes();
+            foreach(var c in song.Tracks.SelectMany(t=>t.Clips))song.RememberAudio(c);
+        }
+        song.Format=3;
+        song.Validate();
         return song;
     }
+    static bool ValidClip(AudioClip c,int duration,Song song)=>c!=null&&c.AssetKey is {Length:68}&&c.Name is {Length:<=128}&&
+        c.Tags is {Length:<=100}&&c.Effects is {Count:<=64}&&c.Effects.All(e=>e!=null&&e.Valid()&&e.External?.Instrument!=true)&&
+        c.In>=0&&c.Frames>0&&c.Gain is >=0 and <=200&&c.Pan is >=-100 and <=100&&c.Tick>=0&&
+        c.Tick<duration&&song.Ticks(c.Frames)<=duration-c.Tick&&c.FadeIn is >=0 and <=10000&&c.FadeOut is >=0 and <=10000;
     void Validate()
     {
-        if(Format is not (1 or 2)|| !ValidMeter(Numerator,Denominator) || Bpm is <30 or >300 || Bars is <1 or >MaxBars ||
-           Master is <0 or >100 || Tracks is not {Count:>=1 and <=64} || Tracks.Any(t=>t==null ||
-           t.Name is not {Length:<=128} || t.Tags is not {Length:<=100} || t.Color<0 || t.Color>=Music.Colors.Length ||
-           t.ViewColor < -1 || t.ViewColor>=StageColors.Length || t.Sound<0 || t.Sound>=Sounds.Length || t.Volume is <0 or >100 || t.Pan is <-100 or >100 ||
-           t.Reverb is <0 or >100 || t.Delay is <0 or >100 || t.Notes==null ||
-           t.Notes.Any(n=>n==null || n.Tick<0 || n.Tick>=Duration || n.Length<1 || n.Length>Duration-n.Tick ||
-           n.Pitch is <0 or >127 || n.Velocity is <1 or >127) || t.Effects is not {Count:<=32} || t.Effects.Any(f=>f==null||!f.Valid()) ||
-           t.Clips==null||t.Clips.Any(c=>c==null || c.AssetKey is not {Length:68} || c.Name is not {Length:<=128} ||
-           c.Tags is not {Length:<=100} || c.Effects is not {Count:<=32} || c.Effects.Any(e=>e==null||!e.Valid()) || c.In<0 || c.Frames<1 || c.Gain is <0 or >200 || c.Tick<0 ||
-           c.Tick>=Duration || Ticks(c.Frames)>Duration-c.Tick || c.FadeIn is <0 or >10000 || c.FadeOut is <0 or >10000)))
+        if(Format is not (1 or 2 or 3)|| !ValidMeter(Numerator,Denominator) || Bpm is <30 or >300 || Bars is <1 or >MaxBars ||
+            Master is <0 or >100 || Tracks is not {Count:>=1 and <=64} || Tracks.Any(t=>t==null ||
+            t.Name is not {Length:<=128} || t.Tags is not {Length:<=100} || t.Color<0 || t.Color>=StageColors.Length ||
+            t.CustomColor!=null&&!ValidColor(t.CustomColor)||t.ViewColor < -1 || t.ViewColor>=StageColors.Length ||
+            t.Volume is <0 or >100 || t.Pan is <-100 or >100 ||t.Reverb is <0 or >100 || t.Delay is <0 or >100 ||
+            t.Items is not {Count:>0}||t.Items.Any(m=>m==null||!m.Valid(Duration))||
+            t.Clips==null||t.Clips.Any(c=>!ValidClip(c,Duration,this)))||
+            Materials==null||Materials.Any(m=>m==null||m.Name is not {Length:<=128}||m.Parts==null||m.Lanes==null||m.Lanes.Count!=0&&(m.Lanes.Count!=m.Parts.Count||m.Lanes.Any(i=>i<0||i>=64))||
+                m.Bpm is <30 or >300||m.Audio==null&&(m.Parts.Count==0||!m.Parts.Any(p=>p?.Notes?.Count>0))||m.Parts.Any(p=>p==null||!p.Valid(MaxBars*16*Whole))||
+                m.Audio!=null&&!ValidClip(m.Audio,int.MaxValue,this)))
             throw new InvalidDataException("対応していないプロジェクトか、データが壊れています。");
+    }
+    public static bool ValidColor(string color)=>color.Length==7&&color[0]=='#'&&color.Skip(1).All(char.IsAsciiHexDigit);
+}
+public sealed class MediaItem
+{
+    public string Name {get;set;}="";
+    public AudioClip? Audio {get;set;}
+    public List<MusicItem> Parts {get;set;}=[];
+    public List<int> Lanes {get;set;}=[];
+    public int Lane(int part)=>Lanes.Count==0?part:Lanes[part];
+    public int Bpm {get;set;}=120;
+    public MediaItem Copy()=>new(){Name=Name,Audio=Audio?.Copy(),Parts=Parts.Select(m=>m.Copy()).ToList(),Lanes=[..Lanes],Bpm=Bpm};
+}
+public sealed partial class Song
+{
+    public MediaItem RememberAudio(AudioClip clip)
+    {
+        var match=Materials.FirstOrDefault(m=>m.Audio?.AssetKey==clip.AssetKey);
+        if(match!=null)return match;
+        var full=AudioClip.Create(clip.Source,clip.Name);
+        var entry=new MediaItem{Name=clip.Name,Audio=full};Materials.Add(entry);return entry;
+    }
+    public MediaItem RememberMidi(Song midi,string name)
+    {
+        var entry=new MediaItem{Name=name[..Math.Min(128,name.Length)],Bpm=midi.Bpm,Parts=midi.Tracks.SelectMany(t=>t.Items).Where(p=>p.Notes.Count>0).Select(p=>p.Copy()).ToList()};
+        entry.Lanes=midi.Tracks.SelectMany((t,i)=>t.Items.Where(p=>p.Notes.Count>0).Select(p=>i)).ToList();
+        if(entry.Parts.Count==0)throw new InvalidDataException("MIDI に音符がありません。");
+        Materials.Add(entry);return entry;
     }
 }

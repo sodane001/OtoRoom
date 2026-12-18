@@ -60,12 +60,12 @@ static class CoreChecks
         clipOnly.Save("checks/LocalFx.otoloom");
         Require(localMix.SequenceEqual(Render(Song.Load("checks/LocalFx.otoloom"))),"clip effect roundtrip");
         clipOnly.Tracks[0].Effects.Add(new Effect{Kind="gain",A=-10,Mix=100});
-        Require(Render(clipOnly).Max()<localMix.Max()*.6,"track chain works after clip processing");
+        Require(Render(clipOnly).SequenceEqual(localMix),"note item FX do not color audio clips on same layer");
         var copy=restored.Copy();copy.Tracks[0].Effects[0].Mix=0;copy.Tracks[0].Clips[0].Tick++;
         Require(restored.Tracks[0].Clips[0].Tick==48&&restored.Tracks[0].Effects[0].Mix!=0,"undo copy");
         Synth.Export(restored,"checks/Mixed.wav");
         Ok("real MP3 mono 48 kHz + 24-bit WAV stereo 32 kHz, layering, fades, embed/restore, export");
-        Ok("clip-only processing, post-mix processing, project roundtrip");
+        Ok("clip-only processing, item separation, project roundtrip");
         var hashes=new HashSet<string>();
         string bank="checks/Samples";Directory.CreateDirectory(bank);
         using var player=new Synth();

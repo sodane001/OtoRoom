@@ -24,6 +24,8 @@ using std::string;
 using std::wstring;
 using Bytes=std::vector<uint8_t>;
 constexpr int Rate=44100, Block=512, MaxParams=16384, Payload=8*1024*1024;
+constexpr int MaxEvents=2048;
+struct MidiMessage { int offset,id,pitch,velocity; };
 struct Shared {
     int cmd,result,size,protocol;
     int count,audioStatus,bpm,num,den,frame,reset,editor;
@@ -34,8 +36,11 @@ struct Shared {
     char padding[4096-64-1024-8];
     float samples[Block*2];
     uint8_t payload[Payload];
+    int eventCount,offline;
+    MidiMessage midi[MaxEvents];
 };
 static_assert(offsetof(Shared,editorHandle)==1088 && offsetof(Shared,samples)==4096 && offsetof(Shared,payload)==8192);
+static_assert(offsetof(Shared,midi)==8192+Payload+8 && sizeof(MidiMessage)==16);
 extern Shared* bus;
 inline void fail(const char* message){throw std::runtime_error(message);}
 inline double normal(double x){return std::isfinite(x)?std::clamp(x,0.,1.):0.;}

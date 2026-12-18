@@ -33,15 +33,15 @@ static class RollChecks
         r.Press(r.Cell(10,78));r.MoveTo(r.Cell(421,68));layout("Selection");r.Release();layout("Operations");
         Mode(RollTool.Time);Drag(158,79,19,79);
         Test(s.Selected.Count==3&&s.Selected.Select(n=>n.Pitch).Distinct().Count()==3,"time range all pitches");
-        var before=s.Selected.ToHashSet();
+        var before=s.Selected.ToHashSet();r.Zoom(2);
         r.Press(r.Cell(5,75));r.MoveTo(new Point(r.ActualWidth+10,r.Cell(5,75).Y));
         for(int i=0;i<13;i++)r.ScrollSelection();
-        Test(r.Start>0&&s.Selected.Any(n=>n.Tick>=4*s.Song.Bar)&&s.Selected.Any(n=>n.Tick==0),"range auto-scrolls beyond the viewport with fixed anchor");
+        Test(r.Start>0&&s.Selected.Any(n=>n.Tick>=3*s.Song.Bar)&&s.Selected.Any(n=>n.Tick==0),"range auto-scrolls beyond the viewport with fixed anchor");
         var scroll=r.Start;r.Wheel(-1,0,r.Cell(scroll+30,75));
         Test(r.Start>scroll&&s.Selected.Any(n=>n.Tick==0),"wheel pans during selection");
         press(r,Key.Escape);
         Test(s.Selected.SetEquals(before),"Escape restores selection before drag");
-        r.Start=0;
+        r.Start=0;r.Zoom(0);
         Mode(RollTool.Select);Drag(18,69,42,70);
         Test(s.Selected.Count==3&&s.Current.Notes[0].Tick==24&&s.Current.Notes[1].Pitch==73,"drag selected group snapped to grid");
         s.Undo();r.Top=80;

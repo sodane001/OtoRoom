@@ -14,6 +14,7 @@ Confirm-OtoRoomPackage $setup
 Confirm-OtoRoomPackage $samples
 Confirm-OtoRoomPackage $examples
 Confirm-OtoRoomPackage $source
+Confirm-OtoRoomPackage "dist/OtoRoom-$version-ひかりのつぶ.otoroom"
 if($Rebuild) {
     $fresh = Join-Path (Resolve-Path 'build').Path "SourceCheck-$version"
     if(Test-Path -LiteralPath $fresh) { $fresh = "$fresh-" + [Guid]::NewGuid().ToString('N') }
@@ -22,23 +23,27 @@ if($Rebuild) {
     try {
         dotnet run --project tests -c Release -- vst
         if ($LASTEXITCODE -ne 0) {throw 'Rebuilding the source archive failed'}
+        foreach ($suite in 'extended','mcp'){
+            dotnet run --project tests -c Release --no-build -- $suite
+            if ($LASTEXITCODE -ne 0) {throw "Source archive test failed ($suite)"}
+        }
         Write-Output "OK   clean source rebuild and isolated VST tests ($fresh)"
     } finally { Pop-Location }
 }
 $plugins = [System.IO.Compression.ZipFile]::OpenRead($examples)
 try {
-    foreach ($name in 'RoomDrive.dll','RoomTrim.vst3/Contents/x86_64-win/RoomTrim.vst3','使い方.txt','VST3.txt') {
+    foreach ($name in 'RoomDrive.dll','RoomKeys.vst3/Contents/x86_64-win/RoomKeys.vst3','RoomTrim.vst3/Contents/x86_64-win/RoomTrim.vst3','使い方.txt','VST3.txt') {
         $stream = $plugins.GetEntry($name).Open()
         try { $hash = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash } finally { $stream.Dispose() }
         if ($hash -ne (Get-FileHash -LiteralPath (Join-Path 'build/OtoRoom/VST サンプル' $name)).Hash) { throw "Invalid VST example $name" }
     }
-    Write-Output 'OK   checked example effects, usage notes and license'
+    Write-Output 'OK   checked example instrument, effects, usage notes and license'
 } finally { $plugins.Dispose() }
 Write-Output "OK   $version installer and sample archive checksums"
 $zip = [System.IO.Compression.ZipFile]::OpenRead($samples)
 try {
     $names = @(Get-Content -LiteralPath 'checks/Samples/全音色を再生.m3u8' | Where-Object { $_.EndsWith('.wav') })
-    if ($names.Count -lt 80 -or $zip.Entries.Count -ne $names.Count + 2) { throw 'Sample count mismatch' }
+    if ($names.Count -lt 100 -or $zip.Entries.Count -ne $names.Count + 2) { throw 'Sample count mismatch' }
     $hashes = @{}
     foreach ($file in @('全音色を再生.m3u8','音色一覧.txt') + $names) {
         $entry = $zip.GetEntry($file)
@@ -54,6 +59,8 @@ try {
 if (!$Upgrade) { return }
 $previous = (Resolve-Path -LiteralPath "dist/OtoLoom-0.0.2-Setup-x64.exe").Path
 Confirm-OtoRoomPackage $previous
+$last = (Resolve-Path -LiteralPath "dist/OtoRoom-0.0.3-Setup-x64.exe").Path
+Confirm-OtoRoomPackage $last
 $dest = Join-Path (Resolve-Path -LiteralPath 'checks').Path ("Upgrade-" + [Guid]::NewGuid().ToString('N'))
 function Install-OtoRoomTestBuild([string] $path, [string] $expected) {
     $brand = if ($path -eq $previous) {'OtoLoom'} else {'OtoRoom'}
@@ -68,16 +75,17 @@ try {
     Install-OtoRoomTestBuild $previous '0.0.2'
     $userSong = Join-Path $dest 'MySong.otoloom'
     Copy-Item -LiteralPath 'tests/fixtures/Legacy-0.0.2.otoloom' -Destination $userSong
+    Install-OtoRoomTestBuild $last '0.0.3'
     Install-OtoRoomTestBuild $setup $version
     if ((Get-FileHash -LiteralPath $userSong).Hash -ne (Get-FileHash -LiteralPath 'tests/fixtures/Legacy-0.0.2.otoloom').Hash) { throw 'User project unexpectedly changed' }
     Remove-Item -LiteralPath $userSong
     foreach ($file in 'OtoLoom.exe','OtoLoom.dll','OtoLoom.runtimeconfig.json','OtoLoom.deps.json'){
         if(Test-Path -LiteralPath (Join-Path $dest $file)){throw "Stale file $file"}
     }
-    foreach ($file in @('OtoRoom.exe','OtoRoom.dll','OtoRoom.VstHost.exe','VST サンプル\RoomTrim.vst3\Contents\x86_64-win\RoomTrim.vst3','licenses\VST3.txt','Fonts\Bravura.otf','licenses\Bravura.txt','README.md')) {
+    foreach ($file in @('OtoRoom.exe','OtoRoom.dll','OtoRoom.VstHost.exe','OtoRoom.Video.exe','VST サンプル\RoomKeys.vst3\Contents\x86_64-win\RoomKeys.vst3','VST サンプル\RoomTrim.vst3\Contents\x86_64-win\RoomTrim.vst3','licenses\VST3.txt','Fonts\Bravura.otf','licenses\Bravura.txt','README.md')) {
         if ((Get-FileHash -LiteralPath (Join-Path $dest $file)).Hash -ne (Get-FileHash -LiteralPath (Join-Path 'build/OtoRoom' $file)).Hash) { throw "Upgrade did not replace $file" }
     }
-    Write-Output "OK   isolated upgrade from OtoLoom 0.0.2 to OtoRoom $version"
+    Write-Output "OK   isolated upgrade from OtoLoom 0.0.2 via OtoRoom 0.0.3 to OtoRoom $version"
 } finally {
     if (Test-Path -LiteralPath $uninstaller) {
         $uninstall = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -WindowStyle Hidden -Wait -PassThru

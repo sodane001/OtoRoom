@@ -5,6 +5,16 @@ public sealed class Preferences
 {
     public Dictionary<string,string> Bindings {get;set;}=[];
     public int Wheel {get;set;}
+    public int ItemBars {get;set;}=4;
+    public int RowHeight {get;set;}
+    public int Grid {get;set;}=24;
+    public int Length {get;set;}=48;
+    public int Velocity {get;set;}=94;
+    public int VideoWidth {get;set;}=1280;
+    public int VideoRate {get;set;}=30;
+    public bool ShowGhost {get;set;}
+    public bool ShowLyrics {get;set;}=true;
+    public bool AutoPanel {get;set;}=true;
     public int NoteTool {get;set;}
     public bool Follow {get;set;}=true;
     public bool Preview {get;set;}=true;
@@ -30,6 +40,12 @@ public sealed class Preferences
             if(p!=null)
             {
                 p.Bindings??=[];
+                p.ItemBars=Math.Clamp(p.ItemBars,1,16);p.Velocity=Math.Clamp(p.Velocity,1,127);
+                if(p.RowHeight is <32 or >144)p.RowHeight=0;
+                if(p.VideoWidth is not (960 or 1280 or 1920))p.VideoWidth=1280;
+                if(p.VideoRate is not (24 or 30 or 60))p.VideoRate=30;
+                if(!Studio.Units.Contains(p.Grid))p.Grid=24;
+                if(!Studio.Units.Contains(p.Length))p.Length=48;
                 p.Wheel=Math.Clamp(p.Wheel,0,4);p.NoteTool=Math.Clamp(p.NoteTool,0,4);
                 p.ViewBeats=Math.Clamp(p.ViewBeats,2,24);
                 p.ViewRange=Math.Clamp(p.ViewRange,0,2);
@@ -76,11 +92,13 @@ public partial class Studio
         Add("open","開く","Ctrl+O",()=>Browse());
         Add("save","保存","Ctrl+S",()=>Save());
         Add("saveAs","名前を付けて保存","Ctrl+Shift+S",()=>Save(true));
+        Add("materials","音声・MIDI を素材に追加","Ctrl+Shift+I",BrowseMaterials);
         Add("import","MP3・WAV を追加","Ctrl+I",BrowseAudio);
         Add("vstImport","VSTエフェクトを読み込む","",BrowseVst);
         Add("vstFolder","VST3フォルダーを読み込む","",BrowseVstFolder);
-        Add("midiIn","MIDI を読み込む","",()=>Browse(true));
+        Add("midiIn","MIDI を素材に追加","",BrowseMidiMaterials);
         Add("midiOut","MIDI を書き出す","",()=>Export(true));
+        Add("video","ピアノロールビューを MP4 に書き出す","Ctrl+Shift+E",ExportMovie);
         Add("export","WAV を書き出す","Ctrl+E",()=>Export(false));
         section="編集";
         Add("undo","元に戻す","Ctrl+Z",()=>Undo());
@@ -92,7 +110,7 @@ public partial class Studio
         Add("paste","貼り付け","Ctrl+V",()=>Paste());
         Add("duplicate","複製","Ctrl+D",()=>Paste(true));
         Add("delete","削除","Delete",DeleteNotes);
-        Add("split","音声を分割","Ctrl+B",SplitAudio);
+        Add("split","アイテムを分割","Ctrl+B",SplitPart);
         Add("clear","選択・試聴を解除","Escape",ClearEdit);
         Add("up","半音上げる","Up",()=>MoveNotes(0,1),true);
         Add("down","半音下げる","Down",()=>MoveNotes(0,-1),true);
@@ -104,6 +122,11 @@ public partial class Studio
         Add("velocity","ベロシティを設定","V",Velocity);
         Add("variation","ベロシティに揺らぎを加える","",()=>ChangeNotes(n=>n.Velocity=Math.Clamp(n.Velocity+Random.Shared.Next(-8,9),1,127)));
         section="作曲";
+        Add("newVoice","歌声アイテムを追加","Ctrl+Shift+U",()=>AddSinger());
+        Add("voiceRegister","UTAU 音源を登録","",RegisterVoice);
+        Add("ustIn","UST を読み込む","",ImportUst);
+        Add("ustOut","UST を書き出す","",ExportUst);
+        Add("item","楽器アイテムを追加","Ctrl+Shift+T",()=>NewPart());
         Add("track","トラックを追加","Ctrl+T",()=>AddTrack());
         Add("rename","トラック名を変更","F2",Rename);
         Add("mute","ミュート","M",()=>Toggle(Index,false));
@@ -116,17 +139,21 @@ public partial class Studio
         foreach(RollTool tool in Enum.GetValues<RollTool>())
         {
             var captured=tool;
-            Add("roll."+tool,"モード　"+PianoRoll.ToolTitle(tool),"D"+((int)tool+1),()=>{if(!Workspace.IsCurrent("roll"))Workspace.Activate("roll");SetRollTool(captured);});
+            Add("roll."+tool,"モード　"+PianoRoll.ToolTitle(tool),"D"+((int)tool+1),()=>{if(!Workspace.IsCurrent("roll")&&(!Item.Vocal||!Workspace.IsCurrent("utau")))Workspace.Activate("roll");SetRollTool(captured);});
         }
         section="ウィンドウ";
+        Add("vocalGuide","ボーカロイド接続ガイド","",VocaloidGuide);
+        Add("mcp","MCP 接続","Shift+F10",()=>Workspace.Activate("mcp"));
+        Add("utau","UTAU エディター","F10",()=>Workspace.Activate("utau"));
         Add("vst","VSTエフェクト","",()=>OpenVstPanel());
         Add("help","操作ガイド","F1",Help);
         Add("center","音域を中央に表示","F",Roll.Center);
         Add("sounds","音源を選択","F3",OpenSounds);
         Add("tools","ウィンドウ一覧","F4",ShowTools);
+        Add("fxpanel","エフェクトパネル","Shift+F5",()=>Workspace.Activate("fxpanel"));
         Add("fx","エフェクトを追加","F5",BrowseEffects);
-        Add("actions","操作","F6",()=>Workspace.Activate("actions"));
-        Add("view","ビュー","F7",()=>Workspace.Activate("view"));
+        Add("actions","制作","F6",()=>Workspace.Activate("actions"));
+        Add("view","ピアノロールビュー","F7",()=>Workspace.Activate("view"));
         Add("score","五線譜","F8",()=>Workspace.Activate("score"));
         Add("settings","設定","F9",()=>Workspace.Activate("settings"));
         foreach(var (id,title) in new[]{("media","音声素材"),("roll","ピアノロール"),("mix","ミキサー"),("props","プロパティ"),("timeline","タイムライン")})
@@ -135,7 +162,7 @@ public partial class Studio
     }
     void ClearEdit()
     {
-        Audio.StopPreview();if(FxBrowser.IsVisible)CloseEffectsList();Selected.Clear();SelectAudio(null);
+        ItemFocus=false;Audio.StopPreview();if(FxBrowser.IsVisible)CloseEffectsList();Selected.Clear();SelectAudio(null);
     }
     public static string Gesture(Key key,ModifierKeys mod)
     {
@@ -208,14 +235,16 @@ public partial class Studio
     {
         string Line(string id)=>Hint(Shortcuts.First(c=>c.Id==id).Title,id);
         string body=string.Join("\n",new[]{"play","stop","settings","actions","view","score","tools","import"}.Select(Line));
-        MessageBox.Show(this,body+"\n\nタイムラインは目盛りと空白部分をクリック・ドラッグして再生位置を移動します。\nホイールで横移動、Alt で縦移動、Ctrl でズーム。変更は「設定」から行えます。\n\nピアノロールの上部で入力・選択・範囲・区間・消去を切り替えます。範囲選択では Ctrl で追加、Alt で除外できます。五線譜と音符を共有します。\n\nVST は「ファイル」で読み込み、「ツール」→「VSTエフェクト」から名前を選んで開きます。\n上のタブを中央に重ねてタブ化、端に置いて分割、ダブルクリックで分離します。",
+        MessageBox.Show(this,body+"\n\nタイムラインは目盛りと空白部分をクリック・ドラッグして再生位置を移動します。\nホイールで横移動、Alt で縦移動、Ctrl でズーム。変更は「設定」から行えます。\n\nタイムラインのアイテムごとに音源と効果を選べます。F5 で効果を追加し、Shift+F5 でノブを表示します。\n\nピアノロールの上部で入力・選択・範囲・区間・消去を切り替えます。範囲選択では Ctrl で追加、Alt で除外できます。五線譜は全パートの閲覧専用です。\n\n歌声は F10、外部の歌声エディターは「ボーカロイド」から。ピアノロールビューは Ctrl+Shift+E で動画にできます。\n\nVST は「ファイル」で読み込み、「ツール」→「VSTエフェクト」から名前を選んで開きます。\n上のタブを中央に重ねてタブ化、端に置いて分割、ダブルクリックで分離します。",
             "OtoRoom  "+UI.Version+"   ｜   操作ガイド");
     }
     public bool RunGesture(Key key,ModifierKeys mods,bool repeated=false)
     {
         if(loading!=null||WritingText()||panelList?.IsOpen==true||Mouse.Captured is System.Windows.Controls.ContextMenu)return false;
-        if(key==Key.Escape&&mods==ModifierKeys.None&&Roll.CancelSelection())return true;
+        if(Keyboard.FocusedElement is Dial&&key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Home)return false;
+        if(key==Key.Escape&&mods==ModifierKeys.None&&(Roll.CancelSelection()||VocalRoll.CancelSelection()))return true;
         if(!byGesture.TryGetValue(Gesture(key,mods),out var cmd))return false;
+        if(Score.IsKeyboardFocusWithin&&cmd.Id is "cut" or "paste" or "delete" or "split" or "duplicate" or "up" or "down" or "left" or "right" or "octaveUp" or "octaveDown" or "velocity" or "quantize" or "variation" or "chord" or "pattern")return true;
         if(Mouse.Captured!=null&&cmd.Id is not ("play" or "stop"))return false;
         if(!repeated||cmd.Repeat)cmd.Execute();
         return true;

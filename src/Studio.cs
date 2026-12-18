@@ -44,8 +44,8 @@ public partial class Studio:Window
     public int GridTicks=24,LengthTicks=48,DefaultVel=94;
     public static readonly int[] Units=[384,192,96,48,32,24,16,12];
     public static string Unit(int n)=>n switch{32=>"1/8 T",16=>"1/16 T",_=>"1/"+(Whole/n)};
-    record State(Song Song,int Track,long Id,int Clip,bool WholeTrack);
-    State Snapshot(bool copy)=>new(copy?VstRack.HistoryCopy(Song):Song,Index,revision,ClipSelection==null?-1:Current.Clips.IndexOf(ClipSelection),trackScope);
+    record State(Song Song,int Track,long Id,int Clip,bool FocusItem);
+    State Snapshot(bool copy)=>new(copy?VstRack.HistoryCopy(Song):Song,Index,revision,ClipSelection==null?-1:Current.Clips.IndexOf(ClipSelection),ItemFocus);
     readonly List<State> past=[],future=[];
     long revision,counter,saved;
     string? file;
@@ -66,6 +66,7 @@ public partial class Studio:Window
         Timeline=new(this);Roll=new(this);Workspace=new(this);
         if(!testing)MigrateProfile();
         ConfigureShortcuts();
+        GridTicks=Prefs.Grid;LengthTicks=Prefs.Length;DefaultVel=Prefs.Velocity;Roll.Ghost=Prefs.ShowGhost;
         if(Prefs.StartBlank){Song=new();title="無題";}
         BuildUI();
         Workspace.Restore(!test);
@@ -88,9 +89,11 @@ public partial class Studio:Window
             int tick=PositionTick;
             if(Prefs.Follow){Timeline.Follow(tick);Roll.Follow(tick);}
             else{Roll.InvalidateVisual();Timeline.InvalidateVisual();}
+            if(Prefs.Follow)VocalRoll.Follow(tick);else VocalRoll.InvalidateVisual();
             UpdatePerformance(tick,exact);Transport();
             wasPlaying=Audio.Playing;
         }
+        if(VocalRoll.IsMouseCaptured)VocalRoll.ScrollSelection();
         if(Roll.IsMouseCaptured)Roll.ScrollSelection();
         WatchVst();
         SoundBrowser.UpdatePreview();
@@ -100,7 +103,7 @@ public partial class Studio:Window
     public void Checkpoint()
     {
         past.Add(Snapshot(true));
-        int capacity=Math.Clamp(250000/Math.Max(1,Song.Tracks.Sum(t=>t.Notes.Count)),3,70);
+        int capacity=Math.Clamp(250000/Math.Max(1,Song.Tracks.Sum(t=>t.Items.Sum(p=>p.Notes.Count))),3,70);
         if(past.Count>capacity)past.RemoveRange(0,past.Count-capacity);
         future.Clear();revision=++counter;
     }
@@ -110,7 +113,7 @@ public partial class Studio:Window
         var src=redo?future:past;var dest=redo?past:future;
         if(src.Count==0)return;
         dest.Add(Snapshot(false));
-        int clip;(Song,Index,revision,clip,trackScope)=src[^1];src.RemoveAt(src.Count-1);
+        int clip;(Song,Index,revision,clip,ItemFocus)=src[^1];src.RemoveAt(src.Count-1);
         ClipSelection=clip>=0&&clip<Current.Clips.Count?Current.Clips[clip]:null;
         Audio.Plugins.RestoreUnchanged(Song);
         Selected.Clear();RefreshAll();Roll.Center();Timeline.Reveal();
@@ -139,9 +142,10 @@ public partial class Studio:Window
     public void Edit(Action action){Checkpoint();action();Commit();}
     public void UpdateSelection()
     {
+        if(Selected.Count>0)ItemFocus=false;
         Roll.InvalidateVisual();Timeline.InvalidateVisual();
-        Score.SyncSelection();View.InvalidateVisual();UpdateOperationState();
-        selection.Text=Selected.Count==0?$"{Current.Name}   /   {Current.Notes.Count} ノート":$"{Selected.Count} ノート選択中";
+        RefreshVocal();RefreshNoteInspector();Score.SyncSelection();View.InvalidateVisual();UpdateOperationState();
+        selection.Text=Selected.Count==0?$"{Current.Name}  /  {ItemLabel}   {Current.Notes.Count} 音":$"{Selected.Count} ノート選択中";
         selection.Foreground=B(Current.Tint);
         if(ClipSelection is AudioClip c)selection.Text=c.Name+"　"+c.Seconds.ToString("0.00")+" 秒";
         if(Selected.Count==1)
@@ -152,7 +156,7 @@ public partial class Studio:Window
     }
     public void SelectTrack(int i)
     {
-        Index=i;ClipSelection=null;Selected.Clear();RefreshAll();Timeline.Reveal();Roll.Center();Status(Current.Name+"  ・  "+Sounds[Current.Sound]);
+        Index=i;ClipSelection=null;ItemFocus=false;Selected.Clear();RefreshAll();Timeline.Reveal();Roll.Center();Status(Current.Name+"  ・  "+Item.Instrument);
     }
     public void Toggle(int i,bool solo)=>Edit(()=>{var t=Song.Tracks[i];if(solo)t.Solo=!t.Solo;else t.Mute=!t.Mute;});
     void AddTrack(int sound=0,bool duplicate=false)
@@ -185,11 +189,14 @@ public partial class Studio:Window
         {
             Edit(()=>{Current.Clips.Remove(clip);ClipSelection=null;});Status("クリップを削除しました");return;
         }
+        if(ItemFocus){RemovePart();return;}
         if(Selected.Count==0)return;
         Edit(()=>{Current.Notes.RemoveAll(Selected.Contains);Selected.Clear();});Status("ノートを削除しました");
     }
     void CopyNotes(bool cut=false)
     {
+        copiedItem=null;
+        if(ClipSelection==null&&ItemFocus){copiedItem=Item.Copy();copiedClip=null;clipboard.Clear();if(cut)RemovePart();Status("アイテムをコピーしました");return;}
         if(ClipSelection is AudioClip c)
         {
             copiedClip=c.Copy();clipboard.Clear();if(cut)DeleteNotes();Status("音声クリップをコピーしました");return;
@@ -203,18 +210,23 @@ public partial class Studio:Window
     void Paste(bool duplicate=false)
     {
         if((duplicate?ClipSelection:copiedClip) is AudioClip c){InsertAudioCopy(c,duplicate?c.Tick+Song.Ticks(c.Frames):null);return;}
+        if((duplicate?ItemFocus?Item:null:copiedItem) is {} part){
+            int where=duplicate?Item.End:Song.GridAt(PositionTick,GridTicks);
+            if(where+part.End-part.From>Limit){Status("配置できる範囲を超えます。");return;}
+            AddPart(part.Copy(),where);return;
+        }
         var list=duplicate?Selected.ToList():clipboard;
         if(list.Count==0)return;
         int start=list.Min(n=>n.Tick),last=list.Max(n=>n.End);
         int at=duplicate?((last+GridTicks-1)/GridTicks*GridTicks):Song.GridAt(PositionTick,GridTicks);
         if(at+last-start>Limit){Status("512 小節を超えます。");return;}
         Edit(()=>{
-            ClipSelection=null;Selected.Clear();
+            ClipSelection=null;ItemFocus=false;Selected.Clear();
             foreach(var n in list){var copy=n.Copy();copy.Tick+=at-start;Current.Notes.Add(copy);Selected.Add(copy);}
         });
         Roll.Follow(at);Roll.Center();
     }
-    void All(){if(ClipSelection!=null)SelectAudio(null);Selected.Clear();Selected.UnionWith(Current.Notes);UpdateSelection();}
+    void All(){ItemFocus=false;if(ClipSelection!=null)SelectAudio(null);Selected.Clear();Selected.UnionWith(Current.Notes);UpdateSelection();}
     void ChangeNotes(Action<Note> change)
     {
         if(Selected.Count>0)Edit(()=>{foreach(var n in Selected)change(n);});
@@ -228,12 +240,12 @@ public partial class Studio:Window
     void Quantize()=>ChangeNotes(n=>n.Tick=Math.Min(Song.GridAt(n.Tick,GridTicks),Limit-n.Length));
     void Velocity()
     {
-        if(Number("ベロシティ",Selected.FirstOrDefault()?.Velocity??DefaultVel,1,127) is int v){DefaultVel=v;ChangeNotes(n=>n.Velocity=v);}
+        if(Number("ベロシティ",Selected.FirstOrDefault()?.Velocity??DefaultVel,1,127) is int v){DefaultVel=Prefs.Velocity=v;SavePreferences();ChangeNotes(n=>n.Velocity=v);}
     }
     public void Seek(int tick,Board? source=null)
     {
         tick=Math.Clamp(tick,0,Song.Duration);Audio.Seek(tick);
-        Roll.ResumeFollow();Timeline.ResumeFollow();
+        Roll.ResumeFollow();Timeline.ResumeFollow();VocalRoll.ResumeFollow();if(source!=VocalRoll)VocalRoll.Follow(tick);VocalRoll.InvalidateVisual();
         if(source!=Roll)Roll.Follow(tick);
         if(source!=Timeline)Timeline.Follow(tick);
         Roll.InvalidateVisual();Timeline.InvalidateVisual();UpdatePerformance(tick,true);Transport();
@@ -241,7 +253,7 @@ public partial class Studio:Window
     public void Preview(int pitch,int? velocity=null)
     {
         if(testing||Audio.Playing||!Prefs.Preview)return;
-        try{Audio.Preview(Current,pitch,velocity??DefaultVel);}catch(Exception e){Status("試聴できません　"+e.Message);}
+        try{Audio.Preview(Current,pitch,velocity??DefaultVel,source:Selected.FirstOrDefault(n=>n.Pitch==pitch));}catch(Exception e){Status("試聴できません　"+e.Message);}
     }
     void PlayPause()
     {
@@ -251,6 +263,7 @@ public partial class Studio:Window
             else if(testing){if(PositionTick>=Song.Duration)Seek(0);Audio.Playing=true;}
             else Audio.Play();
             Status(Audio.Playing?"再生中　｜　"+Hint("一時停止","play")+"　・　"+Hint("停止","stop"):"一時停止　｜　"+Hint("再開","play"));
+            if(Audio.Playing&&Audio.VoiceWarning!=null)Status(Audio.VoiceWarning);
             Transport();
         }
         catch(Exception e){Error(e);}
@@ -288,8 +301,8 @@ public partial class Studio:Window
     }
     void Reset(Song song,string name,string? path)
     {
-        Stop();ClipSelection=null;copiedClip=null;Song=song;Index=0;Selected.Clear();file=path;title=name;
-        past.Clear();future.Clear();saved=revision=counter=0;CloseEffectsList();trackScope=false;
+        Stop();ClipSelection=null;copiedItem=null;copiedClip=null;Song=song;Index=0;Selected.Clear();file=path;title=name;
+        past.Clear();future.Clear();saved=revision=counter=0;CloseEffectsList();ItemFocus=false;
         Timeline.Zoom(0);Roll.Zoom(0);Timeline.Reveal();RefreshAll();Roll.Center();RollHint();
     }
     const string ProjectFilter="OtoRoom プロジェクト|*.otoroom";
@@ -320,7 +333,8 @@ public partial class Studio:Window
             }
             Reset(song,Path.GetFileNameWithoutExtension(path),midi||Path.GetExtension(path).Equals(".otoloom",StringComparison.OrdinalIgnoreCase)?null:path);
             if(VstRack.Effects(Song).Any(f=>Audio.Plugins.Problem(f)!=null))Status("未登録または停止中の VST があります。該当する処理をバイパスしました。");
-            if(midi){revision=++counter;UpdateTitle();Status($"MIDI 読み込み完了　・　{Song.Bpm} BPM　{Song.Numerator}/{Song.Denominator} 拍子");}
+            if(Audio.VoiceWarning!=null)Status(Audio.VoiceWarning);
+            if(midi){Song.RememberMidi(song,Path.GetFileNameWithoutExtension(path));RefreshMedia();Workspace.Activate("media");revision=++counter;UpdateTitle();Status($"MIDI 読み込み完了　・　{Song.Bpm} BPM　{Song.Numerator}/{Song.Denominator} 拍子");}
         }catch(OperationCanceledException){Status("読み込みを中止しました");}
         catch(Exception ex){Status("読み込みに失敗しました");Error(ex);}
         finally{loading=null;Busy(false);}

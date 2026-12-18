@@ -1,0 +1,177 @@
+using System.Text.Json.Nodes;
+using static OtoRoom.McpArgs;
+namespace OtoRoom;
+
+public partial class Studio
+{
+    int Target(JsonObject a)=>a.Id("track",Song.Tracks.Count,Index);
+    void FocusTarget(JsonObject a,bool allowAudio=false)
+    {
+        int index=Target(a);
+        var t=Song.Tracks[index];
+        if(a.ContainsKey("clip")){
+            Require(allowAudio&&!a.ContainsKey("item"),"Choose one music item or clip");
+            var c=t.Clips[a.Id("clip",t.Clips.Count)];
+            if(index!=Index)SelectTrack(index);
+            if(ClipSelection!=c)SelectAudio(c);
+        }else if(!allowAudio||a.ContainsKey("track")||a.ContainsKey("item")){
+            int part=a.Id("item",t.Items.Count,t.ActiveItem);
+            if(index!=Index||Current.ActiveItem!=part||ClipSelection!=null)SelectPart(index,part,false,false);
+        }
+    }
+    void McpTrack(string op,JsonObject a)
+    {
+        int index=Target(a);var track=Song.Tracks[index];
+        if(op=="select"){SelectTrack(index);return;}
+        if(op=="move"){
+            int dest=a.Id("to",Song.Tracks.Count);SelectTrack(index);ShiftTrack(dest-index);return;
+        }
+        if(op=="delete"){Require(Song.Tracks.Count>1,"Keep at least one track");SelectTrack(index);RemoveTrack();return;}
+        bool create=op is "add" or "duplicate";
+        if(create)Require(Song.Tracks.Count<64,"Track limit reached");
+        var t=op=="add"?new Track{Name="トラック "+(Song.Tracks.Count+1),Color=Song.Tracks.Count%Music.Colors.Length}:op=="duplicate"?track.Copy():track;
+        string name=a.Str("name",t.Name),tags=a.Str("tags",t.Tags,100),color=a.Str("color",t.Tint);
+        int volume=a.Int("volume",t.Volume,0,100),pan=a.Int("pan",t.Pan,-100,100);
+        Require(Song.ValidColor(color)&&name.Trim().Length>0,"Invalid color or name");
+        Edit(()=>{
+            if(create)Song.Tracks.Add(t);
+            t.Name=name;t.Tags=tags;t.Volume=volume;t.Pan=pan;t.Mute=a.Flag("mute",t.Mute);t.Solo=a.Flag("solo",t.Solo);
+            if(a.ContainsKey("color"))t.CustomColor=color;
+            if(create||Index!=index){Index=create?Song.Tracks.Count-1:index;Selected.Clear();ItemFocus=false;ClipSelection=null;}
+        });
+        Timeline.Reveal();Roll.Center();
+    }
+    void McpItem(string op,JsonObject a)
+    {
+        int index=Target(a);
+        if(op!="add")FocusTarget(a);
+        if(op=="select"){SelectPart(Index,Current.ActiveItem);return;}
+        if(op=="delete"){RemovePart();return;}
+        int start=a.Int("tick",op=="add"||op=="split"?PositionTick:op=="duplicate"?Item.End:Item.From,0,Limit-1);
+        if(op=="split"){
+            Require(Item.From<start&&start<Item.End,"Split must fall inside item");Seek(start);SplitPart();return;
+        }
+        int dest=a.Id("toTrack",Song.Tracks.Count,index);
+        if(op is "move" or "duplicate"){
+            Require(start+Item.End-Item.From<=Limit,"Out of range");MovePart(dest,start,op=="duplicate");return;
+        }
+        bool add=op=="add";
+        var m=add?new MusicItem{Tick=start,Span=Math.Min(Limit-start,Bar*Prefs.ItemBars)}:Item;
+        int existing=m.End-m.From;
+        int length=a.Int("length",existing,0,Limit-start);
+        Require(length>=m.Notes.Select(n=>n.End-m.From).DefaultIfEmpty(0).Max(),"Length would trim notes");
+        string name=a.Str("name",m.Name),tags=a.Str("tags",m.Tags,100);
+        int sound=a.Id("sound",Sounds.Length,m.Sound),gain=a.Int("gain",m.Gain,0,200),pan=a.Int("pan",m.Pan,-100,100),
+            color=a.Int("viewColor",m.ViewColor,-1,StageColors.Length-1);
+        string kind=a.Str("type",a.ContainsKey("singer")?"voice":a.ContainsKey("sound")?"instrument":"keep");
+        string singer=a.Str("singer",m.Vocal?m.Singer:VoiceLibrary.Demo);
+        var voice=VoiceLibrary.All.FirstOrDefault(v=>v.Id==singer);
+        if(kind=="voice")Require(voice!=null,"Singer is not registered");
+        void Change(){
+            m.Move(start);m.Tick=start;m.Span=length;m.Name=name;m.Tags=tags;
+            m.Gain=gain;m.Pan=pan;m.Mute=a.Flag("mute",m.Mute);m.ViewColor=color;
+            if(a.ContainsKey("light"))m.ViewLight=a.Flag("light");
+            if(kind=="voice"){
+                m.Generator=null;m.Singer=voice!.Id;m.SingerName=voice.Name;
+                foreach(var n in m.Notes)n.Lyric??="あ";
+            }else if(kind=="instrument"){m.Generator=null;m.Singer=m.SingerName="";m.Sound=sound;}
+        }
+        if(add){Change();AddPart(m,start,index);}
+        else{Edit(Change);Roll.Center();}
+    }
+    void McpAudio(string op,JsonObject a)
+    {
+        FocusTarget(a,true);
+        var clip=ClipSelection??throw new ArgumentException("Select a clip");
+        if(op=="select")return;
+        if(op=="delete"){DeleteNotes();return;}
+        if(op=="preview"){Audio.AuditionClip(clip,!testing);return;}
+        int at=a.Int("tick",op=="duplicate"?clip.Tick+Song.Ticks(clip.Frames):op=="split"?PositionTick:clip.Tick,0,Limit-1);
+        if(op=="split"){
+            Require(at>clip.Tick&&Song.Frame(at)-Song.Frame(clip.Tick)<clip.Frames,"Split must fall inside audio");
+            Seek(at);SplitAudio();return;
+        }
+        int dest=a.Id("toTrack",Song.Tracks.Count,Index);
+        var c=op=="duplicate"?clip.Copy():clip;
+        int offset=a.Int("in",c.In,0,c.Source.Frames-1),size=a.Int("frames",c.Frames,1,c.Source.Frames-offset);
+        Require(at+Song.Ticks(size)<=Limit,"Audio exceeds song limit");
+        int gain=a.Int("gain",c.Gain,0,200),pan=a.Int("pan",c.Pan,-100,100),fadeIn=a.Int("fadeIn",c.FadeIn,0,10000),fadeOut=a.Int("fadeOut",c.FadeOut,0,10000);
+        string name=a.Str("name",c.Name),tags=a.Str("tags",c.Tags,100);
+        Edit(()=>{
+            if(dest!=Index&&clip==c)Current.Clips.Remove(c);
+            if(dest!=Index||clip!=c)Song.Tracks[dest].Clips.Add(c);
+            Index=dest;ClipSelection=c;c.Tick=at;c.In=offset;c.Frames=size;c.Gain=gain;c.Pan=pan;
+            c.Mute=a.Flag("mute",c.Mute);c.FadeIn=fadeIn;c.FadeOut=fadeOut;c.Name=name;c.Tags=tags;
+        });
+        Timeline.Reveal();
+    }
+    Note ReadNote(JsonObject a,Note? original=null)
+    {
+        var n=original?.Copy()??new Note{Length=LengthTicks,Velocity=DefaultVel,Lyric=Item.Vocal?"あ":null};
+        int at=a.Int("tick",original==null?-1:n.Tick,0,Limit-1);
+        n.Tick=at;n.Pitch=a.Int("pitch",original==null?-1:n.Pitch,0,127);n.Length=a.Int("length",n.Length,1,Limit-at);
+        n.Velocity=a.Int("velocity",n.Velocity,1,127);n.Flat=a.Flag("flat",n.Flat);
+        n.Detune=a.Int("detune",n.Detune,-1200,1200);n.Slide=a.Int("slide",n.Slide,-1200,1200);
+        n.Vibrato=a.Int("vibrato",n.Vibrato,0,200);if(a.ContainsKey("lyric"))n.Lyric=a.Str("lyric");
+        return n;
+    }
+    void McpNotes(string op,JsonObject a)
+    {
+        FocusTarget(a);
+        var notes=Item.Notes;
+        if(op is "add" or "replace" or "edit"){
+            var input=a["notes"]?.AsArray()??throw new ArgumentException("notes is required");
+            Require(input.Count<=10000&&(input.Count>0||op=="replace"),"Use 1..10000 notes per request");
+            var data=new List<(int index,Note note)>();
+            foreach(var entry in input){
+                var row=entry?.AsObject()??throw new ArgumentException("Expected a note");
+                int i=op=="edit"?row.Id("index",notes.Count):-1;
+                data.Add((i,ReadNote(row,i>=0?notes[i]:null)));
+            }
+            Require(op!="edit"||data.Select(x=>x.index).Distinct().Count()==data.Count,"Repeated note index");
+            Edit(()=>{
+                if(op=="replace")notes.Clear();Selected.Clear();ItemFocus=false;
+                foreach(var (i,n) in data){if(i<0)notes.Add(n);else notes[i]=n;Selected.Add(n);}
+            });
+            Roll.Center();VocalRoll.Center();return;
+        }
+        var list=new HashSet<Note>();
+        if(a["indices"] is JsonArray ids){
+            foreach(var id in ids){int i=id!.GetValue<int>();Require(i>=0&&i<notes.Count,"Invalid note index");list.Add(notes[i]);}
+        }else if(op=="select"||a.ContainsKey("from")||a.ContainsKey("to")){
+            int from=a.Int("from",0,0,Limit),until=a.Int("to",Limit,from,Limit);
+            list.UnionWith(notes.Where(n=>n.Tick>=from&&n.Tick<until));
+        }else list.UnionWith(Selected);
+        if(op=="select"){Selected=list;ItemFocus=false;UpdateSelection();return;}
+        Require(list.Count>0,"Select notes or specify indices first");
+        int delta=a.Int("delta",0,-Limit,Limit),value=a.Int("value",DefaultVel,1,127);
+        if(op=="transpose")Require(list.All(n=>n.Pitch+delta is >=0 and <=127),"Out of MIDI pitch range");
+        if(op=="move")Require(list.All(n=>n.Tick+delta>=0&&n.End+delta<=Limit),"Out of project range");
+        Selected=list;ItemFocus=false;
+        switch(op){
+            case "delete":DeleteNotes();break;
+            case "transpose":MoveNotes(0,delta);break;
+            case "move":MoveNotes(delta,0);break;
+            case "quantize":Quantize();break;
+            case "humanize":ChangeNotes(n=>n.Velocity=Math.Clamp(n.Velocity+Random.Shared.Next(-8,9),1,127));break;
+            case "velocity":ChangeNotes(n=>n.Velocity=value);break;
+        }
+    }
+    void McpCompose(string op,JsonObject a)
+    {
+        FocusTarget(a);
+        int tick=a.Int("tick",PositionTick,0,Limit-1);
+        if(op=="lyrics"){Require(AssignLyrics(a.Str("lyrics",null,8000))>0,"Select a singing item with notes");return;}
+        int length=a.Int("length",Math.Min(Bar,Limit-tick),1,Limit-tick),root=a.Int("pitch",60,0,127);
+        var offsets=a["intervals"]?.AsArray().Select(v=>v!.GetValue<int>()).ToArray()??[0,4,7];
+        Require(offsets.Length is >0 and <=128&&offsets.All(x=>x>=-root&&x<=127-root),"Chord outside range");
+        if(op=="beat")Require(Current.Drums&&tick+Bar<=Limit,"Choose a drum kit and leave one bar free");
+        Edit(()=>{
+            int start=Item.Notes.Count;
+            if(op=="beat")Song.AddBeat(Current,tick,Song.Numerator,Song.Denominator,a.Flag("fill"));
+            else foreach(int step in offsets)Current.Add(tick,root+step,length,DefaultVel);
+            Selected=[..Item.Notes.Skip(start)];
+        });
+        Roll.Center();
+    }
+}

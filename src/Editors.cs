@@ -165,9 +165,8 @@ public sealed class Arrangement(Studio s):Board(s)
         if(i<0||i>=Song.Tracks.Count)return true;
         var track=Song.Tracks[i];
         double offset=p.Y-Ruler-(i-first)*RowSize;
-        if(Hit(p,i)!=null && offset>=AudioLane(track)+2&&offset<RowSize-3)return false;
-        if(offset<2||offset>=(track.Clips.Count>0?RowSize*.51:RowSize)-3)return true;
-        return !Clips(track).Any(c=>X(c.from)+2<=p.X&&p.X<X(c.to)-2);
+        if(offset>=AudioLane(track)&&Hit(p,i)!=null)return false;
+        return HitPart(p,i)==null;
     }
     public int DropTime(double x)=>x<Gutter?S.PositionTick:Math.Clamp(Song.GridAt(Time(x),S.GridTicks),0,Song.Duration);
     AudioClip? held,ghost;
@@ -175,7 +174,9 @@ public sealed class Arrangement(Studio s):Board(s)
     string operation="";
     bool moved;
     Point down;
-    double AudioLane(Track t)=>t.Notes.Count==0?0:RowSize*.51;
+    double AudioLane(Track t)=>!t.Items.Any(m=>m.Listed)?0:RowSize*.51;
+    public int TrackAt(double y)=>Math.Clamp(first+(int)Math.Floor((y-Ruler)/RowSize),0,Song.Tracks.Count-1);
+    public int? CursorTrack(Point p)=>p.Y>=Ruler&&p.Y<H&&p.X>=Gutter&&p.X<W?TrackAt(p.Y):null;
     double ClipRight(AudioClip c)=>X(c.Tick+c.Frames/Song.FramesPerTick);
     void PaintClip(DrawingContext d,AudioClip c,Track t,double top,double h,bool selected)
     {
@@ -208,13 +209,27 @@ public sealed class Arrangement(Studio s):Board(s)
             d.Rect(Ink,x,top+2,3,h-4);d.Rect(Ink,x+w-3,top+2,3,h-4);
         }
     }
+    IEnumerable<(AudioClip clip,double top,double height)> ClipRegions(Track t,int row)
+    {
+        if(t.Clips.Count==0)yield break;
+        var ends=new List<int>();
+        var rows=new List<(AudioClip clip,int lane)>();
+        foreach(var c in t.Clips.OrderBy(c=>c.Tick)){
+            int end=c.Tick+Song.Ticks(c.Frames),lane=ends.FindIndex(e=>e<=c.Tick);
+            if(lane<0){lane=ends.Count;ends.Add(end);}else ends[lane]=end;
+            if(c.Tick<=Last&&end>=Start)rows.Add((c,lane));
+        }
+        double offset=AudioLane(t),step=(RowSize-offset)/ends.Count;
+        double y=Ruler+RowSize*(row-first)+offset;
+        double pad=step>=13?2:Math.Max(0,(step-4)*.25);
+        foreach(var (c,lane) in rows)yield return (c,y+lane*step+pad,Math.Max(4,step-pad*2-1));
+    }
     AudioClip? Hit(Point p,int i)
     {
         if(i<0||i>=Song.Tracks.Count||p.X<Gutter||p.Y<Ruler+RowSize*(i-first)+AudioLane(Song.Tracks[i]))return null;
-        var clips=Song.Tracks[i].Clips;
-        bool Inside(AudioClip c)=>p.X>=X(c.Tick)-.5&&p.X<=Math.Max(X(c.Tick)+3,ClipRight(c))+.5;
-        if(S.ClipSelection is AudioClip current&&clips.Contains(current)&&Inside(current))return current;
-        return clips.LastOrDefault(Inside);
+        foreach(var (clip,top,height) in ClipRegions(Song.Tracks[i],i))
+            if(p.Y>=top&&p.Y<=top+height&&p.X>=X(clip.Tick)-.5&&p.X<=Math.Max(X(clip.Tick)+3,ClipRight(clip))+.5)return clip;
+        return null;
     }
     string Gesture(Point p,AudioClip c)
     {
@@ -251,20 +266,31 @@ public sealed class Arrangement(Studio s):Board(s)
     public double ZoomFactor=1;
     protected override double Scale=>Math.Max(28,(W-Gutter)/Math.Min(8,Song.Bars))*ZoomFactor;
     int first;
-    double RowSize=>Math.Clamp((H-Ruler)/Song.Tracks.Count,32,61);
+    public double RowSize=>S.Prefs.RowHeight==0?Math.Clamp((H-Ruler)/Song.Tracks.Count,32,61):S.Prefs.RowHeight;
     int VisibleRows=>Math.Max(1,(int)((H-Ruler)/RowSize));
     protected override void Scroll(int steps)=>first=Math.Clamp(first-steps,0,Math.Max(0,Song.Tracks.Count-VisibleRows));
     public void Reveal(){if(S.Index<first)first=S.Index;else if(S.Index>=first+VisibleRows)first=S.Index-VisibleRows+1;InvalidateVisual();}
     public override void Zoom(int steps){ZoomFactor=steps==0?1:Math.Clamp(ZoomFactor*Math.Pow(1.3,steps),.5,96);InvalidateVisual();}
-    int Block=>Bar*4;
-    IEnumerable<(int from,int to,List<Note> notes)> Clips(Track t)
+    IEnumerable<(MusicItem part,Rect bounds)> Regions(Track track,int row)
     {
-        foreach(var g in t.Notes.Where(n=>n.Tick/Block*Block<=Last && n.Tick+Block+n.Length>Start).GroupBy(n=>n.Tick/Block))
-        {
-            int from=g.Min(n=>n.Tick)/Bar*Bar;
-            int to=(g.Max(n=>n.End)+Bar-1)/Bar*Bar;
-            yield return(from,to,g.ToList());
+        var lanes=new List<int>();
+        var placed=new List<(MusicItem part,int lane,int from,int to)>();
+        foreach(var part in track.Items.Where(m=>m.Listed).OrderBy(m=>m.From)){
+            int start=part.From,end=Math.Max(start+1,part.End);
+            int lane=lanes.FindIndex(until=>until<=start);
+            if(lane<0){lane=lanes.Count;lanes.Add(end);}else lanes[lane]=end;
+            if(start<=Last&&end>=Start)placed.Add((part,lane,start,end));
         }
+        double size=(track.Clips.Count>0?RowSize*.51:RowSize)/Math.Max(1,lanes.Count);
+        foreach(var (part,lane,from,to) in placed){
+            double left=X(from)+1,top=Ruler+(row-first)*RowSize+size*lane+1;
+            yield return (part,new Rect(left,top,Math.Max(3,X(to)-left-1),Math.Max(2,size-3)));
+        }
+    }
+    MusicItem? HitPart(Point p,int i)
+    {
+        if(i<first||i>=Song.Tracks.Count||p.X<Gutter)return null;
+        return Regions(Song.Tracks[i],i).LastOrDefault(x=>x.bounds.Contains(p)).part;
     }
     protected override void Paint(DrawingContext d)
     {
@@ -288,7 +314,7 @@ public sealed class Arrangement(Studio s):Board(s)
             d.Rect(color,0,y,3,h-1);
             d.Txt($"{i+1:00}",11,y+h/2,11,color,true,Mono);
             d.Txt(t.Name,34,y+h/2-7,13,Ink,true,max:99);
-            d.Txt(t.Clips.Count>0&&t.Notes.Count==0?$"音声  {t.Clips.Count}  •  {t.Clips[0].Source.Type}":Sounds[t.Sound],34,y+h/2+9,10.5,Muted,max:100);
+            d.Txt(t.Clips.Count>0&&!t.Items.Any(m=>m.Listed)?$"音声  {t.Clips.Count}  •  {t.Clips[0].Source.Type}":t.Items.Count>1?$"{t.Items.Count} アイテム  ·  {t.Item.Instrument}":t.Item.Instrument,34,y+h/2+9,10.5,Muted,max:100);
             for(int k=0;k<2;k++)
             {
                 bool on=k==0?t.Mute:t.Solo;
@@ -298,39 +324,46 @@ public sealed class Arrangement(Studio s):Board(s)
             }
             d.PushClip(new RectangleGeometry(new Rect(Gutter,y,Math.Max(0,W-Gutter),h)));
             if(t.Mute||!t.Solo&&Song.Tracks.Any(p=>p.Solo))d.PushOpacity(.33);
-            foreach(var (from,to,notes) in Clips(t))
+            foreach(var (part,rect) in Regions(t,i))
             {
-                double x=X(from)+2,w=X(to)-x-2,top=y+2,ch=(t.Clips.Count>0?h*.51:h)-5;
-                bool selected=active&&notes.Any(S.Selected.Contains);
-                d.Rect(Alpha(color,selected?"85":"48"),x,top,w,ch,4);
-                d.Rect(Alpha(color,"58"),x,top,w,Math.Min(16,ch*.43),3);
-                d.Rect(color,x,top,3,ch,2);
-                if(w>50&&ch>=22)d.Txt(t.Name+"  "+(from/Block+1).ToString("00"),x+8,top+Math.Min(8,ch*.21),10.5,"#F5F8FC",true,max:w-12);
-                int min=notes.Min(n=>n.Pitch),max=notes.Max(n=>n.Pitch);
-                foreach(var n in notes)
-                {
-                    double yy=top+ch-5-(n.Pitch-min)/(double)Math.Max(1,max-min)*(ch-Math.Min(24,ch*.72));
-                    double nx=Math.Max(x+4,X(n.Tick)+1);d.Rect(color,nx,yy,Math.Max(1.6,Math.Min(x+w-2,X(n.End)-.5)-nx),2,1);
+                double x=rect.X,w=rect.Width,top=rect.Y,ch=rect.Height;
+                bool selected=active&&part==t.Item&&S.ClipSelection==null;
+                string hue=part.Vocal?"#EAA7CE":part.Generator!=null?"#A99FFF":part.ViewColor>=0?StageColors[part.ViewColor]:color;
+                if(part.Mute)d.PushOpacity(.35);
+                d.Rect(Alpha(hue,selected?"68":"42"),x,top,w,ch);
+                d.Rect(Alpha(hue,"55"),x,top,w,Math.Min(16,ch*.43));
+                d.Rect(hue,x,top,3,ch);
+                string title=part.Name==""||part.Name==part.Instrument?part.Instrument:part.Name+" · "+part.Instrument;
+                if(w>34&&ch>=19)d.Txt(title,x+6,top+8,10.7,Ink,true,max:w-11);
+                if(part.Notes.Count>0&&ch>11){
+                    int min=part.Notes.Min(n=>n.Pitch),max=part.Notes.Max(n=>n.Pitch);
+                    foreach(var n in part.Notes)
+                    {
+                        double yy=top+ch-4-(n.Pitch-min)/(double)Math.Max(1,max-min)*(ch-Math.Min(22,ch*.72));
+                        double nx=Math.Max(x+3,X(n.Tick)+.5);d.Rect(hue,nx,yy,Math.Max(1.6,Math.Min(x+w-1,X(n.End)-.25)-nx),1.8);
+                    }
                 }
-                if(selected)d.DrawRectangle(null,new Pen(B(color),1),new Rect(x,top,w,ch));
+                if(selected)d.DrawRectangle(null,new Pen(B(S.ItemFocus?Ink:hue),1),rect);
+                if(part.Mute)d.Pop();
             }
             double offset=AudioLane(t);
-            foreach(var c in t.Clips)
+            foreach(var (c,clipTop,height) in ClipRegions(t,i))
             {
-                if(c==S.ClipSelection)continue;
-                PaintClip(d,c,t,y+offset+2,h-offset-5,false);
+                if(c==held&&moved&&!duplicate)continue;
+                if(c.Mute)d.PushOpacity(.34);
+                PaintClip(d,c,t,clipTop,height,c==S.ClipSelection);
+                if(c.Mute)d.Pop();
             }
-            if(active&&S.ClipSelection is AudioClip current&&(held==null||!moved||duplicate))PaintClip(d,current,t,y+offset+2,h-offset-5,true);
             if(ghost!=null&&moved&&i==destination)PaintClip(d,ghost,t,y+offset+2,h-offset-5,true);
             if(t.Mute||!t.Solo&&Song.Tracks.Any(p=>p.Solo))d.Pop();
-            if(shift!=0&&active)d.Rect(Alpha(color,"68"),X(blockStart+shift),y+2,(blockEnd-blockStart)*Pixels,h-4,4);
+            if(moving!=null&&(shift!=0||destination!=S.Index)&&i==destination)d.Rect(Alpha(color,"86"),X(blockStart+shift),y+2,(blockEnd-blockStart)*Pixels,h-4);
             d.Pop();
         }
         if(VisibleRows<Song.Tracks.Count)d.Rect("#99ADB6C4",W-5,Ruler+(H-Ruler)*first/Song.Tracks.Count,4,(H-Ruler)*VisibleRows/Song.Tracks.Count,2);
     }
     int blockStart,blockEnd,shift,anchor;
     bool duplicate;
-    List<Note>? moving;
+    MusicItem? moving;
     protected override void Down(Point p,MouseButtonEventArgs e)
     {
         int i=first+(int)Math.Floor((p.Y-Ruler)/RowSize);
@@ -350,21 +383,23 @@ public sealed class Arrangement(Studio s):Board(s)
         {
             if(e.ChangedButton==MouseButton.Right){ShowMenu(this,S.TrackMenu(),true);return;}
             if(p.X>=Gutter-58)S.Toggle(i,p.X>=Gutter-32);
+            else if(p.X<30)S.ChooseTrackColor();
             else if(p.Y-(Ruler+RowSize*(i-first))>RowSize/2)S.OpenSounds();
             else if(e.ClickCount==2)S.Rename();
             return;
         }
         int tick=Math.Clamp(Time(p.X),0,Song.Duration-1);
-        var clip=Clips(T).FirstOrDefault(c=>c.from<=tick&&tick<c.to);
-        S.Selected.Clear();
-        if(clip.notes!=null)S.Selected.UnionWith(clip.notes);
-        S.Seek(tick/Bar*Bar,this);S.Roll.Start=tick/Bar*Bar;S.UpdateSelection();
-        if(e.ChangedButton==MouseButton.Right){ShowMenu(this,S.NoteMenu(),true);return;}
-        if(clip.notes!=null)
-        {
-            anchor=tick;moving=clip.notes;blockStart=clip.from;blockEnd=clip.to;shift=0;
-            duplicate=Keyboard.Modifiers.HasFlag(ModifierKeys.Control);CaptureMouse();
+        var part=HitPart(p,i);
+        if(part==null){
+            if(e.ChangedButton==MouseButton.Right)
+                ShowMenu(this,MenuOf(("ここに楽器アイテムを追加","",()=>S.NewPart(position:Song.GridAt(tick,S.GridTicks))),("ここに歌声アイテムを追加","",()=>S.AddSinger(at:Song.GridAt(tick,S.GridTicks)))),true);
+            return;
         }
+        S.SelectPart(i,T.Items.IndexOf(part));S.Seek(tick,this);
+        if(e.ChangedButton==MouseButton.Right){ShowMenu(this,S.ItemMenu(),true);return;}
+        if(e.ClickCount==2){S.Workspace.Activate(part.Vocal?"utau":"roll");return;}
+        anchor=tick;moving=part;blockStart=part.From;blockEnd=part.End;shift=0;destination=i;
+        duplicate=Keyboard.Modifiers.HasFlag(ModifierKeys.Control);CaptureMouse();
     }
     protected override void MovePoint(Point p)
     {
@@ -374,7 +409,9 @@ public sealed class Arrangement(Studio s):Board(s)
             int i=first+(int)Math.Floor((p.Y-Ruler)/RowSize);
             Cursor=CanSeekAt(p)?Cursors.IBeam:Hit(p,i) is AudioClip clip?(Gesture(p,clip)=="move"?Cursors.SizeAll:Cursors.SizeWE):p.X<Gutter?Cursors.Hand:Cursors.Arrow;return;
         }
-        shift=Math.Clamp(Snap(Time(p.X)-anchor,Bar),-blockStart,Limit-blockEnd);
+        destination=TrackAt(p.Y);
+        int distance=Time(p.X)-anchor;
+        shift=Math.Clamp(Keyboard.Modifiers.HasFlag(ModifierKeys.Alt)?distance:Snap(distance,S.GridTicks),-blockStart,Limit-blockEnd);
         Cursor=Cursors.SizeWE;InvalidateVisual();
     }
     protected override void Finish()
@@ -387,16 +424,8 @@ public sealed class Arrangement(Studio s):Board(s)
             S.Index=destination;S.SelectAudio(ghost);S.Commit();S.Timeline.Reveal();S.Roll.Center();
         }
         held=ghost=null;moved=false;
-        if(moving!=null&&shift!=0)
-        {
-            S.Checkpoint();S.Selected.Clear();
-            foreach(var n in moving)
-            {
-                var nn=duplicate?n.Copy():n;if(duplicate)T.Notes.Add(nn);
-                nn.Tick+=shift;S.Selected.Add(nn);
-            }
-            S.Roll.Start=blockStart+shift;S.Commit();
-        }
+        if(moving!=null&&(shift!=0||destination!=S.Index))
+            S.MovePart(destination,blockStart+shift,duplicate);
         moving=null;shift=0;InvalidateVisual();
     }
 }

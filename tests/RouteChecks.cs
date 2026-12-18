@@ -50,8 +50,8 @@ static class RouteChecks
         var listen=Views<Button>(studio.SoundBrowser).Single(b=>b.ToolTip as string=="試聴 / 停止　尺八");
         Press(listen);
         Verify(studio.Audio.PreviewSound==33&&studio.Current.Sound==0,"search and preview button");
-        Press(Views<Button>(studio.SoundBrowser).Single(b=>b.ToolTip as string=="この音源でトラックを追加"));
-        Verify(studio.Current.Sound==33&&studio.Song.Tracks.Count==6,"add selected instrument");
+        Press(Views<Button>(studio.SoundBrowser).Single(b=>b.ToolTip as string=="この音源でアイテムを追加"));
+        Verify(studio.Current.Sound==33&&studio.Song.Tracks.Count==5&&studio.Current.Items.Count>1,"add instrument item to same track");
         studio.Undo();input.Clear();studio.Workspace.Activate("track");studio.UpdateLayout();
         studio.BrowseEffects();studio.UpdateLayout();
         var fx=Views<TextBox>(studio.FxBrowser).Single();

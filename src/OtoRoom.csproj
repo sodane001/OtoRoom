@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Product>OtoRoom</Product>
     <Authors>OtoRoom</Authors>
-    <DevelopmentStep>3</DevelopmentStep>
+    <DevelopmentStep>4</DevelopmentStep>
     <Version>0.0.$(DevelopmentStep)</Version>
     <InformationalVersion>$(Version)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
@@ -19,15 +19,16 @@
   </PropertyGroup>
   <ItemGroup>
     <Content Include="../build/native/OtoRoom.VstHost.exe" Link="OtoRoom.VstHost.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../build/native/OtoRoom.Video.exe" Link="OtoRoom.Video.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../assets/Bravura.otf" Link="Fonts/Bravura.otf" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <PackageReference Include="NLayer" Version="3.0.1" />
     <PackageReference Include="NAudio.Midi" Version="2.4.0" />
     <PackageReference Include="NAudio.WinMM" Version="2.4.0" />
   </ItemGroup>
   <ItemGroup>
-    <NativeSources Include="../native/Host.cpp;../native/Modern.cpp;../native/Legacy.cpp;../native/Host.h;../native/Legacy.h;../native/Api3.h;../native/Build.ps1;../vendor/pluginterfaces/**/*.h" />
+    <NativeSources Include="../native/Video.cpp;../native/Host.cpp;../native/Modern.cpp;../native/Legacy.cpp;../native/Host.h;../native/Legacy.h;../native/Api3.h;../native/Build.ps1;../vendor/pluginterfaces/**/*.h" />
   </ItemGroup>
-  <Target Name="CompileVstHost" BeforeTargets="PrepareForBuild" Inputs="@(NativeSources)" Outputs="../build/native/OtoRoom.VstHost.exe">
+  <Target Name="CompileVstHost" BeforeTargets="PrepareForBuild" Inputs="@(NativeSources)" Outputs="../build/native/OtoRoom.VstHost.exe;../build/native/OtoRoom.Video.exe">
     <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildProjectDirectory)/../native/Build.ps1&quot;" />
   </Target>
 </Project>
