@@ -279,7 +279,8 @@ public sealed class VstSession:IDisposable
     public void FocusEditor()
     {
         if(!Healthy)return;
-        var window=EditorHandle;
+        var window=Sequencer?VstEditorWindow.FindMain(ProcessId):0;
+        if(window==0)window=EditorHandle;
         // Some sequencers supply a separate top-level editor in the same host.
         if(Sequencer&&window==0)try{process.Refresh();window=process.MainWindowHandle;}
         catch(InvalidOperationException){return;}
@@ -288,7 +289,13 @@ public sealed class VstSession:IDisposable
             SetForegroundWindow(window);
         }
     }
-    public void CloseEditor(){if(EditorOpen){using var r=Request(5);}}
+    internal VstEditorWindow? ParkedEditor;
+    internal event Action<VstSession>? EditorClosing;
+    public void CloseEditor()
+    {
+        EditorClosing?.Invoke(this);
+        if(EditorOpen){using var r=Request(5);}
+    }
     internal void EnableTransport(bool enabled)=>map.Write(1112,enabled?1:0);
     internal (int Action,double Quarter)? ReadTransport()
     {
@@ -329,10 +336,11 @@ public sealed class VstSession:IDisposable
     }
     public void Dispose()
     {
+        EditorClosing?.Invoke(this);
         lock(sync)
         {
             if(disposed)return;
-            disposed=true;
+            disposed=true;ParkedEditor=null;
             if(started)try{
                 if(!process.HasExited){
                     map.Write(0,6);map.Write(8,0);command.Set();

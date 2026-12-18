@@ -21,7 +21,7 @@ public partial class Studio
             ("-","",null),("初音ミクなどの接続ガイド…",ShortcutText("vocalGuide"),VocaloidGuide),
             ("VST3 音源ファイルを登録…","",()=>ChooseVst(false,true)),("VST3 音源フォルダーを登録…","",()=>ChooseVst(true,true)));
         ((MenuItem)m.Items[0]).Header=Pair("\uE968",VocaloidAction,Accent);
-        ((MenuItem)m.Items[0]).ToolTip=VocaloidReady?"接続中のトラックと専用画面を開きます。":"VOCALOID7VSTi.vst3 を検出して曲頭から接続します。";
+        ((MenuItem)m.Items[0]).ToolTip=VocaloidReady?"接続中のトラックと編集タブを開きます。":"VOCALOID7VSTi.vst3 を検出して曲頭から接続します。";
         ((MenuItem)m.Items[2]).ToolTip="選択ノート、アイテムまたはトラックの歌詞・音程・タイミングを VOCALOID7 用に保存";
         if(File.Exists(DemoMidiPath)){
             var sample=new MenuItem{Header="サンプル「ひかりのつぶ」"};

@@ -80,7 +80,8 @@ public partial class Studio
                 return Page(a,host.Controls.Select(c=>new{parameter=c.Id,name=c.Title,value=c.Value,display=c.Caption,unit=c.Unit,steps=c.Steps,initial=c.Default}));
             }
             case "materials":return Page(a,Song.Materials.Select((v,i)=>new{material=i,name=v.Name,type=v.Audio?.Source.Type??"MIDI",bpm=v.Audio==null?v.Bpm:0,parts=v.Parts.Count,seconds=v.Audio?.Seconds}));
-            case "windows":return new{items=Workspace.All.Select(v=>new{id=v.Id,title=v.Title,visible=Workspace.Visible(v.Id),focusedTab=Workspace.IsCurrent(v.Id),floating=Workspace.Floating(v.Id)}).ToArray(),
+            case "windows":return new{items=Workspace.All.Select(v=>new{id=v.Id,title=v.Title,visible=Workspace.Visible(v.Id),focusedTab=Workspace.IsCurrent(v.Id),floating=Workspace.Floating(v.Id),enlarged=Workspace.Enlarged(v.Id)}).ToArray(),
+                vocaloid=new{connected=VocaloidReady,embedded=vocaloidView.Embedded,external=dockExternal},
                 timeline=Timeline.Start,roll=Roll.Start,scoreFirst=Score.FirstBar,scoreParts=Score.StaffNames};
             case "history":return new{undo=past.Count,redo=future.Count,revision,dirty=revision!=saved};
             case "selection":return McpSelection();

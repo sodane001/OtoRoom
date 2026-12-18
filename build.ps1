@@ -11,7 +11,7 @@ foreach ($script in Get-ChildItem -LiteralPath 'tests','native' -File -Filter '*
 }
 dotnet run --project tests -c Release -- samples
 Confirm-BuildStep
-foreach ($suite in 'extended','mcp','vocaloid7','utau'){
+foreach ($suite in 'extended','mcp','vocaloid7','utau','dock'){
     dotnet run --project tests -c Release --no-build -- $suite
     Confirm-BuildStep
 }

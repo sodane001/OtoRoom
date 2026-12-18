@@ -14,7 +14,7 @@ public sealed class Partition
     public Partition? B {get;set;}
     public static Partition Leaf(params string[] ids)=>new(){Tabs=[..ids],Active=ids[0]};
     public static Partition Split(Partition a,Partition b,bool across,double ratio=.5)=>new(){A=a,B=b,Across=across,Ratio=ratio};
-    public static Partition Default()=>Split(Split(Leaf("arrange","view"),Leaf("roll","score","mix","settings","utau","mcp"),false,.46),
+    public static Partition Default()=>Split(Split(Leaf("arrange","view"),Leaf("roll","score","mix","settings","utau","mcp","vocaloid"),false,.46),
         Split(Leaf("track","sounds","actions","fxpanel"),Leaf("fx","media","vst"),false,.42),true,.73);
     public IEnumerable<string> Keys()=>A==null?Tabs:A.Keys().Concat(B!.Keys());
     public Partition? Find(string tab)=>A==null?(Tabs.Contains(tab)?this:null):A.Find(tab)??B!.Find(tab);
@@ -51,7 +51,7 @@ public sealed class FloatState
 public sealed class WorkspaceState
 {
     public Partition Root {get;set;}=Partition.Default();
-    public HashSet<string> Hidden {get;set;}=["settings","vst","fxpanel","utau","mcp"];
+    public HashSet<string> Hidden {get;set;}=["settings","vst","fxpanel","utau","mcp","vocaloid"];
     public List<FloatState> Floating {get;set;}=[];
 }
 
@@ -67,7 +67,21 @@ public sealed class DockWorkspace:Grid
     public IEnumerable<Tool> All=>tools.Values;
     public bool Visible(string id)=>!state.Hidden.Contains(id);
     public bool Floating(string id)=>Host(id)!=null;
-    public bool IsCurrent(string id)=>Visible(id)&&(Host(id)?.Active??state.Root.Find(id)?.Active)==id;
+    // Enlarging a tab is transient. Never serialize a flattened layout.
+    string? enlarged;
+    public bool IsCurrent(string id)=>Visible(id)&&(Host(id)?.Active??enlarged??state.Root.Find(id)?.Active)==id;
+    internal bool Enlarged(string id)=>Host(id) is {} host
+        ?windows.TryGetValue(host,out var w)&&w.WindowState==WindowState.Maximized:enlarged==id;
+    internal void ToggleEnlarge(string id)
+    {
+        if(!IsCurrent(id))return;
+        if(Host(id) is {} host){
+            if(windows.TryGetValue(host,out var w))w.WindowState=Enlarged(id)?WindowState.Normal:WindowState.Maximized;
+        }else{
+            enlarged=Enlarged(id)?null:id;
+            Redraw();
+        }
+    }
     public bool Grouped(string a,string b)=>Host(a)==Host(b)&&(Floating(a)||state.Root.Find(a)==state.Root.Find(b));
     FloatState? Host(string id)=>state.Floating.FirstOrDefault(w=>w.Tabs.Contains(id));
     public DockWorkspace(Studio owner)
@@ -90,12 +104,16 @@ public sealed class DockWorkspace:Grid
                 if(owner.Opacity>0)win.Activate();
             }
         }
-        else state.Root.Find(id)!.Active=id;
+        else{
+            if(enlarged!=id)enlarged=null;
+            state.Root.Find(id)!.Active=id;
+        }
         Redraw();
     }
     public void Toggle(string id)
     {
         if(!Visible(id)){Activate(id);return;}
+        if(enlarged==id)enlarged=null;
         state.Hidden.Add(id);Detach(id);Redraw();
         owner.Status(tools[id].Title+" を非表示にしました。右上の「ツール」で再表示できます。");
     }
@@ -109,7 +127,7 @@ public sealed class DockWorkspace:Grid
                 group.Active=group.Tabs[0];
             }
         }
-        state.Hidden.Clear();Redraw();
+        enlarged=null;state.Hidden.Clear();Redraw();
     }
     void Detach(string id)
     {
@@ -135,7 +153,7 @@ public sealed class DockWorkspace:Grid
             if(zone=="中央"||Floating(src)||Neighbor(src) is not string other)return;
             target=other;
         }
-        state.Hidden.Remove(src);state.Hidden.Remove(target);
+        enlarged=null;state.Hidden.Remove(src);state.Hidden.Remove(target);
         var destination=Host(target);
         Detach(src);
         if(destination!=null)
@@ -164,7 +182,7 @@ public sealed class DockWorkspace:Grid
     }
     public void Float(string id)
     {
-        state.Hidden.Remove(id);
+        enlarged=null;state.Hidden.Remove(id);
         if(Floating(id))
         {
             Detach(id);state.Root.Find(id)!.Active=id;
@@ -172,6 +190,10 @@ public sealed class DockWorkspace:Grid
         else
         {
             var next=new FloatState{Tabs=[id],Active=id,Width=id is "roll" or "arrange" or "mix" or "score" or "view"?930:id=="settings"?620:id=="vst"?535:430,Height=520};
+            if(id=="vocaloid"){
+                next.Width=Math.Min(1240,SystemParameters.WorkArea.Width);
+                next.Height=Math.Min(800,SystemParameters.WorkArea.Height);
+            }
             state.Floating.Add(next);
             OpenFloat(next,false);
         }
@@ -211,7 +233,7 @@ public sealed class DockWorkspace:Grid
             foreach(FrameworkElement child in new FrameworkElement[]{t.Body,t.Actions})
                 if(child.Parent is Panel old)old.Children.Remove(child);
         Children.Clear();
-        var main=Build(state.Root);
+        var main=enlarged==null?Build(state.Root):Group([enlarged],enlarged,false);
         if(main==null)
         {
             var box=new StackPanel{VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
@@ -328,7 +350,10 @@ public sealed class DockWorkspace:Grid
         tab.MouseMove+=(_,e)=>{
             if(origin is not Point p || e.LeftButton!=MouseButtonState.Pressed || (p-e.GetPosition(tab)).Length<5)return;
             origin=null;tab.ReleaseMouseCapture();
-            DragDrop.DoDragDrop(tab,new DataObject(DataKey,id),DragDropEffects.Move);
+            // A native child window would cover the WPF drop targets.
+            owner.DraggingPanel(true);
+            try{DragDrop.DoDragDrop(tab,new DataObject(DataKey,id),DragDropEffects.Move);}
+            finally{owner.DraggingPanel(false);}
         };
     }
     void DropOverlay(Grid layer,string active,bool floating)
@@ -366,6 +391,7 @@ public sealed class DockWorkspace:Grid
     }
     public void Restore(bool read=false,string? path=null)
     {
+        enlarged=null;
         var existing=windows.Values.ToArray();windows.Clear();
         foreach(var win in existing){win.Content=null;win.Close();}
         state=new WorkspaceState();
@@ -373,13 +399,13 @@ public sealed class DockWorkspace:Grid
         if(read&&File.Exists(path))try
         {
             var data=JsonSerializer.Deserialize<WorkspaceState>(File.ReadAllText(path))!;
-            // Add tools introduced in 0.0.2 without disturbing existing splits or floating groups.
-            foreach(var (id,target) in new[]{("view","arrange"),("score","roll"),("actions","track"),("settings","roll"),("vst","fx"),("fxpanel","track"),("utau","roll"),("mcp","roll")})
+            // Add tools introduced since 0.0.1 without disturbing existing splits or floating groups.
+            foreach(var (id,target) in new[]{("view","arrange"),("score","roll"),("actions","track"),("settings","roll"),("vst","fx"),("fxpanel","track"),("utau","roll"),("mcp","roll"),("vocaloid","roll")})
             {
                 if(data.Root.Find(id)!=null||data.Root.Find(target) is not Partition group)continue;
                 if(id=="score")group.Tabs.Insert(group.Tabs.IndexOf(target)+1,id);
                 else group.Tabs.Add(id);
-                if(id is "settings" or "vst" or "fxpanel" or "utau" or "mcp")data.Hidden.Add(id);
+                if(id is "settings" or "vst" or "fxpanel" or "utau" or "mcp" or "vocaloid")data.Hidden.Add(id);
             }
             var away=data.Floating.SelectMany(f=>f.Tabs).Concat(data.Hidden).ToList();
             if(!data.Root.Valid()||!data.Root.Keys().Order().SequenceEqual(tools.Keys.Order())||

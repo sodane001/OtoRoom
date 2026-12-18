@@ -105,6 +105,13 @@ static class McpChecks
             await Call("library",new{id="i.3",tags="青",favorite=true});
             var sound=await Call("catalog",new{type="sounds",query="篠笛"});
             Check(sound["entries"].AsArray().Count==1,"Japanese catalog query");
+            await Call("window",new{action="enlarge",id="vocaloid"});
+            var windows=await Call("state",new{section="windows"});
+            Check(windows["items"].AsArray().Single(w=>w["id"].ToString()=="vocaloid")["enlarged"].GetValue<bool>()&&
+                !windows["vocaloid"]["connected"].GetValue<bool>(),"MCP can enlarge the editor tab without starting a VST");
+            await Call("window",new{action="enlarge",id="vocaloid",enabled=false});
+            await Call("window",new{action="hide",id="vocaloid"});
+            Check(s.Workspace.IsCurrent("arrange")&&!s.Workspace.Visible("vocaloid"),"MCP restores the layout and hides the editor");
             await Call("window",new{action="show",id="fxpanel"});
             await Call("window",new{action="dock",id="mix",target="arrange",zone="bottom"});
             await Call("file",new{action="save",name="Song.otoroom"});

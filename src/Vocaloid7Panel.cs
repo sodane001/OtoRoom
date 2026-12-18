@@ -13,7 +13,10 @@ public partial class Studio
         if(loading!=null||rendering!=null||!IsEnabled)return;
         foreach(var (fx,host) in Audio.Plugins.Sessions){
             if(!Vocaloid7.IsEditor(fx)||host.ReadTransport() is not {} message)continue;
-            if(message.Action==16){if(!host.EditorOpen)_=ShowVst(fx);return;}
+            if(message.Action==16){
+                if(!dockExternal&&(!vocaloidView.Embedded||!Workspace.IsCurrent("vocaloid")))_=ShowVst(fx);
+                return;
+            }
             var part=Song.Tracks.SelectMany(t=>t.Items).FirstOrDefault(m=>m.Generator==fx);
             if(part==null)continue;
             if(message.Action is 2 or 4&&Audio.Playing)PlayPause();
@@ -117,7 +120,7 @@ public partial class Studio
         var label=header.Put(Label(!live?"○  未接続":muted?"●  接続中・消音":"●  接続中",12,!live?Hot:muted?"#FFBE70":Accent,true),margin:4);
         label.ToolTip=Audio.Plugins.Problem(fx)??"ボーカロイドの編集内容は VST3 経由で保存します。";
         var buttons=properties.Put(new UniformGrid{Columns=2,Margin=new(0,3,0,2)});
-        buttons.Put(Btn(live?"エディターを開く":"再接続",StartVocaloid7,"VOCALOID7 の専用画面を開きます",double.NaN,26,"#2A645C"),margin:1);
+        buttons.Put(Btn(live?"編集タブを開く":"再接続",StartVocaloid7,"VOCALOID7 の編集画面を OtoRoom 内に表示します",double.NaN,26,"#2A645C"),margin:1);
         buttons.Put(Btn(Item.WholeSong?"✓ 曲全体に追従":"曲全体に合わせる",
             ()=>Edit(()=>{Item.Tick=0;Item.Span=Song.Duration;Item.FollowSong=true;}),
             "曲頭から曲末まで、アイテムの長さを自動で合わせます。手動で移動・長さ変更をすると解除されます。",double.NaN,26,Field),margin:1).IsEnabled=!Item.WholeSong;
@@ -126,6 +129,6 @@ public partial class Studio
             if(host!.Controls.Length>0)line.Put(Btn("パラメーター",()=>_=ShowVst(fx,true),null,108,22,Edge),Dock.Right);
             line.Put(Btn(fx.Enabled?"音源を無効にする":"音源を有効にする",()=>Edit(()=>fx.Enabled=!fx.Enabled),"接続を保持して音源の処理を切り替えます。",double.NaN,22,Field),margin:1);
         }
-        var hint=properties.Put(Label("歌詞・歌声の編集は VOCALOID7 側で行います。",11.5,Muted));hint.Margin=new(2,4,2,4);hint.TextWrapping=TextWrapping.Wrap;
+        var hint=properties.Put(Label("歌詞と音符は「VOCALOID7 Editor」タブで編集できます。",11.5,Muted));hint.Margin=new(2,4,2,4);hint.TextWrapping=TextWrapping.Wrap;
     }
 }

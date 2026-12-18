@@ -46,6 +46,7 @@ static class Smoke
         {
             Directory.CreateDirectory("checks");
             Environment.SetEnvironmentVariable("OTOROOM_PROFILE",Path.GetFullPath(args.Contains("utau")?"checks/UtauTest-"+Guid.NewGuid().ToString("N"):"checks/TestProfile"));
+            if(args.FirstOrDefault()=="dockPeer")return VocaloidDockChecks.Peer(args[1]);
             if(args.Contains("bank")){
                 var bank=VoiceBank.Open(args[1]);VoiceLibrary.Register(bank,false);
                 var work=Song.VoiceDemo();work.Tracks.RemoveRange(1,4);
@@ -67,7 +68,7 @@ static class Smoke
             if(args.Contains("sdk")){VstChecks.Sdk(args[1]);return 0;}
             if(args.Contains("vst")){VstChecks.Core();return 0;}
             if(args.Contains("media")){RouteChecks.Media("checks/formats");return 0;}
-            if(!args.Contains("utau")&&!args.Contains("vocaloid7")&&!args.Contains("ui")&&!args.Contains("preview")&&!args.Contains("video")&&!args.Contains("extended")&&!args.Contains("mcp")){VstChecks.Core();CoreChecks.Run(args);}
+            if(!args.Contains("dock")&&!args.Contains("utau")&&!args.Contains("vocaloid7")&&!args.Contains("ui")&&!args.Contains("preview")&&!args.Contains("video")&&!args.Contains("extended")&&!args.Contains("mcp")){VstChecks.Core();CoreChecks.Run(args);}
             if(args.Contains("core"))return 0;
             var app=new App();app.InitializeComponent();
             Art();
@@ -102,6 +103,10 @@ static class Smoke
                 target.RaiseEvent(ev);Assert(ev.Handled,"key "+key);
             }
             Layout();
+            if(args.Contains("dock")){
+                SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(studio.Dispatcher));
+                VocaloidDockChecks.Run(studio,Layout);studio.Close();return 0;
+            }
             if(args.Contains("utau")){
                 SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(studio.Dispatcher));
                 UtauChecks.Run(studio,Layout,KeyPress);studio.Close();return 0;

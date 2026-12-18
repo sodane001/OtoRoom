@@ -79,7 +79,8 @@ public partial class Studio:Window
             if(loading!=null||rendering!=null){Status("処理の完了を待つか、キャンセルしてください。");e.Cancel=true;return;}
             e.Cancel=!Confirm();if(!e.Cancel)Workspace.Save();
         };
-        Closed+=(_,_)=>{timer.Stop();Audio.Dispose();};
+        Closing+=(_,e)=>{if(!e.Cancel)ReleaseDock();};
+        Closed+=(_,_)=>{timer.Stop();vocaloidView.Dispose();Audio.Dispose();};
 
     }
     public void RefreshPlayback(bool exact=false)
@@ -95,7 +96,7 @@ public partial class Studio:Window
         }
         if(VocalRoll.IsMouseCaptured)VocalRoll.ScrollSelection();
         if(Roll.IsMouseCaptured)Roll.ScrollSelection();
-        ReceiveTransport();WatchVst();
+        ReceiveTransport();WatchVst();CheckVocaloidDock();
         SoundBrowser.UpdatePreview();
         foreach(var m in meters)m.InvalidateVisual();
     }
@@ -124,7 +125,7 @@ public partial class Studio:Window
         if(ClipSelection!=null&&!Current.Clips.Contains(ClipSelection))ClipSelection=null;
         Audio.SetSong(Song);
         if(!testing&&Audio.HasMonitor)try{Audio.MonitorEditors();}catch(Exception ex){Status("歌声の試聴を開始できません。"+ex.Message);}
-        UpdateTitle();Transport();Inspector();Mixer();UpdateSelection();
+        UpdateTitle();Transport();Inspector();Mixer();UpdateSelection();UpdateVocaloidDock();
         RefreshPerformance();
         SoundBrowser.OnTrack();FxBrowser.OnTrack();EffectRack();RefreshMedia();
         RefreshUnits();
@@ -327,6 +328,7 @@ public partial class Studio:Window
         if(IsAudio(path)){ImportAudio([path],PositionTick);return;}
         if(!Confirm())return;
         using var cts=loading=new();
+        Effect? reopenEditor=null;
         Busy(true);Status("読み込み中　"+Path.GetFileName(path));
         try
         {
@@ -344,10 +346,14 @@ public partial class Studio:Window
             Reset(song,Path.GetFileNameWithoutExtension(path),midi||Path.GetExtension(path).Equals(".otoloom",StringComparison.OrdinalIgnoreCase)?null:path);
             if(VstRack.Effects(Song).Any(f=>Audio.Plugins.Problem(f)!=null))Status("未登録または停止中の VST があります。該当する処理をバイパスしました。");
             if(Audio.VoiceWarning!=null)Status(Audio.VoiceWarning);
+            // V7 can open its own editor during project restore, before IPlugView is requested.
+            if(!midi&&VocaloidEffect is {} v7&&Audio.Plugins.Get(v7) is {Healthy:true} connected&&
+                (Workspace.IsCurrent("vocaloid")||VstEditorWindow.FindMain(connected.ProcessId)!=0))reopenEditor=v7;
             if(midi){Song.RememberMidi(song,Path.GetFileNameWithoutExtension(path));RefreshMedia();Workspace.Activate("media");revision=++counter;UpdateTitle();Status($"MIDI 読み込み完了　・　{Song.Bpm} BPM　{Song.Numerator}/{Song.Denominator} 拍子");}
         }catch(OperationCanceledException){Status("読み込みを中止しました");}
         catch(Exception ex){Status("読み込みに失敗しました");Error(ex);}
         finally{loading=null;Busy(false);}
+        if(reopenEditor!=null)await ShowVst(reopenEditor);
     }
     void Error(Exception e)=>MessageBox.Show(this,e.Message,"OtoRoom",MessageBoxButton.OK,MessageBoxImage.Warning);
     bool Save(bool force=false)

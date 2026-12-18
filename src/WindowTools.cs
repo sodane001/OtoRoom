@@ -100,7 +100,8 @@ public partial class Studio
         var foot=panel.Put(new UniformGrid{Rows=1,Columns=2,Margin=new(5)});
         foot.Put(Btn("すべて表示",Workspace.ShowAll,null,double.NaN,27,Edge),margin:2);
         foot.Put(Btn("初期配置に戻す",()=>Workspace.Restore(),null,double.NaN,27,Edge),margin:2);
-        var frame=Box(panel,Bg);frame.BorderThickness=new(1);frame.BorderBrush=B("#606468");
+        var frame=Box(new ScrollViewer{Content=panel,MaxHeight=Math.Max(200,SystemParameters.WorkArea.Height-55),
+            VerticalScrollBarVisibility=ScrollBarVisibility.Auto},Bg);frame.BorderThickness=new(1);frame.BorderBrush=B("#606468");
         return frame;
     }
     ContextMenu MeterMenu()

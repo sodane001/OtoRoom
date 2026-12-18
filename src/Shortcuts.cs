@@ -148,6 +148,7 @@ public partial class Studio
         Add("vocaloid7Lyrics","メロディに歌詞を流し込む","",VocaloidLyrics);
         Add("vocaloid7Midi","VOCALOID7 用に歌詞付き MIDI を保存","",VocaloidMelody);
         Add("vocalGuide","ボーカロイド接続ガイド","",VocaloidGuide);
+        Add("vocaloid","VOCALOID7 Editor ウィンドウ","",()=>Workspace.Activate("vocaloid"));
         Add("mcp","MCP 接続","Shift+F10",()=>Workspace.Activate("mcp"));
         Add("utau","UTAU エディター","F10",()=>Workspace.Activate("utau"));
         Add("vst","VSTエフェクト","",()=>OpenVstPanel());
@@ -245,7 +246,7 @@ public partial class Studio
     }
     public bool RunGesture(Key key,ModifierKeys mods,bool repeated=false)
     {
-        if(loading!=null||WritingText()||panelList?.IsOpen==true||Mouse.Captured is System.Windows.Controls.ContextMenu)return false;
+        if(loading!=null||vocaloidView.EditorFocused||WritingText()||panelList?.IsOpen==true||Mouse.Captured is System.Windows.Controls.ContextMenu)return false;
         if(Keyboard.FocusedElement is Dial&&key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Home)return false;
         if(key==Key.Escape&&mods==ModifierKeys.None&&(Roll.CancelSelection()||VocalRoll.CancelSelection()))return true;
         if(!byGesture.TryGetValue(Gesture(key,mods),out var cmd))return false;

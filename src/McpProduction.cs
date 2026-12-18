@@ -50,7 +50,14 @@ public partial class Studio
             Edit(()=>{f.Enabled=a.Flag("enabled",f.Enabled);f.Mix=mix;});return;
         }
         var host=Audio.Plugins.Get(f)??throw new InvalidOperationException("Plug-in is offline");
-        if(op=="close"){host.CloseEditor();return;}
+        if(op=="external"){
+            Require(Vocaloid7.IsEditor(f)&&host.Healthy,"Choose a connected VOCALOID7 instrument");
+            await ShowOutsideDock();return;
+        }
+        if(op=="close"){
+            if(dockSession==host&&Workspace.Visible("vocaloid"))Workspace.Toggle("vocaloid");
+            host.CloseEditor();return;
+        }
         if(op is "show" or "controls"){await ShowVst(f,op=="controls");return;}
         uint id=a["parameter"]?.GetValue<uint>()??throw new ArgumentException("Parameter id required");
         double value=a["value"]?.GetValue<double>()??-1;
@@ -121,6 +128,12 @@ public partial class Studio
             case "show":Workspace.Activate(id);break;
             case "hide":if(Workspace.Visible(id))Workspace.Toggle(id);break;
             case "float":Workspace.Activate(id);Workspace.Float(id);break;
+            case "enlarge":
+                Require(id=="vocaloid","Choose the VOCALOID7 editor");
+                bool enlarge=a.Flag("enabled",true);
+                if(enlarge&&!Workspace.IsCurrent(id))Workspace.Activate(id);
+                if(enlarge!=Workspace.Enlarged(id))Workspace.ToggleEnlarge(id);
+                break;
             case "dock":
                 string target=a.Str("target");
                 Require(Workspace.All.Any(t=>t.Id==target),"Unknown target");

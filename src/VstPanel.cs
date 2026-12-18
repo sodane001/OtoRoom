@@ -165,10 +165,11 @@ public partial class Studio
     {
         if(VstBusy||fx.External is not {} patch)return;
         if(Audio.Plugins.Get(fx) is {Healthy:true} host){
+            if(!generated&&Vocaloid7.IsEditor(fx)){await ShowVocaloidDock(host);return;}
             try{
                 if(!generated&&host.Native){
                     using var cts=loading=new();
-                    Busy(true);Status(Vocaloid7.IsEditor(fx)?Vocaloid7.Waiting:patch.Name+" の専用画面を準備中");
+                    Busy(true);Status(patch.Name+" の専用画面を準備中");
                     bool opened;
                     try{opened=await Task.Run(()=>host.OpenEditor(!testing,cts.Token),cts.Token);}
                     finally{loading=null;Busy(false);}
@@ -178,17 +179,15 @@ public partial class Studio
                         Status(patch.Name+" の専用画面を開きました　｜　"+FxTarget);return;
                     }
                 }
-                if(!generated&&Vocaloid7.IsEditor(fx)){
-                    if(!testing)host.FocusEditor();
-                }else host.Refresh();
+                host.Refresh();
             }catch(Exception e){
                 Status(patch.Name+"　"+e.Message);
                 if(Vocaloid7.IsEditor(fx)){Inspector();UpdateVocaloidRoll();return;}
             }
         }
         if(!generated&&Vocaloid7.IsEditor(fx)){
-            Workspace.Activate("track");
-            Status(Audio.Plugins.Get(fx) is {Healthy:true}?"VOCALOID7 接続中　｜　ヤマハ側の画面を確認してください。":"VOCALOID7 の接続を確認してください。");
+            Workspace.Activate("vocaloid");
+            Status("VOCALOID7 の接続を確認してください。");
             return;
         }
         OpenVstPanel(fx);Status(patch.Name+"　｜　"+FxTarget);

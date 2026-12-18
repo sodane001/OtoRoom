@@ -31,6 +31,11 @@ bool Plugin::fit(int width,int height){
     RECT r{0,0,width,height};
     AdjustWindowRectEx(&r,GetWindowLongW(window,GWL_STYLE),FALSE,GetWindowLongW(window,GWL_EXSTYLE));
     int w=r.right-r.left,h=r.bottom-r.top;
+    if(GetWindowLongW(window,GWL_STYLE)&WS_CHILD){
+        // The dock owns the child origin, including its scroll position.
+        SetWindowPos(window,nullptr,0,0,w,h,SWP_NOMOVE|SWP_NOACTIVATE|SWP_NOZORDER);
+        sizing=false;return true;
+    }
     MONITORINFO monitor{sizeof(MONITORINFO)};
     GetMonitorInfoW(MonitorFromWindow(window,MONITOR_DEFAULTTONEAREST),&monitor);
     auto work=monitor.rcWork;
@@ -167,7 +172,6 @@ static void run(const wstring& name,HANDLE parent){
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int){
     using namespace room;
     SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX|SEM_NOOPENFILEERRORBOX);
-    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_SYSTEM_AWARE);
     int n=0;auto argv=CommandLineToArgvW(GetCommandLineW(),&n);
     if(n!=3||!argv)return 1;
     wstring name=argv[1];DWORD pid=wcstoul(argv[2],nullptr,10);
@@ -178,6 +182,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int){
     if(!mapping||!parent)return 3;
     bus=(Shared*)MapViewOfFile(mapping,FILE_MAP_ALL_ACCESS,0,0,sizeof(Shared));
     if(!bus)return 4;
+    SetProcessDpiAwarenessContext(bus->sequencer?DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2:DPI_AWARENESS_CONTEXT_SYSTEM_AWARE);
     OleInitialize(nullptr);
     WNDCLASSEXW wc{sizeof(WNDCLASSEXW)};
     wc.hInstance=instance;wc.lpszClassName=ClassName;wc.lpfnWndProc=editorProc;
