@@ -95,7 +95,7 @@ public partial class Studio
             "drums"=>DrumNames.Select((name,i)=>new{pitch=35+i,name}),
             "effects"=>Effects.All.Select(v=>new{key=v.Key,name=v.Name,category=v.Category,description=v.Description,a=v.A,b=v.B,mix=v.Mix,tags=Library.Labels.GetValueOrDefault("f."+v.Key),favorite=Library.Stars.Contains("f."+v.Key)}),
             "vst"=>Catalog.Items.Select(v=>new{id=v.Id,name=v.Name,format=v.Format,vendor=v.Vendor,instrument=v.Instrument}),
-            "singers"=>VoiceLibrary.All.Select(v=>new{id=v.Id,name=v.Name}),
+            "singers"=>VoiceLibrary.All.Select(v=>new{id=v.Id,name=v.Name,preferred=v.Preferred,stored=v.Stored,waves=v.Waves,aliases=v.AliasCount}),
             "aliases"=>(VoiceLibrary.Get(Item.Singer)?.Aliases??Array.Empty<string>()).Select(lyric=>new{lyric}),
             "commands"=>Shortcuts.Select(v=>new{id=v.Id,title=v.Title,group=v.Category,gesture=Prefs.Bindings.GetValueOrDefault(v.Id,v.Default)}),
             "presets"=>Library.Presets.Select(k=>new{key=k.Key,count=k.Value.Count}),

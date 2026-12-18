@@ -67,7 +67,7 @@ public partial class Studio
     {
         if(loading!=null||rendering!=null||!Confirm())return;
         Reset(Song.VoiceDemo(),"ひかりのつぶ  (歌声デモ)",null);
-        Workspace.Activate("utau");SetRollTool(RollTool.Draw);VocalRoll.Zoom(0);VocalRoll.Center();
+        Workspace.Activate("utau");VocalRoll.Zoom(0);VocalRoll.Center();
         Status("Space で再生　｜　歌詞はノートをダブルクリックして編集できます。音源は内蔵デモ「そよかぜ」です。");
     }
 }

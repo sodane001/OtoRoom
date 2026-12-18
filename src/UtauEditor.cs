@@ -1,4 +1,3 @@
-using Microsoft.Win32;
 namespace OtoRoom;
 public partial class Studio
 {
@@ -7,7 +6,9 @@ public partial class Studio
     readonly List<(DockPanel bar,TextBox lyrics,Button tune,Button singer,bool compact)> voiceTools=[];
     readonly Grid vocalArea=new();
     readonly StackPanel welcomeVoice=new(){VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
-    string defaultSinger=VoiceLibrary.Demo;
+    readonly TextBlock currentSinger=Label("",13,"#F4BAD9",true);
+    readonly TextBlock voiceCount=Label("",12,Muted);
+    static string defaultSinger=>VoiceLibrary.Default.Id;
     MusicItem? lastVocal;
     Note? editLyric;
     internal void NotifyVoiceDrag(PianoRoll sender)
@@ -18,48 +19,92 @@ public partial class Studio
     }
     void BuildUtau()
     {
-        VocalRoll=new(this){Tool=Roll.Tool};
-        var editor=new DockPanel();
-        var tools=Row();
-        tools.Put(Btn(Pair("\uE710","歌声アイテム",Accent,12),()=>AddSinger(),"再生位置に新しいアイテムを追加"));
-        tools.Put(UI.Drop("パート ▾",VoiceItems,"歌声アイテムを選択"));
-        tools.Put(Btn("音源を登録…",RegisterVoice,"oto.ini・WAV が入ったフォルダーを選択"));
-        tools.Put(UI.Drop("UST ▾",()=>MenuOf(("UST を読み込む…","",ImportUst),("UST を書き出す…","",Item.Vocal?ExportUst:null))));
-        tools.Put(Divider());
-        tools.Put(UI.Drop("モード ▾",()=>MenuOf(Enum.GetValues<RollTool>().Select<RollTool,(string,string,Action?)>(t=>(PianoRoll.ToolTitle(t),Roll.Tool==t?"✓":ShortcutText("roll."+t),()=>SetRollTool(t))).ToArray())));
-        tools.Put(UI.Drop("グリッド ▾",()=>MenuOf(Units.Select<int,(string,string,Action?)>(v=>(Unit(v),GridTicks==v?"✓":"",()=>{Prefs.Grid=GridTicks=v;gridBtn.Content=Unit(v)+"  ▾";SavePreferences();Roll.InvalidateVisual();VocalRoll.InvalidateVisual();})).ToArray())));
-        tools.Put(UI.Drop("音長 ▾",()=>MenuOf(Units.Select<int,(string,string,Action?)>(v=>(Unit(v),LengthTicks==v?"✓":"",()=>SetNoteLength(v,true))).ToArray())));
-        ZoomButtons(tools,VocalRoll);
+        VocalRoll=new(this){Tool=Roll.Tool,Ghost=Roll.Ghost};
+        var editor=new DockPanel{Background=B(Bg)};
+        var files=Row();
+        files.Put(HintFor(Btn(Pair("\uE8E5","音源を読み込む…",Accent,12),RegisterVoice,
+            "UTAU 音源をこの PC にコピーして保存　｜　ZIP・UAR・character.txt・oto.ini・WAV"),"voiceRegister"));
+        files.Put(UI.Icon("\uE8B7",RegisterVoiceFolder,"フォルダーから音源を読み込んで保存",29,15));
+        var saved=Pair("\uE8F1","保存済み音源",Ink,12);saved.Put(voiceCount,margin:4);
+        files.Put(HintFor(Btn(saved,()=>OpenVoices(),"登録した歌声の試聴・切り替え・既定の音源の設定"),"voiceList"));
+        files.Put(Divider());
+        files.Put(HintFor(Btn(Pair("\uE710","歌声アイテム",Ink,12),()=>AddSinger(),"再生位置に新しい歌声を追加"),"newVoice"));
+        files.Put(UI.Drop("パート ▾",VoiceItems,"歌声アイテムを選択"));
+        files.Put(UI.Drop("UST ▾",()=>MenuOf(("UST を読み込む…",ShortcutText("ustIn"),ImportUst),
+            ("UST を書き出す…",ShortcutText("ustOut"),Item.Vocal&&ClipSelection==null?ExportUst:null)),"歌詞とメロディの読み込み・保存"));
+        var tools=Row();RollButtons(tools);GhostToggle(tools);NoteUnits(tools);ZoomButtons(tools,VocalRoll);
         editor.Put(VoiceControls(false),Dock.Top);
         editor.Put(vocalHint,Dock.Bottom,8).Height=22;
         vocalArea.Put(VocalRoll);
-        vocalArea.Put(welcomeVoice);
+        vocalArea.Put(new ScrollViewer{Content=welcomeVoice,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false});
+        welcomeVoice.Margin=new(8);
         welcomeVoice.Put(Label("UTAU で歌声を作成",17,Ink,true)).HorizontalAlignment=HorizontalAlignment.Center;
-        welcomeVoice.Put(Label("歌声アイテムを追加して、ノートに歌詞を入力します。",12,Muted)).Margin=new(0,8,0,12);
-        var row=welcomeVoice.Put(Row());row.HorizontalAlignment=HorizontalAlignment.Center;
-        row.Put(Btn("＋ 歌声アイテム",()=>AddSinger(),null,123,27,"#33675F"),margin:2);
+        var guide=welcomeVoice.Put(Label("音源ファイルやフォルダーをここにドロップして保存できます。",12,Muted));
+        guide.Margin=new(0,6,0,10);guide.TextWrapping=TextWrapping.Wrap;guide.TextAlignment=TextAlignment.Center;
+        var picker=new DockPanel();picker.Put(Glyph("\uE720",14,"#F4BAD9"),margin:5);picker.Put(Glyph("\uE70D",10),Dock.Right,5);
+        picker.Put(currentSinger);
+        var choose=welcomeVoice.Put(Btn(picker,()=>OpenVoices(),"保存した音源を選ぶ",double.NaN,28,Field));
+        choose.HorizontalContentAlignment=HorizontalAlignment.Stretch;choose.Margin=new(0,0,0,6);
+        var row=welcomeVoice.Put(new WrapPanel{HorizontalAlignment=HorizontalAlignment.Center});
+        row.Put(Btn("＋ 歌声アイテムを追加",()=>AddSinger(),null,149,27,"#33675F"),margin:2);
         row.Put(Btn("選択中の楽器を歌声に変更",()=>UseSinger(defaultSinger),"ノートを引き継いで歌声にします",175,27,Edge),margin:2);
-        var demos=welcomeVoice.Put(Row());demos.HorizontalAlignment=HorizontalAlignment.Center;
+        var demos=welcomeVoice.Put(new WrapPanel{HorizontalAlignment=HorizontalAlignment.Center,Margin=new(0,6,0,0)});
         demos.Put(UI.Drop("既存の歌声を開く ▾",VoiceItems));
         demos.Put(Btn("歌声デモを開く",OpenVoiceDemo,"内蔵音源で作った「ひかりのつぶ」を開きます。",120,26,Field),margin:3);
         editor.Put(vocalArea);
-        Workspace.AddPanel("utau","UTAU エディター","\uE720",WithTools(editor,tools),Row());
+        var panel=WithTools(WithTools(editor,tools),files);
+        var captions=rollButtons.Where(b=>b.button.Parent==tools).Select(b=>b.text).ToArray();
+        panel.SizeChanged+=(_,_)=>{
+            foreach(var text in captions)text.Visibility=panel.ActualWidth<420?Visibility.Collapsed:Visibility.Visible;
+            vocalHint.Visibility=panel.ActualHeight<260?Visibility.Collapsed:Visibility.Visible;
+        };
+        panel.AllowDrop=true;
+        panel.PreviewDragOver+=(_,e)=>{
+            if(e.Data.GetData(DataFormats.FileDrop) is string[] {Length:1} paths&&VoiceStorage.Accepts(paths[0])){
+                e.Effects=DragDropEffects.Copy;e.Handled=true;
+            }
+        };
+        panel.PreviewDrop+=(_,e)=>{
+            if(e.Data.GetData(DataFormats.FileDrop) is not string[] {Length:1} paths)return;
+            if(Path.GetExtension(paths[0]).Equals(".ust",StringComparison.OrdinalIgnoreCase)){
+                e.Handled=true;LoadUst(paths[0]);return;
+            }
+            if(VoiceStorage.Accepts(paths[0])){e.Handled=true;OpenVoices(paths[0]);}
+        };
+        Workspace.AddPanel("utau","UTAU エディター","\uE720",panel,Row());
+        RefreshVoiceList();
+    }
+    void RefreshVoiceList()
+    {
+        var voices=VoiceLibrary.All;
+        var current=voices.First(v=>v.Preferred);
+        voiceCount.Text="("+(voices.Length-1)+")";
+        currentSinger.Text=current.Name;currentSinger.ToolTip=current.Name;
     }
     DockPanel VoiceControls(bool compact)
     {
         var bar=new DockPanel{Height=34,Background=B("#222528"),LastChildFill=true};
         var singer=bar.Put(UI.Drop("",SingerMenu,"歌声音源を選択"),margin:5);
-        singer.Width=144;singer.HorizontalContentAlignment=HorizontalAlignment.Stretch;singer.Height=25;singer.Background=B(Edge);
+        var caption=new DockPanel();caption.Put(Glyph("\uE70D",10),Dock.Right,2);caption.Put(Label("",12,"#F4BAD9",true));
+        singer.Content=caption;singer.Width=164;singer.HorizontalContentAlignment=HorizontalAlignment.Stretch;singer.Height=25;singer.Background=B(Edge);
         var tune=bar.Put(UI.Drop("調声 ▾",Tuning,"音程・ビブラート・しゃくり・強弱"),Dock.Right,4);
-        bar.Put(Btn("原音",PickAlias,"登録音源からエイリアスを選択",42,24,Edge),Dock.Right,1);
+        var alias=bar.Put(Btn("原音",PickAlias,"登録音源からエイリアスを選択",42,24,Edge),Dock.Right,1);
         TextBox input=null!;
         void Apply(){
             if(AssignLyrics(input.Text)>0){input.Text="";(compact?Roll:VocalRoll).Focus();RefreshVocal(true);}
         }
         bar.Put(Btn("反映",Apply,"選択中の音符へ順に割り当てます。未選択の場合は先頭から。",46,24,"#315957"),Dock.Right,4);
-        bar.Put(Label("歌詞",12,Muted),margin:5);
+        var title=bar.Put(Label("歌詞",12,Muted),margin:5);
         input=bar.Put(new TextBox{FontFamily=Face,FontSize=13,MaxLength=8000,Height=25,ToolTip="例　あしたは はれる　｜　複数音は空白区切り、ひらがなは連続入力も可"});
         input.PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Enter){Apply();e.Handled=true;}else if(e.Key==Key.Escape){(compact?Roll:VocalRoll).Focus();RefreshVocal(true);e.Handled=true;}};
+        bar.SizeChanged+=(_,_)=>{
+            double w=bar.ActualWidth;
+            singer.Width=Math.Clamp(w*.3,78,247);
+            title.Visibility=w>=430?Visibility.Visible:Visibility.Collapsed;
+            alias.Visibility=w>=335?Visibility.Visible:Visibility.Collapsed;
+            tune.Visibility=w>=285?Visibility.Visible:Visibility.Collapsed;
+        };
         voiceTools.Add((bar,input,tune,singer,compact));return bar;
     }
     void RefreshVocal(bool force=false)
@@ -71,15 +116,16 @@ public partial class Studio
         foreach(var (bar,text,tune,singer,compact) in voiceTools){
             bar.Visibility=on?Visibility.Visible:Visibility.Collapsed;
             if(!on)continue;
-            singer.Content=Label(Item.SingerName+"  ▾",12,"#F4BAD9",true);
+            var name=(TextBlock)((DockPanel)singer.Content).Children[1];
+            if(name.Text!=Item.SingerName){name.Text=Item.SingerName;singer.ToolTip=Item.SingerName+"　｜　歌声音源を選択";}
             tune.IsEnabled=Selected.Count>0;
             if(force||change||editLyric!=selected&&!text.IsKeyboardFocusWithin)
                 text.Text=selected?.Lyric??"";
         }
         VocalRoll.Visibility=on?Visibility.Visible:Visibility.Collapsed;
-        welcomeVoice.Visibility=on?Visibility.Collapsed:Visibility.Visible;
-        vocalHint.Text=on?Audio.VoiceWarning??$"{ItemLabel}　｜　{PianoRoll.ToolTitle(Roll.Tool)}　・　ダブルクリックで歌詞を編集　・　選択した音に「調声」からビブラートやしゃくりを指定":
-            "外部音源は展開済みのフォルダーを登録してください。内蔵デモでも試せます。";
+        ((UIElement)vocalArea.Children[1]).Visibility=on?Visibility.Collapsed:Visibility.Visible;
+        vocalHint.Text=on?Audio.VoiceWarning??$"{PianoRoll.ToolTitle(VocalRoll.Tool)}　｜　{(Selected.Count>0?$"{Selected.Count} 音を選択中　・　":"")}{PianoRoll.ToolInfo(VocalRoll.Tool)}　・　ダブルクリックで歌詞を編集":
+            "音源を読み込むとこの PC に保存されます。内蔵デモでも試せます。";
         vocalHint.Foreground=B(Audio.VoiceWarning!=null&&on?Hot:Muted);vocalHint.ToolTip=vocalHint.Text;
         if(on&&change){VocalRoll.Start=Item.From/Bar*Bar;VocalRoll.Center();}
         if(on)VocalRoll.InvalidateVisual();
@@ -103,19 +149,24 @@ public partial class Studio
             var entry=new MenuItem{Header=r.Name,InputGestureText=Item.Singer==r.Id?"✓":"",ToolTip=r.Folder==""?"内蔵デモ音声":r.Folder};
             entry.Click+=(_,_)=>UseSinger(r.Id);m.Items.Add(entry);
         }
-        var add=new MenuItem{Header="音源フォルダーを登録…"};add.Click+=(_,_)=>RegisterVoice();m.Items.Add(new Separator());m.Items.Add(add);return m;
+        m.Items.Add(new Separator());
+        void Command(string label,Action click){
+            var option=new MenuItem{Header=label};option.Click+=(_,_)=>click();m.Items.Add(option);
+        }
+        Command("保存済み音源を開く…",()=>OpenVoices());
+        Command("ファイルから読み込んで保存…",RegisterVoice);
+        Command("フォルダーから読み込んで保存…",RegisterVoiceFolder);return m;
     }
     public void AddSinger(string? id=null,int? at=null)
     {
-        var r=VoiceLibrary.All.Single(v=>v.Id==(id??defaultSinger));
+        var r=id==null?VoiceLibrary.Default:VoiceLibrary.All.Single(v=>v.Id==id);
         int pos=Math.Clamp(at??Song.GridAt(PositionTick,GridTicks),0,Limit-1);
         AddPart(new MusicItem{Singer=r.Id,SingerName=r.Name,Span=Math.Min(Prefs.ItemBars*Bar,Limit-pos)},pos);
-        Workspace.Activate("utau");SetRollTool(RollTool.Draw);VocalRoll.Center();
+        Workspace.Activate("utau");VocalRoll.Center();
     }
     public void UseSinger(string id)
     {
         var r=VoiceLibrary.All.Single(v=>v.Id==id);
-        defaultSinger=id;
         if(ClipSelection!=null){AddSinger(id);return;}
         Edit(()=>{
             Item.Generator=null;Item.Singer=r.Id;Item.SingerName=r.Name;
@@ -123,21 +174,6 @@ public partial class Studio
             foreach(var n in Item.Notes)n.Lyric??="あ";
         });
         RefreshVocal(true);
-    }
-    public async void RegisterVoice()
-    {
-        if(loading!=null||rendering!=null)return;
-        var dlg=new OpenFolderDialog{Title="展開した歌声音源のフォルダーを選択（character.txt・oto.ini・WAV）"};
-        if(dlg.ShowDialog(this)!=true)return;
-        using var cts=loading=new();Busy(true);Status("歌声音源の原音設定を確認中…");
-        try{
-            var bank=await Task.Run(()=>VoiceBank.Open(dlg.FolderName,cts.Token),cts.Token);
-            cts.Token.ThrowIfCancellationRequested();VoiceLibrary.Register(bank,!testing);
-            defaultSinger=bank.Ref.Id;
-            if(Item.Vocal&&ClipSelection==null)UseSinger(defaultSinger);else AddSinger();
-            Status($"{bank.Ref.Name} を登録しました　｜　原音 {bank.Count} 種類");
-        }catch(OperationCanceledException){Status("音源の登録を中止しました。");}
-        catch(Exception e){Error(e);}finally{loading=null;Busy(false);}
     }
     public int AssignLyrics(string value)
     {

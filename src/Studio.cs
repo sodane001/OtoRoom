@@ -127,7 +127,7 @@ public partial class Studio:Window
         UpdateTitle();Transport();Inspector();Mixer();UpdateSelection();
         RefreshPerformance();
         SoundBrowser.OnTrack();FxBrowser.OnTrack();EffectRack();RefreshMedia();
-        lenBtn.Content=Unit(LengthTicks)+"  ▾";gridBtn.Content=Unit(GridTicks)+"  ▾";
+        RefreshUnits();
         barsBtn.Content=Song.Bars+" 小節  ▾";
     }
     void UpdateTitle()
@@ -227,7 +227,7 @@ public partial class Studio:Window
             ClipSelection=null;ItemFocus=false;Selected.Clear();
             foreach(var n in list){var copy=n.Copy();copy.Tick+=at-start;Current.Notes.Add(copy);Selected.Add(copy);}
         });
-        Roll.Follow(at);Roll.Center();
+        Roll.Follow(at);Roll.Center();if(Item.Vocal){VocalRoll.Follow(at);VocalRoll.Center();}
     }
     void All(){ItemFocus=false;if(ClipSelection!=null)SelectAudio(null);Selected.Clear();Selected.UnionWith(Current.Notes);UpdateSelection();}
     void ChangeNotes(Action<Note> change)
@@ -238,7 +238,11 @@ public partial class Studio:Window
     {
         if(Selected.Any(n=>n.Tick+ticks<0||n.End+ticks>Limit||n.Pitch+pitch<0||n.Pitch+pitch>127))return;
         ChangeNotes(n=>{n.Tick+=ticks;n.Pitch+=pitch;});
-        if(Selected.Count!=0){Roll.Follow(Selected.Min(n=>n.Tick));if(pitch!=0)Preview(Selected.First().Pitch);}
+        if(Selected.Count!=0){
+            var first=Selected.MinBy(n=>n.Tick)!;
+            Roll.Reveal(first);if(Item.Vocal)VocalRoll.Reveal(first);
+            if(pitch!=0)Preview(first.Pitch);
+        }
     }
     void Quantize()=>ChangeNotes(n=>n.Tick=Math.Min(Song.GridAt(n.Tick,GridTicks),Limit-n.Length));
     void Velocity()

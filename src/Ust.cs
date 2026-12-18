@@ -74,9 +74,14 @@ public partial class Studio
     {
         var dlg=new OpenFileDialog{Title="歌詞とメロディを読み込む",Filter="UTAU シーケンス|*.ust"};
         if(dlg.ShowDialog(this)!=true)return;
+        LoadUst(dlg.FileName);
+    }
+    void LoadUst(string file)
+    {
+        if(loading!=null||rendering!=null)return;
         try{
             var r=VoiceLibrary.All.FirstOrDefault(v=>v.Id==(Item.Vocal?Item.Singer:defaultSinger))??VoiceLibrary.All[0];
-            var m=Ust.Load(dlg.FileName,r,out int bpm);
+            var m=Ust.Load(file,r,out int bpm);
             AddPart(m,Song.GridAt(PositionTick,GridTicks));Workspace.Activate("utau");
             if(bpm!=0&&bpm!=Song.Bpm)Status($"UST　{bpm} BPM　｜　プロジェクトのテンポ {Song.Bpm} BPM に合わせました。");
         }catch(Exception ex){Error(ex);}

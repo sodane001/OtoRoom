@@ -157,9 +157,9 @@ public partial class Studio
         Prefs.ViewBeats=beats;Prefs.ViewRange=range;Prefs.ViewBrightness=brightness;
         Prefs.Follow=a.Flag("follow",Prefs.Follow);Prefs.Preview=a.Flag("preview",Prefs.Preview);Prefs.StartBlank=a.Flag("startBlank",Prefs.StartBlank);
         Prefs.Glow=a.Flag("glow",Prefs.Glow);Prefs.LightKeys=a.Flag("lightKeys",Prefs.LightKeys);Prefs.ShowNames=a.Flag("showNames",Prefs.ShowNames);
-        Prefs.ScoreAutoScroll=a.Flag("scoreAutoScroll",Prefs.ScoreAutoScroll);Prefs.ShowGhost=Roll.Ghost=a.Flag("showGhost",Prefs.ShowGhost);
+        Prefs.ScoreAutoScroll=a.Flag("scoreAutoScroll",Prefs.ScoreAutoScroll);ShowGhost(a.Flag("showGhost",Prefs.ShowGhost));
         Prefs.ShowLyrics=a.Flag("showLyrics",Prefs.ShowLyrics);Prefs.AutoPanel=a.Flag("autoPanel",Prefs.AutoPanel);
-        SetHeight(row);Mark(ghostButton,Roll.Ghost);SetRollTool((RollTool)tool,false);
+        SetHeight(row);SetRollTool((RollTool)tool,false);
         SetPreferencesTab(shortcutsOpen);RefreshAll();SavePreferences();
     }
 }

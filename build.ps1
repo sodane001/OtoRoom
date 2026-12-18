@@ -4,9 +4,14 @@ Set-Location -LiteralPath $PSScriptRoot
 function Confirm-BuildStep {
     if ($LASTEXITCODE -ne 0) { throw "コマンドが終了コード $LASTEXITCODE を返しました。" }
 }
+foreach ($script in Get-ChildItem -LiteralPath 'tests','native' -File -Filter '*.ps1') {
+    $errors = $null
+    [void][System.Management.Automation.Language.Parser]::ParseFile($script.FullName,[ref]$null,[ref]$errors)
+    if ($errors) { throw ($script.Name + ' ' + ($errors.Message -join ' ')) }
+}
 dotnet run --project tests -c Release -- samples
 Confirm-BuildStep
-foreach ($suite in 'extended','mcp','vocaloid7'){
+foreach ($suite in 'extended','mcp','vocaloid7','utau'){
     dotnet run --project tests -c Release --no-build -- $suite
     Confirm-BuildStep
 }

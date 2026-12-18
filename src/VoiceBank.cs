@@ -38,16 +38,34 @@ public static class Kana
     public static Encoding Japanese {get;}=CodePagesEncodingProvider.Instance.GetEncoding(932)!;
 }
 
-public sealed record VoiceRef(string Id,string Name,string Folder);
+public sealed record VoiceRef(string Id,string Name,string Folder)
+{
+    public string Digest {get;init;}="";
+    public int Waves {get;init;}
+    public int AliasCount {get;init;}
+    public bool Preferred {get;init;}
+    [System.Text.Json.Serialization.JsonIgnore] public bool Stored=>Digest is {Length:64};
+}
 public sealed record VoiceAlias(string Alias,string File,double Offset,double Fixed,double Cutoff,double Pre,double Overlap);
 public sealed class VoiceBank
 {
-    public VoiceRef Ref {get;}
+    public VoiceRef Ref {get;private set;}
+    internal VoiceBank Identify(VoiceRef voice){Ref=voice;return this;}
     readonly Dictionary<string,List<VoiceAlias>> aliases=new(StringComparer.Ordinal);
     readonly Dictionary<int,(string head,string tail)> mapping=[];
     public int Count=>aliases.Count;
     public IEnumerable<string> Aliases=>aliases.Keys;
     VoiceBank(VoiceRef source){Ref=source;}
+    internal void Relocate(string folder)
+    {
+        string before=Ref.Folder+Path.DirectorySeparatorChar;
+        foreach(var group in aliases.Values)for(int i=0;i<group.Count;i++){
+            var take=group[i];
+            if(!take.File.StartsWith(before,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("原音の保存先が不正です。");
+            group[i]=take with{File=Path.Combine(folder,take.File[before.Length..])};
+        }
+        Ref=Ref with{Folder=folder};
+    }
     static double Num(string[] p,int n)=>p.Length>n&&double.TryParse(p[n],NumberStyles.Float,CultureInfo.InvariantCulture,out var v)&&double.IsFinite(v)?Math.Clamp(v,-60000,60000):0;
     void Add(VoiceAlias entry)
     {
@@ -68,21 +86,23 @@ public sealed class VoiceBank
             if(File.GetAttributes(p).HasFlag(FileAttributes.ReparsePoint))return false;
         return true;
     }
-    public static VoiceBank Open(string folder,CancellationToken cancel=default)
+    public static VoiceBank Open(string folder,CancellationToken cancel=default,string? sourceName=null)
     {
         string dir=Path.GetFullPath(File.Exists(folder)?Path.GetDirectoryName(Path.GetFullPath(folder))!:folder);
         dir=Path.TrimEndingDirectorySeparator(dir);
         if(!Directory.Exists(dir)||Directory.GetParent(dir)==null)throw new InvalidDataException("歌声音源のフォルダーを選択してください。");
         var info=Path.Combine(dir,"character.txt");
-        string name=Path.GetFileName(dir);
+        string name=sourceName??Path.GetFileName(dir);
         if(File.Exists(info))foreach(var line in Kana.ReadText(info).Split('\n')){
             var kv=line.Split('=',2,StringSplitOptions.TrimEntries);
             if(kv.Length==2&&kv[0].Equals("name",StringComparison.OrdinalIgnoreCase)&&kv[1].Length>0){name=kv[1];break;}
         }
-        var id=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(name+"|"+Path.GetFileName(dir))))[..24];
+        var id=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(name+"|"+(sourceName??Path.GetFileName(dir)))))[..24];
         var bank=new VoiceBank(new(id,name[..Math.Min(name.Length,80)],dir));
         var map=Path.Combine(dir,"prefix.map");
+        int mapLines=0;
         if(File.Exists(map))foreach(var line in Kana.ReadText(map).Split('\n')){
+            if(++mapLines>4096)throw new InvalidDataException("prefix.map の行数が多すぎます。");
             var p=line.TrimEnd('\r').Split('\t');
             if(p.Length<2)continue;
             for(int pitch=0;pitch<128;pitch++){
@@ -109,13 +129,15 @@ public sealed class VoiceBank
             }
         }
         // Many CV libraries also include bare .wav files without explicit aliases.
+        int waves=0;
         foreach(string file in Directory.EnumerateFiles(dir,"*.wav",options).Take(50000)){
+            waves++;
             cancel.ThrowIfCancellationRequested();
             var key=Path.GetFileNameWithoutExtension(file);
             if(!bank.aliases.ContainsKey(key))bank.Add(new(key,file,0,55,0,38,8));
         }
         if(bank.Count==0)throw new InvalidDataException("音源が見つかりません。展開済みの oto.ini と WAV があるフォルダーを選択してください。");
-        return bank;
+        return bank.Identify(bank.Ref with{Waves=waves,AliasCount=bank.Count});
     }
     public VoiceAlias? Resolve(string lyric,int pitch,string previous="-")
     {
@@ -143,22 +165,87 @@ public static class VoiceLibrary
     static readonly object gate=new();
     static readonly Dictionary<string,VoiceBank> loaded=[];
     static List<VoiceRef>? entries;
+    static List<VoiceRef> ReadCatalog()
+    {
+        if(!File.Exists(Config))return [];
+        var voices=JsonSerializer.Deserialize<List<VoiceRef>>(File.ReadAllText(Config))??throw new InvalidDataException("音源一覧が壊れています。");
+        var result=new List<VoiceRef>();
+        foreach(var voice in voices.Where(r=>r!=null&&!string.IsNullOrEmpty(r.Name)&&!string.IsNullOrEmpty(r.Id)&&r.Id!=Demo&&!string.IsNullOrEmpty(r.Folder)).DistinctBy(r=>r.Id)){
+            if(!voice.Stored){result.Add(voice);continue;}
+            // Resolve saved copies inside this profile, even after a backup is restored.
+            string leaf=Path.GetFileName(voice.Folder);
+            if(!voice.Digest.All(char.IsAsciiHexDigit)||!leaf.StartsWith(voice.Digest,StringComparison.Ordinal)||
+                leaf.Length!=64&&(leaf.Length!=97||leaf[64]!='-'||!leaf[65..].All(char.IsAsciiHexDigit)))
+                throw new InvalidDataException("保存済み音源のフォルダー名が不正です。");
+            result.Add(voice with{Folder=Path.GetFullPath(Path.Combine(VoiceStorage.Root,leaf))});
+        }
+        return result;
+    }
     static List<VoiceRef> List()
     {
         if(entries!=null)return entries;
-        try {if(File.Exists(Config))entries=JsonSerializer.Deserialize<List<VoiceRef>>(File.ReadAllText(Config))?.Where(r=>r!=null&&r.Name!=null&&r.Id!=null&&r.Folder!=null).ToList();}
-        catch(Exception ex)when(ex is IOException or UnauthorizedAccessException or JsonException){}
-        return entries??=[];
+        try{return entries=ReadCatalog();}
+        catch(Exception ex)when(ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException){return [];}
     }
-    public static VoiceRef[] All {get{lock(gate)return [new(Demo,DemoName,""),..List()];}}
+    public static VoiceRef[] All {get{lock(gate){
+        var voices=List();
+        return [new(Demo,DemoName,""){Preferred=!voices.Any(r=>r.Preferred)},..voices];
+    }}}
+    public static VoiceRef Default=>All.First(v=>v.Preferred);
+    internal static void Reload(){lock(gate){entries=null;loaded.Clear();}}
+    // Re-read under an exclusive lock so imports in another instance are preserved.
+    // Never replace a damaged catalogue with an empty one or publish a failed save.
+    static void Update(Action<List<VoiceRef>> change,bool persist,Action? publish=null)
+    {
+        if(persist)Directory.CreateDirectory(Studio.SettingsFolder);
+        using var lease=persist?new FileStream(Config+".lock",FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None,1,FileOptions.DeleteOnClose):null;
+        var next=persist?ReadCatalog():new List<VoiceRef>(List());
+        change(next);
+        if(persist)Atomic(Config,p=>{
+            File.WriteAllText(p,JsonSerializer.Serialize(next));
+            publish?.Invoke();
+        });
+        entries=next;
+        foreach(var id in loaded.Keys.ToArray()){
+            var bank=loaded[id];
+            if(next.FirstOrDefault(v=>v.Id==id&&v.Folder==bank.Ref.Folder) is {} updated)
+                bank.Identify(updated with{Waves=bank.Ref.Waves,AliasCount=bank.Count});
+            else loaded.Remove(id);
+        }
+    }
+    public static void Prefer(string id,bool persist=true)
+    {
+        lock(gate)Update(list=>{
+            if(id!=Demo&&!list.Any(v=>v.Id==id))throw new InvalidDataException("音源が見つかりません。");
+            for(int i=0;i<list.Count;i++)list[i]=list[i] with{Preferred=list[i].Id==id};
+        },persist);
+    }
     public static void Register(VoiceBank bank,bool persist)
     {
         lock(gate){
-            var list=List();list.RemoveAll(r=>r.Id==bank.Ref.Id);list.Add(bank.Ref);loaded[bank.Ref.Id]=bank;
-            if(persist){
-                Directory.CreateDirectory(Studio.SettingsFolder);
-                Atomic(Config,p=>File.WriteAllText(p,JsonSerializer.Serialize(list)));
-            }
+            Update(list=>{list.RemoveAll(r=>r.Id==bank.Ref.Id);list.Add(bank.Ref);},persist);
+            loaded[bank.Ref.Id]=bank;
+        }
+    }
+    internal static void SaveCopy(VoiceBank bank,string digest,string? source,bool prefer,Action publish)
+    {
+        lock(gate){
+            Update(list=>{
+                var prior=list.Find(v=>v.Digest==digest)??list.Find(v=>!v.Stored&&v.Id==bank.Ref.Id&&
+                    (string.Equals(v.Folder,source,StringComparison.OrdinalIgnoreCase)||!Directory.Exists(v.Folder)));
+                string name=prior?.Name??bank.Ref.Name,id=prior?.Id??bank.Ref.Id;
+                if(prior==null){
+                    if(list.Any(v=>v.Id==id))id=digest[..24];
+                    if(list.Any(v=>v.Id==id))throw new InvalidDataException("同じ ID の音源がすでにあります。");
+                    for(int i=2;list.Any(v=>v.Name==name);i++)name=bank.Ref.Name+" ("+i+")";
+                }
+                int index=prior==null?-1:list.IndexOf(prior);
+                if(prefer)for(int i=0;i<list.Count;i++)list[i]=list[i] with{Preferred=false};
+                var saved=bank.Ref with{Id=id,Name=name,Digest=digest,Preferred=prefer||prior?.Preferred==true};
+                if(index>=0)list[index]=saved;else list.Add(saved);
+                bank.Identify(saved);
+            },true,publish);
+            loaded[bank.Ref.Id]=bank;
         }
     }
     public static VoiceBank? Get(string id)
@@ -167,8 +254,11 @@ public static class VoiceLibrary
         lock(gate){
             if(loaded.TryGetValue(id,out var b))return b;
             if(List().FirstOrDefault(r=>r.Id==id) is not {} found)return null;
-            try{return loaded[id]=VoiceBank.Open(found.Folder);}
-            catch(Exception ex)when(ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException){return null;}
+            try{
+                var bank=VoiceBank.Open(found.Folder);
+                return loaded[id]=bank.Identify(found with{Waves=bank.Ref.Waves,AliasCount=bank.Count});
+            }
+            catch(Exception ex)when(ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or NotSupportedException){return null;}
         }
     }
 }

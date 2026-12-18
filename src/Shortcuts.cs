@@ -123,7 +123,8 @@ public partial class Studio
         Add("variation","ベロシティに揺らぎを加える","",()=>ChangeNotes(n=>n.Velocity=Math.Clamp(n.Velocity+Random.Shared.Next(-8,9),1,127)));
         section="作曲";
         Add("newVoice","歌声アイテムを追加","Ctrl+Shift+U",()=>AddSinger());
-        Add("voiceRegister","UTAU 音源を登録","",RegisterVoice);
+        Add("voiceRegister","UTAU 音源を読み込んで保存","",RegisterVoice);
+        Add("voiceList","UTAU 保存済み音源を開く","",()=>OpenVoices());
         Add("ustIn","UST を読み込む","",ImportUst);
         Add("ustOut","UST を書き出す","",ExportUst);
         Add("item","楽器アイテムを追加","Ctrl+Shift+T",()=>NewPart());
@@ -139,7 +140,7 @@ public partial class Studio
         foreach(RollTool tool in Enum.GetValues<RollTool>())
         {
             var captured=tool;
-            Add("roll."+tool,"モード　"+PianoRoll.ToolTitle(tool),"D"+((int)tool+1),()=>{if(!Workspace.IsCurrent("roll")&&(!Item.Vocal||!Workspace.IsCurrent("utau")))Workspace.Activate("roll");SetRollTool(captured);});
+            Add("roll."+tool,"モード　"+PianoRoll.ToolTitle(tool),"D"+((int)tool+1),()=>{if(!Workspace.IsCurrent("roll")&&!Workspace.IsCurrent("utau"))Workspace.Activate("roll");SetRollTool(captured);});
         }
         section="ウィンドウ";
         Add("vocaloid7","VOCALOID7 Editor に接続・表示","",StartVocaloid7);
@@ -151,7 +152,7 @@ public partial class Studio
         Add("utau","UTAU エディター","F10",()=>Workspace.Activate("utau"));
         Add("vst","VSTエフェクト","",()=>OpenVstPanel());
         Add("help","操作ガイド","F1",Help);
-        Add("center","音域を中央に表示","F",Roll.Center);
+        Add("center","音域を中央に表示","F",()=>{Roll.Center();if(Item.Vocal)VocalRoll.Center();});
         Add("sounds","音源を選択","F3",OpenSounds);
         Add("tools","ウィンドウ一覧","F4",ShowTools);
         Add("fxpanel","エフェクトパネル","Shift+F5",()=>Workspace.Activate("fxpanel"));
@@ -239,7 +240,7 @@ public partial class Studio
     {
         string Line(string id)=>Hint(Shortcuts.First(c=>c.Id==id).Title,id);
         string body=string.Join("\n",new[]{"play","stop","settings","actions","view","score","tools","import"}.Select(Line));
-        MessageBox.Show(this,body+"\n\nタイムラインは目盛りと空白部分をクリック・ドラッグして再生位置を移動します。\nホイールで横移動、Alt で縦移動、Ctrl でズーム。変更は「設定」から行えます。\n\nタイムラインのアイテムごとに音源と効果を選べます。F5 で効果を追加し、Shift+F5 でノブを表示します。\n\nピアノロールの上部で入力・選択・範囲・区間・消去を切り替えます。範囲選択では Ctrl で追加、Alt で除外できます。五線譜は全パートの閲覧専用です。\n\n歌声は F10、外部の歌声エディターは「ボーカロイド」から。ピアノロールビューは Ctrl+Shift+E で動画にできます。\n\nVST は「ファイル」で読み込み、「ツール」→「VSTエフェクト」から名前を選んで開きます。\n上のタブを中央に重ねてタブ化、端に置いて分割、ダブルクリックで分離します。",
+        MessageBox.Show(this,body+"\n\nタイムラインは目盛りと空白部分をクリック・ドラッグして再生位置を移動します。\nホイールで横移動、Alt で縦移動、Ctrl でズーム。変更は「設定」から行えます。\n\nタイムラインのアイテムごとに音源と効果を選べます。F5 で効果を追加し、Shift+F5 でノブを表示します。\n\nピアノロールと UTAU エディターは上部の 5 ボタンで入力・選択・範囲選択・区間選択・消去を切り替えます。範囲選択では Ctrl で追加、Alt で除外できます。五線譜は全パートの閲覧専用です。\n\n歌声は F10。「音源を読み込む」で ZIP や oto.ini を開くと「保存済み音源」から次回も使えます。\n外部の歌声エディターは「ボーカロイド」から。ピアノロールビューは Ctrl+Shift+E で動画にできます。\n\nVST は「ファイル」で読み込み、「ツール」→「VSTエフェクト」から名前を選んで開きます。\n上のタブを中央に重ねてタブ化、端に置いて分割、ダブルクリックで分離します。",
             "OtoRoom  "+UI.Version+"   ｜   操作ガイド");
     }
     public bool RunGesture(Key key,ModifierKeys mods,bool repeated=false)

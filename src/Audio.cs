@@ -225,6 +225,7 @@ public sealed partial class Synth:ISampleProvider,IDisposable
     void StartPreview(Track t,int samples,int sound,bool live)
     {
         var sung=t.Item.Vocal?new VocalLine(t.Item,DemoClock):null;
+        if(sound==-4&&sung?.Warning is {} warning)throw new InvalidDataException(warning);
         if(live)Device();
         lock(gate)
         {
@@ -244,6 +245,22 @@ public sealed partial class Synth:ISampleProvider,IDisposable
             var n=sample.Notes[0];n.Lyric=source?.Lyric??"あ";n.Length=Beat;n.Vibrato=source?.Vibrato??0;n.Slide=source?.Slide??0;n.Detune=source?.Detune??0;
         }
         StartPreview(sample,Rate,-1,live);
+    }
+    public void AuditionVoice(VoiceRef voice,bool live=true)
+    {
+        var bank=VoiceLibrary.Get(voice.Id);
+        if(bank==null&&voice.Id!=VoiceLibrary.Demo)throw new InvalidDataException("保存した音源を開けません。もう一度読み込んでください。");
+        var track=new Track{Volume=88};
+        track.Item.Singer=voice.Id;track.Item.SingerName=voice.Name;
+        string[] vowels=["あ","い","う","え","お"];
+        int[] pitches=[60,62,64,67,64];
+        for(int i=0;i<pitches.Length;i++){
+            string lyric=vowels[i];int pitch=pitches[i];
+            if(bank!=null&&bank.Resolve(lyric,pitch)==null)lyric=bank.Resolve("あ",pitch)!=null?"あ":
+                bank.Aliases.FirstOrDefault(a=>a is not ("R" or "r" or "休"))??throw new InvalidDataException("試聴できる原音がありません。");
+            track.Add(i*60,pitch,i==4?110:60,100);track.Notes[^1].Lyric=lyric;
+        }
+        StartPreview(track,Rate*2,-4,live);
     }
     public void Audition(int sound,bool live=true)
     {

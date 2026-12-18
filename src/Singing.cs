@@ -176,7 +176,7 @@ internal sealed class VocalLine
     {
         var bank=VoiceLibrary.Get(item.Singer);
         if(bank==null&&item.Singer!=VoiceLibrary.Demo){
-            events=[];Warning=item.SingerName+" の音源フォルダーを UTAU エディターで登録してください。";return;
+            events=[];Warning=item.SingerName+" を UTAU エディターの「音源を読み込む」から登録してください。";return;
         }
         var list=new List<Event>();Note? prior=null;string prev="-";
         var missing=new HashSet<string>();

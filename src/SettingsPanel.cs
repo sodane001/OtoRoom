@@ -87,11 +87,11 @@ public partial class Studio
                 };
             }
             Choice("トラックの高さ",Prefs.RowHeight,[0,36,48,60,80,104,144],v=>v==0?"自動":v+" px",SetHeight);
-            Check("他のトラックを透かして表示",()=>Roll.Ghost,v=>{Prefs.ShowGhost=Roll.Ghost=v;Roll.InvalidateVisual();Mark(ghostButton,v);});
+            Check("他のトラックを透かして表示",()=>Roll.Ghost,v=>ShowGhost(v));
             Check("歌声アイテムに歌詞を表示",()=>Prefs.ShowLyrics,v=>{Prefs.ShowLyrics=v;Roll.InvalidateVisual();VocalRoll.InvalidateVisual();});
             Heading(stack,"入力・編集");
             Choice("新規アイテムの長さ",Prefs.ItemBars,[1,2,3,4,6,8,12,16],v=>v+" 小節",v=>Prefs.ItemBars=v);
-            Choice("グリッド",GridTicks,Units,Unit,v=>{GridTicks=Prefs.Grid=v;gridBtn.Content=Unit(v)+"  ▾";Roll.InvalidateVisual();VocalRoll.InvalidateVisual();});
+            Choice("グリッド",GridTicks,Units,Unit,v=>SetGrid(v,false));
             Choice("ノートの長さ",LengthTicks,Units,Unit,v=>SetNoteLength(v,false));
             Choice("既定のベロシティ",DefaultVel,[32,48,64,80,94,100,112,120,127],v=>v.ToString(),v=>DefaultVel=Prefs.Velocity=v);
             Check("エフェクト追加時にパネルを表示",()=>Prefs.AutoPanel,v=>Prefs.AutoPanel=v);
@@ -214,7 +214,7 @@ public partial class Studio
         Group("ノート編集","#FFC27D",("octaveUp","＋1オクターブ","\uE74A"),("octaveDown","−1オクターブ","\uE74B"),
             ("variation","強弱の揺らぎ","\uE8B1"),("velocity","ベロシティ設定","\uE9D9"),
             ("quantize","位置を揃える","\uE80A"),("all","すべて選択","\uE8B3"));
-        Group("歌声","#F0A9CA",("newVoice","歌声アイテム","\uE710"),("utau","UTAU 編集","\uE720"),("voiceRegister","音源登録","\uE8B7"),("ustIn","UST 読込","\uE8E5"));
+        Group("歌声","#F0A9CA",("newVoice","歌声アイテム","\uE710"),("utau","UTAU 編集","\uE720"),("voiceRegister","音源読込","\uE8B7"),("voiceList","保存済み","\uE8F1"),("ustIn","UST 読込","\uE8E5"),("ustOut","UST 保存","\uE74E"));
         Group("確認・書き出し","#B6ABFC",("view","ロールビュー","\uE768"),("score","五線譜","\uE8A5"),
             ("mix","ミキサー","\uE9D9"),("video","MP4 動画","\uE714"),("midiOut","MIDI 保存","\uE898"),("export","WAV 保存","\uE898"));
         FitOperations();UpdateOperationState();
@@ -245,7 +245,7 @@ public partial class Studio
         operationInfo.Text=$"{Index+1:00}　{Current.Name}　｜　{ClipSelection?.Name??ItemLabel}　"+(Selected.Count==0?"":$"{Selected.Count} 音を選択中");
         operationInfo.Foreground=B(Current.Tint);operationInfo.ToolTip=operationInfo.Text;
         foreach(var (cmd,id) in operationRows)
-            cmd.IsEnabled=id switch{"delete" or "duplicate"=>Selected.Count>0||ItemFocus||ClipSelection!=null,
+            cmd.IsEnabled=id switch{"ustOut"=>Item.Vocal&&ClipSelection==null,"delete" or "duplicate"=>Selected.Count>0||ItemFocus||ClipSelection!=null,
                 "split"=>ClipSelection!=null||Item.Listed,"octaveUp" or "octaveDown" or "variation" or "quantize"=>Selected.Count>0,"chord"=>!Current.Drums,_=>true};
     }
 }

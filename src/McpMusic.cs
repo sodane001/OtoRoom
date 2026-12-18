@@ -64,7 +64,7 @@ public partial class Studio
         int sound=a.Id("sound",Sounds.Length,m.Sound),gain=a.Int("gain",m.Gain,0,200),pan=a.Int("pan",m.Pan,-100,100),
             color=a.Int("viewColor",m.ViewColor,-1,StageColors.Length-1);
         string kind=a.Str("type",a.ContainsKey("singer")?"voice":a.ContainsKey("sound")?"instrument":"keep");
-        string singer=a.Str("singer",m.Vocal?m.Singer:VoiceLibrary.Demo);
+        string singer=a.Str("singer",m.Vocal?m.Singer:defaultSinger);
         var voice=VoiceLibrary.All.FirstOrDefault(v=>v.Id==singer);
         if(kind=="voice")Require(voice!=null,"Singer is not registered");
         void Change(){

@@ -7,8 +7,8 @@ public partial class Studio
     readonly StackPanel properties=new(){Margin=new(8,5,8,6)};
     readonly UniformGrid channels=new(){Rows=1};
     readonly List<Meter> meters=[];
-    Button ghostButton=null!;
-    Button meterButton=null!,undoBtn=null!,redoBtn=null!,play=null!,click=null!,repeat=null!,bpmBtn=null!,cancelBtn=null!,gridBtn=null!,lenBtn=null!,barsBtn=null!;
+    readonly List<Button> ghostButtons=[];
+    Button meterButton=null!,undoBtn=null!,redoBtn=null!,play=null!,click=null!,repeat=null!,bpmBtn=null!,cancelBtn=null!,barsBtn=null!;
     Meter stereo=null!;
     FrameworkElement menusBar=null!,transportBar=null!;
     void BuildUI()
@@ -83,16 +83,9 @@ public partial class Studio
         Workspace.AddPanel("arrange","タイムライン","\uE8EF",WithTools(Timeline,a),Row());
         var r=Row();
         RollButtons(r);
-        Button ghost=null!;
-        ghostButton=ghost=r.Put(UI.Icon("\uE7B3",()=>{Prefs.ShowGhost=Roll.Ghost=!Roll.Ghost;SavePreferences();Mark(ghost,Roll.Ghost);Roll.InvalidateVisual();},"他のトラックを透かして表示",30,15,Muted));
-        Mark(ghost,Roll.Ghost);
-        r.Put(Divider());
+        GhostToggle(r);
         r.Put(UI.Drop("アイテム ▾",ItemPicker,"編集するアイテムを選択"));
-        r.Put(Label("グリッド",11.5,Muted),margin:6);
-        gridBtn=r.Put(UI.Drop("",()=>MenuOf(Units.Select<int,(string,string,Action?)>(n=>(Unit(n),"",(Action?)(()=>{GridTicks=Prefs.Grid=n;SavePreferences();gridBtn.Content=Unit(n)+"  ▾";Roll.InvalidateVisual();VocalRoll.InvalidateVisual();Score.SyncSelection();}))).ToArray())));
-        r.Put(Label("音長",11.5,Muted),margin:8);
-        lenBtn=r.Put(UI.Drop("",()=>MenuOf(Units.Select<int,(string,string,Action?)>(n=>(Unit(n),"",(Action?)(()=>{SetNoteLength(n,true);}))).ToArray())));
-        foreach(var btn in new[]{gridBtn,lenBtn}){btn.Width=72;btn.Height=23;btn.Background=B(Field);}
+        NoteUnits(r);
         r.Put(HintFor(Btn("＋ コード",Chord,"コードを挿入"),"chord"),margin:5);
         ZoomButtons(r,Roll);
         var piano=new DockPanel();piano.Put(VoiceControls(true),Dock.Top);piano.Put(VocaloidRollBar(),Dock.Top);piano.Put(Roll);
@@ -104,7 +97,44 @@ public partial class Studio
         BuildLibraries();BuildSettings();BuildPerformance();BuildVstPanel();BuildEffectPanel();BuildUtau();BuildMcp();
         RollHint();
     }
-    readonly Dictionary<RollTool,(Button button,TextBlock text,System.Windows.Shapes.Path icon)> rollButtons=[];
+    readonly List<(Button grid,Button length)> noteUnits=[];
+    void GhostToggle(StackPanel row)
+    {
+        var ghost=row.Put(UI.Icon("\uE7B3",()=>ShowGhost(!Roll.Ghost,true),"他のトラックを透かして表示",30,15,Muted));
+        ghostButtons.Add(ghost);Mark(ghost,Roll.Ghost);row.Put(Divider());
+    }
+    void ShowGhost(bool visible,bool save=false)
+    {
+        Prefs.ShowGhost=Roll.Ghost=VocalRoll.Ghost=visible;
+        foreach(var b in ghostButtons)Mark(b,visible);
+        Roll.InvalidateVisual();VocalRoll.InvalidateVisual();
+        if(save)SavePreferences();
+    }
+    void NoteUnits(StackPanel row)
+    {
+        Button UnitButton(string title,Func<int> current,Action<int> choose)
+        {
+            row.Put(Label(title,11.5,Muted),margin:6);
+            var button=row.Put(UI.Drop("",()=>MenuOf(Units.Select<int,(string,string,Action?)>(n=>
+                (Unit(n),current()==n?"✓":"",()=>choose(n))).ToArray()),title));
+            button.Width=70;button.Height=23;button.Background=B(Field);return button;
+        }
+        noteUnits.Add((UnitButton("グリッド",()=>GridTicks,n=>SetGrid(n)),UnitButton("音長",()=>LengthTicks,n=>SetNoteLength(n,true))));
+        RefreshUnits();
+    }
+    void SetGrid(int ticks,bool save=true)
+    {
+        Prefs.Grid=GridTicks=ticks;
+        if(save)SavePreferences();
+        RefreshUnits();Roll.InvalidateVisual();VocalRoll.InvalidateVisual();Score.SyncSelection();
+    }
+    void RefreshUnits()
+    {
+        foreach(var (grid,length) in noteUnits){
+            grid.Content=Unit(GridTicks)+"  ▾";length.Content=Unit(LengthTicks)+"  ▾";
+        }
+    }
+    readonly List<(RollTool tool,Button button,TextBlock text,System.Windows.Shapes.Path icon)> rollButtons=[];
     void RollButtons(StackPanel row)
     {
         foreach(RollTool tool in Enum.GetValues<RollTool>())
@@ -120,9 +150,11 @@ public partial class Studio
             var rowText=Row();
             var icon=rowText.Put(new System.Windows.Shapes.Path{Data=Geometry.Parse(geometry),Width=16,Height=16,StrokeThickness=1.35,StrokeLineJoin=PenLineJoin.Round});
             var text=rowText.Put(Label(PianoRoll.ToolTitle(tool),12.1,Ink,true));text.Margin=new(4,0,0,0);
-            var button=row.Put(HintFor(Btn(rowText,()=>SetRollTool(tool),PianoRoll.ToolInfo(tool),double.NaN,27),"roll."+tool));
+            var button=row.Put(HintFor(Btn(rowText,()=>SetRollTool(tool),PianoRoll.ToolTitle(tool)+"　｜　"+PianoRoll.ToolInfo(tool),double.NaN,27),"roll."+tool));
             button.Padding=new(6,1,6,1);
-            rollButtons.Add(tool,(button,text,icon));
+            button.Tag=tool;
+            System.Windows.Automation.AutomationProperties.SetName(button,PianoRoll.ToolTitle(tool));
+            rollButtons.Add((tool,button,text,icon));
         }
         SetRollTool((RollTool)Prefs.NoteTool,false);
         row.Put(Divider());
@@ -131,7 +163,7 @@ public partial class Studio
     public void SetRollTool(RollTool selected,bool save=true)
     {
         Roll.Tool=selected;if(VocalRoll!=null)VocalRoll.Tool=selected;Prefs.NoteTool=(int)selected;
-        foreach(var (kind,(button,text,icon)) in rollButtons)
+        foreach(var (kind,button,text,icon) in rollButtons)
         {
             string c=kind==RollTool.Erase?Hot:Accent;
             bool on=selected==kind;

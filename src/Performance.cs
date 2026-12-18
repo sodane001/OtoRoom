@@ -55,7 +55,7 @@ public partial class Studio
     internal void SetNoteLength(int length,bool apply)
     {
         LengthTicks=Prefs.Length=length;SavePreferences();
-        lenBtn.Content=Unit(LengthTicks)+"  ▾";
+        RefreshUnits();
         if(apply&&Selected.Count>0)ChangeNotes(n=>n.Length=Math.Min(length,Limit-n.Tick));
         Score.SyncSelection();
     }

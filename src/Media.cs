@@ -57,6 +57,16 @@ public sealed class AudioAsset
         }
         public int Read(byte[] b,int offset,int count)=>reader.Read(b,offset,count);
     }
+    internal static void CheckVoiceWave(string path)
+    {
+        using var reader=new WaveFileReader(path);
+        var provider=new StandardWave(reader);
+        long sourceFrames=reader.Length/provider.WaveFormat.BlockAlign;
+        long frames=sourceFrames*Synth.Rate/provider.WaveFormat.SampleRate;
+        if(frames<200)throw new InvalidDataException("原音の長さが足りません。");
+        if(new FileInfo(path).Length+((frames+Page-1)/Page)*Page*4+frames/Group*2>64L*1024*1024)
+            throw new InvalidDataException("原音は展開データを含めて 1 件あたり 64 MB までです。短い WAV を選んでください。");
+    }
     public static AudioAsset Read(string path,CancellationToken token=default,long available=MemoryLimit)
     {
         using var stream=File.OpenRead(path);
