@@ -8,17 +8,19 @@ namespace OtoLoom;
 
 public static class Music
 {
-    public const int Beat = 96, Bar = Beat * 4, Limit = Bar * 512;
+    public const int Beat = 96, Whole = Beat*4, MaxBars = 512;
     public static readonly string[] Names = ["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"];
-    public static readonly string[] Sounds = ["グランドピアノ","エレピ","ナイロンギター","ベース","ストリングス","ウォームパッド","シンセリード","ベル","マリンバ","オルガン","フルート","ドラムキット"];
-    public static readonly int[] Programs = [0,4,24,33,48,89,80,10,12,16,73,0];
+    public static readonly string[] Sounds = Instruments.All.Select(t=>t.Name).ToArray();
+    public static readonly int[] Programs = Instruments.All.Select(t=>t.Program).ToArray();
+    public static readonly (int N,int D)[] Meters = [(2,2),(3,2),(2,4),(3,4),(4,4),(5,4),(6,4),(7,4),(3,8),(5,8),(6,8),(7,8),(9,8),(12,8),(5,16),(7,16)];
+    public static bool ValidMeter(int n,int d)=>n is >=1 and <=16 && d is 2 or 4 or 8 or 16;
+    public static string[] Tags(string text)=>text.Split([' ', '　', ',', '、', '#', '\n','\t'],StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     public static readonly string[] Colors = ["#52DDC4","#A998FF","#64B5FF","#FFBE70","#F1829F","#7CD884","#F38D6A","#D993EF"];
     public static string KeyName(int p, bool drums=false) => drums ? p switch
     {
         35 or 36 => "Kick", 38 or 40 => "Snare", 39 => "Clap", 42 => "Hi-Hat", 46 => "Open", 49 => "Crash", 51 => "Ride",
         _ => KeyName(p)
     } : Names[p%12]+(p/12-1);
-    public static string Position(int tick) => $"{tick/Bar+1:000} . {tick%Bar/Beat+1} . {tick%Beat:00}";
     public static int Snap(int tick,int grid) => (int)Math.Round(tick/(double)grid, MidpointRounding.AwayFromZero)*grid;
     public static void Atomic(string path,Action<string> write)
     {
@@ -45,81 +47,103 @@ public sealed class Track
     public int Pan {get;set;}
     public bool Mute {get;set;}
     public bool Solo {get;set;}
-    public int Reverb {get;set;}=12;
-    public int Delay {get;set;}
+    // Version 0.01 stored two send levels instead of an ordered effect rack.
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public int? Reverb {get;set;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public int? Delay {get;set;}
+    public string Tags {get;set;}="";
+    public List<Effect> Effects {get;set;}=[];
+    public List<AudioClip> Clips {get;set;}=[];
+    [JsonIgnore] public bool Drums => Instruments.All[Sound].Kit;
     public List<Note> Notes {get;set;}=[];
     [JsonIgnore] public string Tint => Music.Colors[Color];
     public void Add(int tick,int pitch,int length,int velocity=94)
     {
-        if(tick>=0 && tick<Limit && pitch is >=0 and <=127)
-            Notes.Add(new(){Tick=tick,Pitch=pitch,Length=Math.Clamp(length,1,Limit-tick),Velocity=Math.Clamp(velocity,1,127)});
+        if(tick>=0 && pitch is >=0 and <=127)
+            Notes.Add(new(){Tick=tick,Pitch=pitch,Length=Math.Max(length,1),Velocity=Math.Clamp(velocity,1,127)});
     }
     public Track Copy()
     {
         var t=(Track)MemberwiseClone();
+        t.Clips=Clips.Select(c=>c.Copy()).ToList();
+        t.Effects=Effects.Select(e=>e.Copy()).ToList();
         t.Notes=Notes.Select(n=>n.Copy()).ToList();
         return t;
     }
 }
 
-public sealed class Song
+public sealed partial class Song
 {
-    public int Format {get;set;}=1;
+    public int Format {get;set;}=2;
     public int Bpm {get;set;}=112;
+    public int Numerator {get;set;}=4;
+    public int Denominator {get;set;}=4;
     public int Master {get;set;}=80;
     public int Bars {get;set;}=16;
     public List<Track> Tracks {get;set;}=[new()];
+    [JsonIgnore] public int Pulse => Whole/Denominator;
+    [JsonIgnore] public int Bar => Pulse*Numerator;
     [JsonIgnore] public int Duration => Bars*Bar;
-    [JsonIgnore] public int RequiredBars => Math.Max(1,(Tracks.SelectMany(t=>t.Notes).Select(n=>n.End).DefaultIfEmpty().Max()+Bar-1)/Bar);
-    public Song Copy() => new(){Bpm=Bpm,Master=Master,Bars=Bars,Tracks=Tracks.Select(t=>t.Copy()).ToList()};
-    public void Save(string file) => Atomic(file,p=>File.WriteAllText(p,JsonSerializer.Serialize(this)));
-    public static Song Load(string file)
+    [JsonIgnore] public int Limit => MaxBars*Bar;
+    [JsonIgnore] public double FramesPerTick => Synth.Rate*60.0/(Beat*Bpm);
+    public int Frame(int tick)=>(int)Math.Round(tick*FramesPerTick);
+    public int Ticks(int frames)=>(int)Math.Ceiling(frames/FramesPerTick);
+    public string Position(int tick) => $"{tick/Bar+1:000} . {tick%Bar/Pulse+1} . {tick%Pulse:00}";
+    public int GridAt(int position,int grid,bool down=false)
     {
-        if(new FileInfo(file).Length>64000000)throw new InvalidDataException("ファイルが大きすぎます。");
-        var s=JsonSerializer.Deserialize<Song>(File.ReadAllText(file))??throw new InvalidDataException();
-        if(s.Format!=1 || s.Bpm is <30 or >300 || s.Bars is <1 or >512 || s.Master is <0 or >100 ||
-           s.Tracks is not {Count:>=1 and <=64} || s.Tracks.Any(t=>t==null || t.Name is not {Length:<=80} ||
-           t.Color<0 || t.Color>=Music.Colors.Length || t.Sound<0 || t.Sound>=Sounds.Length || t.Volume is <0 or >100 ||
-           t.Pan is <-100 or >100 || t.Reverb is <0 or >100 || t.Delay is <0 or >100 || t.Notes==null ||
-           t.Notes.Any(n=>n==null || n.Tick<0 || n.Tick>=s.Duration || n.Length<1 || n.Length>s.Duration-n.Tick ||
-           n.Pitch is <0 or >127 || n.Velocity is <1 or >127)))throw new InvalidDataException("対応していないプロジェクトです。");
-        return s;
+        int tick=Math.Max(position,0),origin=tick/Bar*Bar,within=tick-origin;
+        int lower=within/grid*grid,upper=Math.Min(Bar,lower+grid);
+        return origin+(down||within-lower<upper-within?lower:upper);
     }
+    [JsonIgnore] public int LastTick => Math.Max(
+        Tracks.SelectMany(t=>t.Notes).Select(n=>n.End).DefaultIfEmpty().Max(),
+        Tracks.SelectMany(t=>t.Clips).Select(c=>c.Tick+Ticks(c.Frames)).DefaultIfEmpty().Max());
+    [JsonIgnore] public int RequiredBars => Math.Max(1,(LastTick+Bar-1)/Bar);
+    public Song Copy() => new(){Bpm=Bpm,Master=Master,Bars=Bars,Numerator=Numerator,Denominator=Denominator,Tracks=Tracks.Select(t=>t.Copy()).ToList()};
 
     public static Song Demo()
     {
-        Track melody=new(){Name="メロディ",Sound=0,Volume=88,Reverb=26,Delay=8};
-        Track pads=new(){Name="コード",Sound=5,Color=1,Volume=48,Pan=-18,Reverb=25};
-        Track bass=new(){Name="ベース",Sound=3,Color=2,Volume=72,Reverb=0};
-        Track pluck=new(){Name="アルペジオ",Sound=2,Color=3,Pan=27,Volume=57,Reverb=18};
-        Track kit=new(){Name="ドラム",Sound=11,Color=4,Volume=78,Reverb=6};
+        Track melody=new(){Name="メロディ",Sound=0,Volume=88,Tags="主旋律 ピアノ",Effects=[Effect.Create("room",26),Effect.Create("delay",12)]};
+        Track pads=new(){Name="コード",Sound=5,Color=1,Volume=48,Pan=-18,Tags="伴奏 パッド",Effects=[Effect.Create("room",25)]};
+        Track bass=new(){Name="ベース",Sound=3,Color=2,Volume=72,Tags="低音 リズム"};
+        Track pluck=new(){Name="アルペジオ",Sound=2,Color=3,Pan=27,Volume=57,Tags="伴奏 ギター",Effects=[Effect.Create("room",18)]};
+        Track kit=new(){Name="ドラム",Sound=11,Color=4,Volume=78,Tags="リズム ドラム",Effects=[Effect.Create("room",6)]};
         int[][] chords=[[53,57,60,64],[55,59,62,65],[52,55,59,62],[57,60,64,67],[53,57,60,64],[55,59,62,69],[48,52,55,59],[48,52,55,60]];
         int[][] tune=[[69,72,76,74,72,69],[67,71,74,76,74],[67,71,74,72,71,67],[69,72,76,79,76],
             [77,76,72,69,67,69],[71,74,76,79,77],[76,74,72,67,71,74],[72,67,64,67,72]];
         for(int i=0;i<16;i++)
         {
-            int at=i*Bar; var chord=chords[i%8];
+            int at=i*Whole; var chord=chords[i%8];
             int[] line=tune[i%8]; int[] steps=line.Length==6?[0,2,3,4,6,7]:[0,1,2,4,6];
             for(int j=0;j<line.Length;j++)
             {
                 int p=i>=8 && j==1 ? line[j]+12 : line[j];
                 melody.Add(at+steps[j]*48,p,((j+1==steps.Length?8:steps[j+1])-steps[j])*48-4, j%2==0?104:85);
             }
-            foreach(int p in chord) pads.Add(at,p,Bar-8,76);
+            foreach(int p in chord) pads.Add(at,p,Whole-8,76);
             foreach(int step in new[]{0,3,4,6})bass.Add(at+step*48,chord[0]-12+(step==3?12:0),step==0?124:42,98);
             if(i is not (0 or 1 or 15)) for(int j=0;j<8;j++) pluck.Add(at+24+j*48,chord[new[]{0,2,3,1,2,3,2,1}[j]]+12,24,j%2==0?76:64);
             if(i<4)continue;
-            AddBeat(kit,at,i%4==3);
+            AddBeat(kit,at,4,4,i%4==3);
         }
         return new Song{Tracks=[melody,pads,bass,pluck,kit]};
     }
-    public static void AddBeat(Track kit,int at,bool fill=false)
+    public static void AddBeat(Track kit,int at,int numerator,int denominator,bool fill=false)
     {
-        for(int j=0;j<8;j++)
+        int pulse=Whole/denominator, length=numerator*pulse;
+        int step=Math.Min(pulse,Beat/2);
+        bool compound=denominator==8 && numerator>=6 && numerator%3==0;
+        int group=compound?3*pulse:pulse;
+        for(int offset=0;offset<length;offset+=step)
         {
-            kit.Add(at+j*48,j==7&&fill?46:42,24,j%2==0?66:46);
-            if(j is 0 or 3 or 4)kit.Add(at+j*48,36,36,110);
-            if(j is 2 or 6 || fill&&j==7)kit.Add(at+j*48,38,30,93);
+            int j=offset/step;
+            kit.Add(at+offset,offset+step==length&&fill?46:42,Math.Min(step,24),offset%group==0?72:48);
+            if(offset%group==0)
+            {
+                bool kick=(offset/group)%2==0;
+                kit.Add(at+offset,kick?36:38,Math.Min(kick?36:30,length-offset),kick?110:93);
+            }
+            if(numerator==4 && denominator==4 && j==3)kit.Add(at+offset,36,36,94);
+            if(fill && offset+step==length && offset%group!=0)kit.Add(at+offset,38,Math.Min(30,step),93);
         }
     }
 }
@@ -131,12 +155,12 @@ public static class MidiIO
         var data=new MidiEventCollection(1,Beat);
         data.AddTrack();
         data.AddEvent(new TempoEvent(60000000/s.Bpm,0),0);
-        data.AddEvent(new TimeSignatureEvent(0,4,2,24,8),0);
+        data.AddEvent(new TimeSignatureEvent(0,s.Numerator,(int)Math.Log2(s.Denominator),96/s.Denominator,8),0);
         int channel=0;
         for(int i=0;i<s.Tracks.Count;i++)
         {
-            var t=s.Tracks[i]; int ch=t.Sound==11?10:(channel++%15+1);
-            if(t.Sound!=11 && ch>=10)ch++;
+            var t=s.Tracks[i]; int ch=t.Drums?10:(channel++%15+1);
+            if(!t.Drums && ch>=10)ch++;
             data.AddTrack();
             data.AddEvent(new TextEvent($"Track {i+1}",MetaEventType.SequenceTrackName,0),i+1);
             data.AddEvent(new PatchChangeEvent(0,ch,Programs[t.Sound]),i+1);
@@ -161,18 +185,25 @@ public static class MidiIO
         var all=f.Events.SelectMany(t=>t);
         var tempo=all.OfType<TempoEvent>().OrderBy(t=>t.AbsoluteTime).FirstOrDefault();
         if(tempo!=null)song.Bpm=Math.Clamp((int)Math.Round(tempo.Tempo),30,300);
+        var meter=all.OfType<TimeSignatureEvent>().OrderBy(t=>t.AbsoluteTime).FirstOrDefault();
+        if(meter!=null)
+        {
+            if(meter.Denominator is <1 or >4 || !ValidMeter(meter.Numerator,1<<meter.Denominator))
+                throw new InvalidDataException("このMIDIの拍子には対応していません。");
+            song.Numerator=meter.Numerator;song.Denominator=1<<meter.Denominator;
+        }
         int Scale(long tick)=>checked((int)Math.Round(tick*(double)Beat/f.DeltaTicksPerQuarterNote));
         foreach(var seq in f.Events)
         {
             foreach(var group in seq.OfType<NoteOnEvent>().Where(e=>e.Velocity>0).GroupBy(e=>e.Channel))
             {
                 int patch=seq.OfType<PatchChangeEvent>().FirstOrDefault(p=>p.Channel==group.Key)?.Patch??0;
-                int index=group.Key==10?11:Enumerable.Range(0,11).MinBy(k=>Math.Abs(Programs[k]-patch));
+                int index=group.Key==10?Enumerable.Range(0,Sounds.Length).FirstOrDefault(i=>Instruments.All[i].Kit&&Programs[i]==patch,11):Enumerable.Range(0,Sounds.Length).Where(k=>!Instruments.All[k].Kit).MinBy(k=>Math.Abs(Programs[k]-patch));
                 var t=new Track{Sound=index,Name=Sounds[index]+" "+(song.Tracks.Count+1),Color=song.Tracks.Count%Music.Colors.Length};
                 foreach(var e in group)
                 {
                     int at=Scale(e.AbsoluteTime),len=e.OffEvent==null?Beat:Math.Max(1,Scale(e.NoteLength));
-                    if(at<0 || at>=Limit || len>Limit-at)throw new InvalidDataException("512 小節を超えています。");
+                    if(at<0 || at>=song.Limit || len>song.Limit-at)throw new InvalidDataException("512 小節を超えています。");
                     t.Add(at,e.NoteNumber,len,e.Velocity);
                 }
                 song.Tracks.Add(t);
@@ -182,4 +213,3 @@ public static class MidiIO
         song.Bars=song.RequiredBars;return song;
     }
 }
-

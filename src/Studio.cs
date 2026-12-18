@@ -5,8 +5,12 @@ namespace OtoLoom;
 
 public partial class Studio:Window
 {
+    public static string SettingsFolder=>Environment.GetEnvironmentVariable("OTOLOOM_PROFILE")??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OtoLoom");
     public Song Song=Song.Demo();
     public int Index;
+    int Bar=>Song.Bar;
+    int Limit=>Song.Limit;
+    string Position(int tick)=>Song.Position(tick);
     public Track Current=>Song.Tracks[Index];
     public HashSet<Note> Selected=[];
     List<Note> clipboard=[];
@@ -17,8 +21,9 @@ public partial class Studio:Window
     public int PositionTick=>Math.Min(Song.Duration,Audio.Tick);
     public int GridTicks=24,LengthTicks=48,DefaultVel=94;
     public static readonly int[] Units=[384,192,96,48,32,24,16,12];
-    public static string Unit(int n)=>n switch{32=>"1/8 T",16=>"1/16 T",_=>"1/"+(Bar/n)};
-    record State(Song Song,int Track,long Id);
+    public static string Unit(int n)=>n switch{32=>"1/8 T",16=>"1/16 T",_=>"1/"+(Whole/n)};
+    record State(Song Song,int Track,long Id,int Clip,bool WholeTrack);
+    State Snapshot(bool copy)=>new(copy?Song.Copy():Song,Index,revision,ClipSelection==null?-1:Current.Clips.IndexOf(ClipSelection),trackScope);
     readonly List<State> past=[],future=[];
     long revision,counter,saved;
     string? file;
@@ -34,7 +39,7 @@ public partial class Studio:Window
         UseLayoutRounding=true;SnapsToDevicePixels=true;
         Width=Math.Min(1490,SystemParameters.WorkArea.Width*.94);Height=Math.Min(925,SystemParameters.WorkArea.Height*.94);
         MinWidth=960;MinHeight=620;WindowStartupLocation=WindowStartupLocation.CenterScreen;
-        WindowChrome.SetWindowChrome(this,new(){CaptionHeight=34,ResizeBorderThickness=new(5),GlassFrameThickness=new(0),CornerRadius=new(0),UseAeroCaptionButtons=false});
+        WindowChrome.SetWindowChrome(this,new(){CaptionHeight=29,ResizeBorderThickness=new(5),GlassFrameThickness=new(0),CornerRadius=new(0),UseAeroCaptionButtons=false});
         if(!test&&SystemParameters.WorkArea.Height<=900)WindowState=WindowState.Maximized;
         Timeline=new(this);Roll=new(this);Workspace=new(this);
         BuildUI();
@@ -47,23 +52,22 @@ public partial class Studio:Window
                 int tick=PositionTick;Timeline.Follow(tick);Roll.Follow(tick);Transport();
                 wasPlaying=Audio.Playing;
             }
+            SoundBrowser.UpdatePreview();
             foreach(var m in meters)m.InvalidateVisual();
         };
-        PreviewKeyDown+=Keys;
+        AttachCommands(this);
         Closing+=(_,e)=>{
             if(testing)return;
-            if(rendering!=null){Status("書き出しの完了を待つか、キャンセルしてください。");e.Cancel=true;return;}
+            if(loading!=null||rendering!=null){Status("処理の完了を待つか、キャンセルしてください。");e.Cancel=true;return;}
             e.Cancel=!Confirm();if(!e.Cancel)Workspace.Save();
         };
         Closed+=(_,_)=>{timer.Stop();Audio.Dispose();};
-        AllowDrop=true;
-        DragOver+=(_,e)=>{if(e.Data.GetDataPresent(DataFormats.FileDrop))e.Effects=DragDropEffects.Copy;};
-        Drop+=(_,e)=>{if(e.Data.GetData(DataFormats.FileDrop) is string[] paths && paths.Length>0)Open(paths[0]);};
+
     }
     public void Status(string text)=>status.Text=text;
     public void Checkpoint()
     {
-        past.Add(new(Song.Copy(),Index,revision));
+        past.Add(Snapshot(true));
         int capacity=Math.Clamp(250000/Math.Max(1,Song.Tracks.Sum(t=>t.Notes.Count)),3,70);
         if(past.Count>capacity)past.RemoveRange(0,past.Count-capacity);
         future.Clear();revision=++counter;
@@ -72,14 +76,17 @@ public partial class Studio:Window
     {
         var src=redo?future:past;var dest=redo?past:future;
         if(src.Count==0)return;
-        dest.Add(new(Song,Index,revision));
-        (Song,Index,revision)=src[^1];src.RemoveAt(src.Count-1);
+        dest.Add(Snapshot(false));
+        int clip;(Song,Index,revision,clip,trackScope)=src[^1];src.RemoveAt(src.Count-1);
+        ClipSelection=clip>=0&&clip<Current.Clips.Count?Current.Clips[clip]:null;
         Selected.Clear();RefreshAll();Roll.Center();Timeline.Reveal();
         Status(redo?"やり直しました":"元に戻しました");
     }
     void RefreshAll()
     {
+        if(ClipSelection!=null&&!Current.Clips.Contains(ClipSelection))ClipSelection=null;
         Audio.SetSong(Song);UpdateTitle();Transport();Inspector();Mixer();UpdateSelection();
+        SoundBrowser.OnTrack();FxBrowser.OnTrack();EffectRack();RefreshMedia();
         lenBtn.Content=Unit(LengthTicks)+"  ▾";gridBtn.Content=Unit(GridTicks)+"  ▾";
         barsBtn.Content=Song.Bars+" 小節  ▾";
     }
@@ -100,15 +107,16 @@ public partial class Studio:Window
         Roll.InvalidateVisual();Timeline.InvalidateVisual();
         selection.Text=Selected.Count==0?$"{Current.Name}   /   {Current.Notes.Count} ノート":$"{Selected.Count} ノート選択中";
         selection.Foreground=B(Current.Tint);
+        if(ClipSelection is AudioClip c)selection.Text=c.Name+"　"+c.Seconds.ToString("0.00")+" 秒";
         if(Selected.Count==1)
         {
             var n=Selected.First();
-            Status($"{KeyName(n.Pitch,Current.Sound==11)}     位置  {Position(n.Tick)}     長さ  {n.Length} tick     ベロシティ  {n.Velocity}");
+            Status($"{KeyName(n.Pitch,Current.Drums)}     位置  {Position(n.Tick)}     長さ  {n.Length} tick     ベロシティ  {n.Velocity}");
         }
     }
     public void SelectTrack(int i)
     {
-        Index=i;Selected.Clear();RefreshAll();Timeline.Reveal();Roll.Center();Status(Current.Name+"  ・  "+Sounds[Current.Sound]);
+        Index=i;ClipSelection=null;Selected.Clear();RefreshAll();Timeline.Reveal();Roll.Center();Status(Current.Name+"  ・  "+Sounds[Current.Sound]);
     }
     public void Toggle(int i,bool solo)=>Edit(()=>{var t=Song.Tracks[i];if(solo)t.Solo=!t.Solo;else t.Mute=!t.Mute;});
     void AddTrack(int sound=0,bool duplicate=false)
@@ -137,30 +145,40 @@ public partial class Studio:Window
     }
     public void DeleteNotes()
     {
+        if(ClipSelection is AudioClip clip)
+        {
+            Edit(()=>{Current.Clips.Remove(clip);ClipSelection=null;});Status("クリップを削除しました");return;
+        }
         if(Selected.Count==0)return;
         Edit(()=>{Current.Notes.RemoveAll(Selected.Contains);Selected.Clear();});Status("ノートを削除しました");
     }
     void CopyNotes(bool cut=false)
     {
+        if(ClipSelection is AudioClip c)
+        {
+            copiedClip=c.Copy();clipboard.Clear();if(cut)DeleteNotes();Status("音声クリップをコピーしました");return;
+        }
         if(Selected.Count==0)return;
+        copiedClip=null;
         clipboard=Selected.Select(n=>n.Copy()).ToList();
         if(cut)DeleteNotes();
         Status($"{clipboard.Count} ノートを"+(cut?"切り取りました":"コピーしました"));
     }
     void Paste(bool duplicate=false)
     {
+        if((duplicate?ClipSelection:copiedClip) is AudioClip c){InsertAudioCopy(c,duplicate?c.Tick+Song.Ticks(c.Frames):null);return;}
         var list=duplicate?Selected.ToList():clipboard;
         if(list.Count==0)return;
         int start=list.Min(n=>n.Tick),last=list.Max(n=>n.End);
-        int at=duplicate?((last+GridTicks-1)/GridTicks*GridTicks):Snap(PositionTick,GridTicks);
+        int at=duplicate?((last+GridTicks-1)/GridTicks*GridTicks):Song.GridAt(PositionTick,GridTicks);
         if(at+last-start>Limit){Status("512 小節を超えます。");return;}
         Edit(()=>{
-            Selected.Clear();
+            ClipSelection=null;Selected.Clear();
             foreach(var n in list){var copy=n.Copy();copy.Tick+=at-start;Current.Notes.Add(copy);Selected.Add(copy);}
         });
         Roll.Follow(at);Roll.Center();
     }
-    void All(){Selected.Clear();Selected.UnionWith(Current.Notes);UpdateSelection();}
+    void All(){if(ClipSelection!=null)SelectAudio(null);Selected.Clear();Selected.UnionWith(Current.Notes);UpdateSelection();}
     void ChangeNotes(Action<Note> change)
     {
         if(Selected.Count>0)Edit(()=>{foreach(var n in Selected)change(n);});
@@ -171,7 +189,7 @@ public partial class Studio:Window
         ChangeNotes(n=>{n.Tick+=ticks;n.Pitch+=pitch;});
         if(Selected.Count!=0){Roll.Follow(Selected.Min(n=>n.Tick));if(pitch!=0)Preview(Selected.First().Pitch);}
     }
-    void Quantize()=>ChangeNotes(n=>n.Tick=Math.Min(Snap(n.Tick,GridTicks),Limit-n.Length));
+    void Quantize()=>ChangeNotes(n=>n.Tick=Math.Min(Song.GridAt(n.Tick,GridTicks),Limit-n.Length));
     void Velocity()
     {
         if(Number("ベロシティ",Selected.FirstOrDefault()?.Velocity??DefaultVel,1,127) is int v){DefaultVel=v;ChangeNotes(n=>n.Velocity=v);}
@@ -190,11 +208,32 @@ public partial class Studio:Window
     }
     void PlayPause()
     {
-        try{if(Audio.Playing)Audio.Pause();else Audio.Play();Transport();}
+        try
+        {
+            if(Audio.Playing)Audio.Pause();
+            else if(testing){if(PositionTick>=Song.Duration)Seek(0);Audio.Playing=true;}
+            else Audio.Play();
+            Status(Audio.Playing?"再生中　｜　Space で一時停止　・　Shift + Space で停止":"一時停止　｜　Space で再開");
+            Transport();
+        }
         catch(Exception e){Error(e);}
     }
     void Stop(){Audio.Pause(true);Seek(0);}
-    void Tempo(int bpm){if(bpm>=30&&bpm<=300&&bpm!=Song.Bpm)Edit(()=>Song.Bpm=bpm);}
+    public void Tempo(int bpm)
+    {
+        if(bpm<30||bpm>300||bpm==Song.Bpm)return;
+        int old=Song.Bpm;Song.Bpm=bpm;bool fits=Song.RequiredBars<=MaxBars;Song.Bpm=old;
+        if(!fits){Status("変更すると音声が 512 小節を超えます。");return;}
+        Edit(()=>Song.Bpm=bpm);
+    }
+    public void SetMeter(int n,int d)
+    {
+        if(!ValidMeter(n,d)||n==Song.Numerator&&d==Song.Denominator)return;
+        if(Song.LastTick>MaxBars*n*(Whole/d)){Status("この拍子では 512 小節を超えます。");return;}
+        Edit(()=>{Song.Numerator=n;Song.Denominator=d;});
+        Timeline.Follow(PositionTick);Roll.Follow(PositionTick);
+        Status($"拍子を {n}/{d} に変更しました。ノートと音声の位置は維持されます。");
+    }
     void SetBars()
     {
         if(Number("曲の長さ（小節）",Song.Bars,Song.RequiredBars,512) is int n)Edit(()=>Song.Bars=n);
@@ -207,30 +246,37 @@ public partial class Studio:Window
     }
     public void New(bool demo=false)
     {
-        if(Confirm())Reset(demo?Song.Demo():new Song(),demo?"星のしずく  (デモ)":"無題",null);
+        if(loading==null&&Confirm())Reset(demo?Song.Demo():new Song(),demo?"星のしずく  (デモ)":"無題",null);
     }
     void Reset(Song song,string name,string? path)
     {
-        Stop();Song=song;Index=0;Selected.Clear();file=path;title=name;
-        past.Clear();future.Clear();saved=revision=counter=0;
+        Stop();ClipSelection=null;copiedClip=null;Song=song;Index=0;Selected.Clear();file=path;title=name;
+        past.Clear();future.Clear();saved=revision=counter=0;CloseEffectsList();trackScope=false;
         Timeline.Zoom(0);Roll.Zoom(0);Timeline.Reveal();RefreshAll();Roll.Center();Status("クリックで入力　・　右クリックで削除　・　Space で再生");
     }
     const string ProjectFilter="OtoLoom プロジェクト|*.otoloom";
     void Browse(bool midi=false)
     {
-        var dlg=new OpenFileDialog{Filter=ProjectFilter+"|MIDI ファイル|*.mid;*.midi",FilterIndex=midi?2:1};
+        var dlg=new OpenFileDialog{Filter=ProjectFilter+"|MIDI ファイル|*.mid;*.midi|音声を追加|*.wav;*.mp3",FilterIndex=midi?2:1};
         if(dlg.ShowDialog(this)==true)Open(dlg.FileName);
     }
-    public void Open(string path)
+    public async void Open(string path)
     {
+        if(loading!=null||rendering!=null)return;
+        if(IsAudio(path)){ImportAudio([path],PositionTick);return;}
         if(!Confirm())return;
+        using var cts=loading=new();
+        Busy(true);Status("読み込み中　"+Path.GetFileName(path));
         try
         {
             bool midi=Path.GetExtension(path).ToLowerInvariant() is ".mid" or ".midi";
-            var song=midi?MidiIO.Read(path):Song.Load(path);
+            var song=await Task.Run(()=>midi?MidiIO.Read(path):Song.Load(path,cts.Token),cts.Token);
+            cts.Token.ThrowIfCancellationRequested();
             Reset(song,Path.GetFileNameWithoutExtension(path),midi?null:path);
-            if(midi){revision=++counter;UpdateTitle();Status("MIDI 読み込み完了　・　先頭テンポと 4/4 拍子で再生します");}
-        }catch(Exception ex){Error(ex);}
+            if(midi){revision=++counter;UpdateTitle();Status($"MIDI 読み込み完了　・　{Song.Bpm} BPM　{Song.Numerator}/{Song.Denominator} 拍子");}
+        }catch(OperationCanceledException){Status("読み込みを中止しました");}
+        catch(Exception ex){Status("読み込みに失敗しました");Error(ex);}
+        finally{loading=null;Busy(false);}
     }
     void Error(Exception e)=>MessageBox.Show(this,e.Message,"OtoLoom",MessageBoxButton.OK,MessageBoxImage.Warning);
     bool Save(bool force=false)
@@ -247,10 +293,11 @@ public partial class Studio:Window
     }
     async void Export(bool midi)
     {
-        if(rendering!=null)return;
+        if(rendering!=null||loading!=null)return;
         var dlg=new SaveFileDialog{FileName=title,Filter=midi?"標準 MIDI ファイル|*.mid":"WAV オーディオ (44.1 kHz / 16 bit ステレオ)|*.wav",DefaultExt=midi?".mid":".wav"};
         if(dlg.ShowDialog(this)!=true)return;
         var song=Song.Copy();string path=dlg.FileName;
+        if(midi&&song.Tracks.Any(t=>t.Clips.Count>0)&&MessageBox.Show(this,"MIDI に音声クリップやエフェクトは含まれません。ノートを書き出しますか？","MIDI 書き出し",MessageBoxButton.OKCancel,MessageBoxImage.Information)!=MessageBoxResult.OK)return;
         if(midi)
         {
             try{MidiIO.Save(song,path);Status("MIDI を保存しました　"+path);}catch(Exception ex){Error(ex);}

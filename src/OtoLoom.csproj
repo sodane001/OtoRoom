@@ -9,7 +9,7 @@
     <Authors>OtoLoom</Authors>
     <DevelopmentStep>1</DevelopmentStep>
     <Version>0.0.$(DevelopmentStep)</Version>
-    <InformationalVersion>0.$([System.Int32]::Parse('$(DevelopmentStep)').ToString('D2'))</InformationalVersion>
+    <InformationalVersion>$(Version)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationIcon Condition="Exists('../assets/OtoLoom.ico')">../assets/OtoLoom.ico</ApplicationIcon>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -18,9 +18,8 @@
     <NuGetAuditMode>all</NuGetAuditMode>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="NLayer" Version="3.0.1" />
     <PackageReference Include="NAudio.Midi" Version="2.4.0" />
     <PackageReference Include="NAudio.WinMM" Version="2.4.0" />
   </ItemGroup>
 </Project>
-
-

@@ -23,7 +23,7 @@ public partial class App:Application
 public static class UI
 {
     public static readonly string Version=typeof(UI).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
-    public const string Bg="#1E2128", Base="#14161B",Header="#2B2F38",Field="#181B21",Edge="#383E49",Ink="#E5E9F0",Muted="#A5AEBD",Accent="#52DDC4",Dark="#102822",Hot="#FF778B";
+    public const string Bg="#282A2D", Base="#151617",Header="#343639",Field="#1D1F21",Edge="#414346",Ink="#F0F0F0",Muted="#B9BEC3",Accent="#61DDCA",Dark="#112824",Hot="#FF7174";
     public static readonly FontFamily Face=new("Segoe UI, Yu Gothic UI"),Icons=new("Segoe Fluent Icons, Segoe MDL2 Assets"),Mono=new("Consolas");
     static readonly Dictionary<string,SolidColorBrush> brushes=[];
     public static SolidColorBrush B(string hex)
@@ -42,7 +42,7 @@ public static class UI
         DockPanel.SetDock(child,dock);panel.Children.Add(child);return child;
     }
     public static StackPanel Row()=>new(){Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
-    public static Border Box(UIElement child,string color,double radius=0,double padding=0)=>new(){Child=child,Background=B(color),CornerRadius=new(radius),Padding=new(padding)};
+    public static Border Box(UIElement child,string color,double radius=0,double padding=0)=>new(){Child=child,Background=B(color),CornerRadius=new(0),Padding=new(padding)};
     public static Border Divider()=>new(){Width=1,Height=20,Background=B("#434854"),Margin=new(8,0,8,0)};
     public static Button Btn(object label,Action action,string? tip=null,double width=double.NaN,double height=28,string? bg=null)
     {
@@ -85,7 +85,7 @@ public static class UI
     }
     public static void Rect(this DrawingContext dc,string c,double x,double y,double w,double h,double r=0)
     {
-        if(w>0&&h>0)dc.DrawRoundedRectangle(B(c),null,new Rect(x,y,w,h),r,r);
+        if(w>0&&h>0)dc.DrawRectangle(B(c),null,new Rect(x,y,w,h));
     }
     static readonly Dictionary<(string,string,double,bool,FontFamily,double),FormattedText> textCache=[];
     public static void Txt(this DrawingContext dc,string text,double x,double y,double size=12,string color=Muted,bool bold=false,FontFamily? font=null,double max=0)
@@ -147,7 +147,7 @@ public sealed class Fader:FrameworkElement
             double x=6+k*(w-12),start=Low<0?w/2:5;
             d.Rect(Base,5,h/2-2,w-10,4,2);
             d.Rect(Tint,Math.Min(start,x),h/2-2,Math.Abs(x-start),4,2);
-            d.DrawEllipse(B(Tint),null,new(x,h/2),5.5,5.5);
+            d.Rect("#C9CDD0",x-3,h/2-7,6,14);d.Rect("#62666A",x-.5,h/2-5,1,10);
         }
     }
     void Set(Point p)

@@ -5,6 +5,9 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using System.Text.Json;
+using System.Windows.Input;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 
 static class Smoke
 {
@@ -42,6 +45,9 @@ static class Smoke
         try
         {
             Directory.CreateDirectory("checks");
+            if(args.Contains("media")){RouteChecks.Media("checks/formats");return 0;}
+            if(!args.Contains("ui"))CoreChecks.Run(args);
+            if(args.Contains("core"))return 0;
             var app=new App();app.InitializeComponent();
             Art();
             var studio=new Studio(true){Width=1440,Height=900,ShowInTaskbar=false,ShowActivated=false,Opacity=0};
@@ -54,9 +60,58 @@ static class Smoke
             Png(root,(int)root.ActualWidth,(int)root.ActualHeight,"checks/Small.png");
             Assert(studio.Timeline.ActualWidth>400&&studio.Roll.ActualHeight>150,"WPF layout");
             var dock=studio.Workspace;
+            studio.Width=1440;studio.Height=900;
+            void Layout(string file="")
+            {
+                studio.Dispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);
+                studio.UpdateLayout();
+                if(file!="")Png(root,(int)root.ActualWidth,(int)root.ActualHeight,"checks/"+file+".png");
+            }
+            void KeyPress(UIElement target,Key key)
+            {
+                var ev=new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(target),Environment.TickCount,key){RoutedEvent=Keyboard.PreviewKeyDownEvent};
+                target.RaiseEvent(ev);Assert(ev.Handled,"key "+key);
+            }
+            Layout();
+            KeyPress(studio.Roll,Key.Space);Assert(studio.Audio.Playing,"main Space starts playback");
+            KeyPress(studio.Timeline,Key.Space);Assert(!studio.Audio.Playing,"Space pauses");
+            studio.OpenSounds();studio.BrowseEffects();Layout("Libraries");
+            Assert(studio.SoundBrowser.IsVisible&&studio.FxBrowser.IsVisible,"independent browser panels");
+            Assert(studio.SoundBrowser.Matching("ピアノ").Count()>2&&studio.FxBrowser.Matching("空間").Count()>=5,"search by tags");
+            studio.Favorite("i.0");studio.Library.Labels["i.0"]="テスト用";studio.SoundBrowser.Refresh();
+            Assert(studio.SoundBrowser.Matching("テスト用").Single().Index==0,"custom tags");
+            studio.PreviewPhrase(33);Assert(studio.Audio.PreviewSound==33&&studio.Current.Sound==0,"audition without changing track");
+            studio.PreviewPhrase(33);Assert(!studio.Audio.Audible,"stop audition");
+            studio.ApplySound(33,false);Assert(studio.Current.Sound==33,"apply patch");studio.Undo();
+            studio.InsertEffect(5);studio.MoveEffect(2,0);
+            Assert(studio.Current.Effects[0].Kind=="low","effect add and reorder");
+            studio.Undo();studio.Undo();
+            dock.Activate("track");dock.Activate("fx");Layout();
+            var menu=studio.ToolManager();
+            menu.Measure(new Size(300,700));menu.Arrange(new Rect(0,0,menu.DesiredSize.Width,menu.DesiredSize.Height));
+            Png(menu,(int)menu.ActualWidth,(int)menu.ActualHeight,"checks/WindowTools.png");
+            RouteChecks.Run(studio,menu);
+            studio.SetMeter(6,8);
+            Assert(studio.Song.Bar==288&&studio.Song.RequiredBars<=studio.Song.Bars,"6/8 application meter");
+            studio.Undo();
+            dock.Place("track","fx","中央");Layout("Tabs");
+            Assert(dock.Grouped("track","fx")&&dock.IsCurrent("track"),"center creates tabs");
+            dock.Place("track","track","上");Layout();Assert(!dock.Grouped("track","fx"),"split active tab out of its own group");dock.Place("track","fx","中央");
+            dock.Toggle("track");Layout();Assert(!dock.Visible("track"),"hide tab");
+            dock.Toggle("track");Layout();Assert(dock.IsCurrent("track")&&dock.Grouped("track","fx"),"reopen in same place");
+            dock.Float("sounds");Layout();KeyPress(studio.SoundBrowser,Key.Space);Assert(studio.Audio.Playing,"floating Space");
+            KeyPress(studio.SoundBrowser,Key.Space);Assert(!studio.Audio.Playing,"floating pause");
+            dock.Place("media","sounds","中央");
+            Assert(dock.Floating("media")&&dock.Grouped("sounds","media"),"stack floating tabs");
+            dock.Toggle("roll");dock.Save("checks/Workspace.json");dock.Restore();dock.Restore(true,"checks/Workspace.json");Layout();
+            Assert(!dock.Visible("roll")&&dock.Floating("sounds")&&dock.IsCurrent("media")&&dock.Grouped("track","fx"),"save and restore workspace");
+            dock.Restore();Layout();
+            foreach(string id in dock.All.Select(t=>t.Id))dock.Toggle(id);
+            Layout();Assert(!studio.Timeline.IsVisible,"all tools hidden");dock.ShowAll();Layout();
+            Assert(studio.Timeline.IsVisible&&studio.Roll.IsVisible,"show all tools");
             dock.Place("roll","mix","中央");studio.UpdateLayout();
             dock.Place("mix","arrange","左");studio.UpdateLayout();dock.Restore();studio.UpdateLayout();
-            Assert(studio.Roll.ActualWidth>500,"swap, dock and restore");
+            Assert(studio.Roll.ActualWidth>500,"side dock and restore");
             dock.Float("mix");studio.UpdateLayout();Assert(studio.OwnedWindows.Count==1,"floating mixer");dock.Place("mix","track","下");studio.UpdateLayout();Assert(studio.OwnedWindows.Count==0,"reattach");
             var s=studio.Song;
             s.Save("checks/Demo.otoloom");
@@ -69,7 +124,24 @@ static class Smoke
             studio.Undo();Assert(studio.Song.Tracks.Sum(t=>t.Notes.Count)==total,"undo");
             studio.Undo(true);Assert(studio.Song.Tracks.Sum(t=>t.Notes.Count)==total-1,"redo");studio.Undo();
             var song=studio.Song;
-            studio.Close();
+            dock.Restore();Layout();
+            var sample=AudioAsset.Read("tests/fixtures/試験 440Hz.mp3");
+            var a=AudioClip.Create(sample,"サイン波",96);
+            studio.AddClips([a]);
+            studio.Timeline.Zoom(8);Layout("AudioClip");
+            Assert(studio.ClipSelection==a&&studio.Current.Clips.Count==1,"audio track and selection");
+            studio.InsertEffect(0);
+            Assert(studio.Chain.Count==1&&studio.Current.Effects.Count==0,"selected clip rack");
+            studio.SetTrackScope(true);studio.InsertEffect(1);Assert(studio.Chain.Single().Kind=="hall","track rack");
+            studio.SetTrackScope(false);Assert(studio.Chain.Single().Kind=="room","return to clip rack");
+            studio.Seek(155);studio.SplitAudio();
+            Assert(studio.Current.Clips.Count==2&&studio.Current.Clips.Sum(c=>c.Frames)==a.Source.Frames,"sample-preserving split");
+            studio.Undo();Assert(studio.Current.Clips.Count==1&&studio.ClipSelection!=null&&studio.Chain.Single().Kind=="room","undo split");
+            studio.Undo();studio.Undo();Assert(studio.ClipSelection.Effects.Count==0,"undo effect");
+            studio.SelectAudio(studio.Current.Clips[0]);studio.DeleteNotes();
+            Assert(studio.Current.Clips.Count==0,"delete clip");
+            studio.Undo();studio.Song.Save("checks/UIAudio.otoloom");
+            dock.Float("fx");Layout();studio.Close();
             if(args.Contains("ui"))return 0;
             using var audio=new Synth();audio.SetSong(song);audio.Playing=true;
             var data=new float[44100];audio.Read(data,0,data.Length);
@@ -91,4 +163,3 @@ static class Smoke
         }catch(Exception e){Console.WriteLine(e);return 1;}
     }
 }
-

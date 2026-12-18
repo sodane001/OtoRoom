@@ -4,74 +4,80 @@ public partial class Studio
 {
     readonly TextBlock project=Label("",13,Muted),status=Label("クリックで入力　・　右クリックで削除　・　Space で再生",12,Muted),
         selection=Label("",12),time=Label("",18,Accent,true,Mono),clock=Label("",13,Muted,false,Mono);
-    readonly StackPanel properties=new(){Margin=new(12,7,12,5)};
+    readonly StackPanel properties=new(){Margin=new(8,5,8,6)};
     readonly UniformGrid channels=new(){Rows=1};
     readonly List<Meter> meters=[];
-    Button undoBtn=null!,redoBtn=null!,play=null!,click=null!,repeat=null!,bpmBtn=null!,cancelBtn=null!,gridBtn=null!,lenBtn=null!,barsBtn=null!;
+    Button meterButton=null!,undoBtn=null!,redoBtn=null!,play=null!,click=null!,repeat=null!,bpmBtn=null!,cancelBtn=null!,gridBtn=null!,lenBtn=null!,barsBtn=null!;
     Meter stereo=null!;
+    FrameworkElement menusBar=null!,transportBar=null!;
     void BuildUI()
     {
         var root=new DockPanel();
         Content=root;
-        var top=root.Put(new DockPanel{Height=39,Background=B("#191C22")},Dock.Top);
-        top.Put(new Image{Source=Logo(),Width=24,Height=24,Margin=new(12,3,8,0)});
-        top.Put(Label("OtoLoom",17,Ink,true)).Margin=new(0,2,15,0);
+        var top=root.Put(new DockPanel{Height=34,Background=B("#1E1F21")},Dock.Top);
+        top.Put(new Image{Source=Logo(),Width=21,Height=21,Margin=new(9,3,7,0)});
+        top.Put(Label("OtoLoom",15,Ink,true)).Margin=new(0,2,15,0);
         var menus=top.Put(Row());
-        WindowChrome.SetIsHitTestVisibleInChrome(menus,true);
+        menusBar=menus;WindowChrome.SetIsHitTestVisibleInChrome(menus,true);
         menus.Put(UI.Drop("ファイル",Files));menus.Put(UI.Drop("編集",NoteMenu));menus.Put(UI.Drop("トラック",TrackMenu));
-        menus.Put(UI.Drop("ツール",Tools));menus.Put(UI.Drop("表示",WindowsMenu));menus.Put(UI.Drop("ヘルプ",()=>MenuOf(
-            ("操作ガイド","F1",Help),("OtoLoom について","",()=>MessageBox.Show(this,"OtoLoom   "+UI.Version+"   開発版\n\nWindows x64  •  内蔵シンセサイザー\nNAudio  © Mark Heath   /   MIT License","OtoLoom")))));
+        menus.Put(UI.Drop("ツール",ToolbarMenu));menus.Put(UI.Drop("表示",WindowsMenu));menus.Put(UI.Drop("ヘルプ",()=>MenuOf(
+            ("操作ガイド","F1",Help),("OtoLoom について","",()=>MessageBox.Show(this,"OtoLoom   "+UI.Version+"   開発版\n\nWindows x64  •  内蔵シンセサイザー\nNAudio ・ NLayer   /   MIT License","OtoLoom")))));
         var buttons=top.Put(Row(),Dock.Right);WindowChrome.SetIsHitTestVisibleInChrome(buttons,true);
+        toolsTab=buttons.Put(Btn(Pair("\uE8B9","ツール  ▾",Ink,12.5),ShowTools,"ウィンドウの表示・非表示を管理   F4",94,27,Header),margin:6);
         buttons.Put(UI.Icon("\uE921",()=>WindowState=WindowState.Minimized,"最小化",45,11));
         var max=buttons.Put(UI.Icon("\uE922",()=>WindowState=WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized,"最大化 / 元に戻す",45,11));
         StateChanged+=(_,_)=>{((TextBlock)max.Content).Text=WindowState==WindowState.Maximized?"\uE923":"\uE922";};
         buttons.Put(UI.Icon("\uE8BB",Close,"閉じる",46,12));
         top.Put(project,margin:15).HorizontalAlignment=HorizontalAlignment.Center;
-        var strip=root.Put(new DockPanel{Height=55,Background=B("#242831"),Margin=new(0,0,0,5)},Dock.Top);
-        var left=strip.Put(Row(),margin:10);
+        var strip=root.Put(new DockPanel{Height=43,Background=B("#303235"),Margin=new(0,0,0,3)},Dock.Top);
+        transportBar=strip;
+        var left=strip.Put(Row(),margin:5);
         left.Put(UI.Icon("\uE710",()=>New(),"新規作成  Ctrl+N",32,16));left.Put(UI.Icon("\uE8B7",()=>Browse(),"開く  Ctrl+O",32,16));
         left.Put(UI.Icon("\uE74E",()=>Save(),"保存  Ctrl+S",32,16));left.Put(Divider());
         undoBtn=left.Put(UI.Icon("\uE7A7",()=>Undo(),"元に戻す  Ctrl+Z"));
         redoBtn=left.Put(UI.Icon("\uE7A6",()=>Undo(true),"やり直す  Ctrl+Y"));
-        var right=strip.Put(Row(),Dock.Right,14);
-        stereo=right.Put(new Meter(Audio,64,true){Width=83,Height=19});
+        var right=strip.Put(Row(),Dock.Right,9);
+        stereo=right.Put(new Meter(Audio,64,true){Width=70,Height=17});
         right.Put(Divider());
         var export=right.Put(UI.Drop("",()=>MenuOf(("WAV オーディオ…","Ctrl+E",()=>Export(false)),("MIDI ファイル…","",()=>Export(true)))));
-        export.Content=Pair("\uE898","書き出し  ▾",Dark);export.Background=B(Accent);export.Height=31;export.Padding=new(13,2,13,2);
+        export.Content=Pair("\uE898","書き出し  ▾",Dark);export.Background=B(Accent);export.Height=28;export.Padding=new(13,2,13,2);
         var mid=strip.Put(Row());mid.HorizontalAlignment=HorizontalAlignment.Center;
         mid.Put(UI.Icon("\uE892",()=>Seek(0),"先頭へ  Home",34,16));
         play=mid.Put(UI.Icon("\uE768",PlayPause,"再生 / 一時停止  Space",36,17,Dark),margin:4);
-        play.Background=B(Accent);play.Height=33;
+        play.Background=B(Accent);play.Height=29;
         mid.Put(UI.Icon("\uE71A",Stop,"停止",35,16));
         repeat=mid.Put(UI.Icon("\uE8EE",()=>{Audio.Loop=!Audio.Loop;Transport();},"ループ再生",33,17));
         click=mid.Put(UI.Icon("\uE916",()=>{Audio.Click=!Audio.Click;Transport();},"メトロノーム",33,16));
         var readout=Row();readout.Put(time,margin:11);readout.Put(clock,margin:8);
-        mid.Put(Box(readout,Base,5),margin:12).Height=35;
+        mid.Put(Box(readout,Base),margin:8).Height=31;
         mid.Put(Label("BPM",11,Muted,true),margin:2);mid.Put(UI.Icon("\uE738",()=>Tempo(Song.Bpm-1),"テンポを下げる",24,11));
         bpmBtn=mid.Put(Btn("",ChangeBpm,"テンポを指定",43,28,Field));bpmBtn.FontSize=15;bpmBtn.FontWeight=FontWeights.SemiBold;
         mid.Put(UI.Icon("\uE710",()=>Tempo(Song.Bpm+1),"テンポを上げる",24,11));
-        mid.Put(Divider());mid.Put(Label("4 / 4",13,Ink,true));
-        var foot=root.Put(new DockPanel{Height=27,Background=B("#191C22")},Dock.Bottom);
+        mid.Put(Divider());meterButton=mid.Put(UI.Drop("",MeterMenu,"拍子を選択"));meterButton.Width=77;
+        meterButton.Background=B(Field);meterButton.Height=28;meterButton.FontWeight=FontWeights.SemiBold;
+        strip.SizeChanged+=(_,_)=>{stereo.Visibility=strip.ActualWidth<1060?Visibility.Collapsed:Visibility.Visible;clock.Visibility=strip.ActualWidth<1010?Visibility.Collapsed:Visibility.Visible;};
+        var foot=root.Put(new DockPanel{Height=24,Background=B("#1E1F21")},Dock.Bottom);
         foot.Put(Glyph("\uE946",13,Muted),margin:9);
         foot.Put(Label("OtoLoom   "+UI.Version+"   DEV",11,Muted,true),Dock.Right,12);
         foot.Put(Divider(),Dock.Right);
         foot.Put(Label("44.1 kHz   /   Stereo",11,Muted),Dock.Right,7);
         foot.Put(selection,Dock.Right,15).MaxWidth=240;
-        cancelBtn=foot.Put(Btn("中止",()=>rendering?.Cancel(),null,50,22,Edge),Dock.Right);
+        cancelBtn=foot.Put(Btn("中止",()=>{rendering?.Cancel();loading?.Cancel();},null,50,22,Edge),Dock.Right);
         cancelBtn.Visibility=Visibility.Collapsed;
         foot.Put(status);
         root.Put(Workspace);
         var a=Row();
-        a.Put(Divider());
         a.Put(Btn(Pair("\uE710","トラック",Ink,12),()=>AddTrack(),"トラックを追加  Ctrl+T"));
         a.Put(UI.Icon("\uE8C8",()=>AddTrack(0,true),"トラックを複製",28,13,Muted));
         a.Put(UI.Icon("\uE74D",RemoveTrack,"トラックを削除",28,13,Muted));
+        a.Put(Divider());
+        a.Put(Btn(Pair("\uE8D6","音源",Ink,12),OpenSounds,"試聴して音色を選ぶ   F3"));
+        a.Put(Btn(Pair("\uE8B7","音声読込",Ink,12),BrowseAudio,"MP3・WAV を追加   Ctrl+I"));
         a.Put(Divider());
         barsBtn=a.Put(Btn("",SetBars,"曲の長さを変更",79,23,Field));
         ZoomButtons(a,Timeline);
         Workspace.AddPanel("arrange","タイムライン","\uE8EF",Timeline,a);
         var r=Row();
-        r.Put(Divider());
         Button pointer=null!,draw=null!,ghost=null!;
         void Mode(bool select){Roll.Pointer=select;Mark(pointer,select);Mark(draw,!select);}
         draw=r.Put(UI.Icon("\uE70F",()=>Mode(false),"ノートを描く",29,14));
@@ -90,6 +96,7 @@ public partial class Studio
         Workspace.AddPanel("track","プロパティ","\uE9E9",inspect,Row());
         var mix=new ScrollViewer{Content=channels,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled,Focusable=false};
         Workspace.AddPanel("mix","ミキサー","\uE9D9",mix,Row());
+        BuildLibraries();
     }
     static void ZoomButtons(StackPanel row,Board b)
     {
@@ -102,50 +109,9 @@ public partial class Studio
     {
         int pos=PositionTick;
         time.Text=Position(pos);var span=TimeSpan.FromSeconds(pos*60.0/(Beat*Song.Bpm));clock.Text=$"{(int)span.TotalMinutes:00}:{span.Seconds:00}.{span.Milliseconds/10:00}";
+        meterButton.Content=$"{Song.Numerator} / {Song.Denominator}  ▾";
         bpmBtn.Content=Song.Bpm.ToString();((TextBlock)play.Content).Text=Audio.Playing?"\uE769":"\uE768";
         Mark(repeat,Audio.Loop);Mark(click,Audio.Click);
-    }
-    void Inspector()
-    {
-        var t=Current;properties.Children.Clear();
-        DockPanel Line(string name,double h=32)
-        {
-            var line=properties.Put(new DockPanel{Height=h});
-            line.Put(Label(name,12.5,Muted)).Width=81;return line;
-        }
-        void Heading(string text)
-        {
-            var row=properties.Put(new DockPanel{Height=26});
-            row.Put(Label(text,11.5,"#BFC8D7",true)).Margin=new(0,0,10,0);
-            row.Put(new Border{Height=1,Background=B(Edge)});
-        }
-        var row=properties.Put(new DockPanel{Height=36});
-        var color=row.Put(UI.Drop("",()=>MenuOf(Music.Colors.Select<string,(string,string,Action?)>((c,i)=>("●   "+new[]{"ミント","ラベンダー","ブルー","オレンジ","ピンク","グリーン","コーラル","パープル"}[i],"",(Action?)(()=>Edit(()=>t.Color=i)))).ToArray()),"トラックカラー"));
-        color.Width=12;color.Height=20;color.Background=B(t.Tint);
-        var options=row.Put(UI.Drop("•••",TrackMenu),Dock.Right);
-        row.Put(UI.Icon("\uE70F",Rename,"名前を変更  F2",26,13,Muted),Dock.Right);
-        var name=row.Put(Btn(Label($"{Index+1:00}    {t.Name}",14,Ink,true),Rename,"名前を変更  F2"));
-        name.HorizontalContentAlignment=HorizontalAlignment.Left;
-        var sound=Line("音色",35);
-        sound.Put(UI.Icon("\uE768",()=>Preview(t.Sound==11?36:60),"試聴",29,13,t.Tint),Dock.Right);
-        var pick=sound.Put(UI.Drop("",()=>MenuOf(Sounds.Select<string,(string,string,Action?)>((v,i)=>(v,i==t.Sound?"✓":"",(Action?)(()=>{Edit(()=>t.Sound=i);Roll.Center();Preview(i==11?36:60);}))).ToArray())));
-        pick.Background=B(Field);pick.HorizontalContentAlignment=HorizontalAlignment.Stretch;
-        var titleBox=new DockPanel();titleBox.Put(Glyph("\uE70D",10),Dock.Right);titleBox.Put(Label(Sounds[t.Sound],12.5));pick.Content=titleBox;
-        Heading("ミックス");
-        void Param(string label,int min,int value,Action<int> set,Func<int,string> format)
-        {
-            var line=Line(label);var number=line.Put(Btn(format(value),()=>{
-                if(Number(label,value,min,100) is int n)Edit(()=>set(n));
-            },"数値を入力",54,23,Field),Dock.Right);
-            number.FontSize=12;
-            var slider=line.Put(new Fader(min,100,value,t.Tint));
-            slider.Margin=new(0,0,8,0);
-            slider.Begin=Checkpoint;slider.Changed=n=>{set(n);number.Content=format(n);Audio.SetSong(Song);};slider.Done=Commit;
-        }
-        Param("音量",0,t.Volume,v=>t.Volume=v,v=>v+" %");
-        Param("パン",-100,t.Pan,v=>t.Pan=v,v=>v==0?"C":(v<0?"L ":"R ")+Math.Abs(v));
-        Heading("エフェクト");
-        Param("リバーブ",0,t.Reverb,v=>t.Reverb=v,v=>v+" %");Param("ディレイ",0,t.Delay,v=>t.Delay=v,v=>v+" %");
     }
     void Mixer()
     {
@@ -157,11 +123,11 @@ public partial class Studio
             bool master=i==Song.Tracks.Count;
             var t=master?null:Song.Tracks[id];string tint=t?.Tint??"#DCE2EA";
             bool focus=!master&&Index==id;
-            var strip=channels.Put(new DockPanel{Background=B(focus?"#2A343C":master?"#292D36":"#22262E"),Margin=new(0,0,1,0)});
+            var strip=channels.Put(new DockPanel{Background=B(focus?"#2A343C":master?"#333538":"#2B2D2F"),Margin=new(0,0,1,0)});
             strip.Put(new Border{Height=3,Background=B(tint)},Dock.Top);
             string name=t?.Name??"Master";
             var top=strip.Put(Btn(Label(name,10,tint,true),()=>{if(!master)SelectTrack(id);},name,double.NaN,28),Dock.Top);
-            top.Padding=new(1,0,1,0);top.MaxWidth=43;top.ToolTip=name;
+            top.Padding=new(1,0,1,0);top.MaxWidth=88;top.ToolTip=name;
             int volume=t?.Volume??Song.Master;
             var text=strip.Put(Label(volume.ToString(),11,Ink,true,Mono),Dock.Bottom);text.HorizontalAlignment=HorizontalAlignment.Center;text.Height=21;
             var actions=strip.Put(Row(),Dock.Bottom);actions.HorizontalAlignment=HorizontalAlignment.Center;actions.Height=28;
@@ -200,6 +166,3 @@ public sealed class Meter(Synth audio,int channel,bool horizontal):FrameworkElem
         }
     }
 }
-
-
-

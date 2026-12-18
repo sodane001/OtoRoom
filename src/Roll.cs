@@ -15,23 +15,23 @@ public sealed class PianoRoll(Studio s):Board(s)
     protected override void Scroll(int steps)=>Top=Math.Clamp(Top+steps*3,Math.Min(127,Rows-1),127);
     public void Center()
     {
-        int center=T.Notes.Count==0?(T.Sound==11?41:65):(int)Math.Round(T.Notes.Average(n=>n.Pitch));
+        int center=T.Notes.Count==0?(T.Drums?41:65):(int)Math.Round(T.Notes.Average(n=>n.Pitch));
         Top=Math.Clamp(center+Rows/2,Math.Min(127,Rows-1),127);InvalidateVisual();
     }
     public override void Zoom(int steps){zoom=steps==0?1:Math.Clamp(zoom*Math.Pow(1.25,steps),.5,8);InvalidateVisual();}
     protected override void Paint(DrawingContext d)
     {
         Scroll(0);
-        d.Rect("#252932",0,0,Gutter,Ruler);
+        d.Rect("#2E3033",0,0,Gutter,Ruler);
         d.Txt("音程",14,12,11);
         d.PushClip(new RectangleGeometry(new Rect(0,Ruler,W,Math.Max(0,Line-Ruler))));
         for(int p=Top;p>=Math.Max(0,Top-Rows);p--)
         {
             double y=Y(p);bool black=p%12 is 1 or 3 or 6 or 8 or 10;
-            d.Rect(black?"#1B1E25":"#22262E",0,y,W,RowH);
+            d.Rect(black?"#212326":"#292B2E",0,y,W,RowH);
             d.Rect("#15191F",0,y+RowH-1,W,1);
             if(p%12==0)d.Rect("#444B57",Gutter,y+RowH-1,W,1);
-            if(T.Sound==11)
+            if(T.Drums)
             {
                 d.Rect("#343A44",0,y,Gutter-1,RowH-1);
                 d.Txt(KeyName(p,true),9,y+6.5,10.5,Ink);
@@ -43,9 +43,9 @@ public sealed class PianoRoll(Studio s):Board(s)
                 if(p%12==0)d.Txt(KeyName(p),Gutter-25,y+6.5,10.5,"#273649",true);
             }
         }
-        VerticalLines(d,Line,Pixels*S.GridTicks<6?Beat:S.GridTicks);
+        VerticalLines(d,Line,Pixels*S.GridTicks<6?Pulse:S.GridTicks);
         d.PushClip(new RectangleGeometry(new Rect(Gutter,Ruler,Math.Max(0,W-Gutter),H)));
-        if(Ghost)foreach(var t in Song.Tracks.Where(t=>t!=T&&t.Sound!=11))
+        if(Ghost)foreach(var t in Song.Tracks.Where(t=>t!=T&&!t.Drums))
             foreach(var n in t.Notes)if(n.End>=Start&&n.Tick<Last)d.Rect("#444D5B",X(n.Tick),Y(n.Pitch)+2,n.Length*Pixels-1,RowH-4,2);
         foreach(var n in T.Notes)
         {
@@ -54,17 +54,17 @@ public sealed class PianoRoll(Studio s):Board(s)
             bool sel=S.Selected.Contains(n);
             d.Rect(sel?"#F5FAFF":T.Tint,x,y,w,RowH-2,2.5);
             d.Rect("#48081120",x,y+RowH-4,w,2,1);
-            if(w>=33)d.Txt(KeyName(n.Pitch,T.Sound==11),x+4,y+5.5,10,Dark,true,max:w-6);
+            if(w>=33)d.Txt(KeyName(n.Pitch,T.Drums),x+4,y+5.5,10,Dark,true,max:w-6);
         }
         if(mode=="box")d.DrawRectangle(B("#3059DEC2"),new Pen(B(Accent),1),new Rect(origin,last));
         d.Pop();d.Pop();
         if(H>Line)
         {
-            d.Rect("#1B1E25",0,Line,W,H-Line);
+            d.Rect("#212326",0,Line,W,H-Line);
             d.Rect("#414755",0,Line,W,1);
             d.Rect("#2A2F38",0,Line+1,Gutter-1,H-Line);
             d.Txt("ベロシティ",6,Line+15,10.5,Muted);
-            for(int i=Start/Beat*Beat;i<=Last;i+=Beat)if(i>=Start)d.Rect("#303540",X(i),Line+1,1,H-Line);
+            for(int i=Start/Pulse*Pulse;i<=Last;i+=Pulse)if(i>=Start)d.Rect("#303540",X(i),Line+1,1,H-Line);
             foreach(var n in T.Notes)if(n.Tick>=Start&&n.Tick<Last)
             {
                 double h=(H-Line-9)*n.Velocity/127;
@@ -84,6 +84,7 @@ public sealed class PianoRoll(Studio s):Board(s)
     protected override void Down(Point p,MouseButtonEventArgs e)
     {
         if(p.Y<Ruler||p.Y>=H)return;
+        if(S.ClipSelection!=null)S.SelectAudio(null);
         bool ctrl=Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
         pitch=Pitch(p.Y);origin=last=p;anchor=Time(p.X);changed=false;
         if(p.X<Gutter){if(p.Y<Line)S.Preview(pitch);return;}
@@ -110,7 +111,7 @@ public sealed class PianoRoll(Studio s):Board(s)
         {
             if(anchor<0||anchor>=Limit)return;
             BeginEdit();
-            int at=anchor/S.GridTicks*S.GridTicks;
+            int at=Song.GridAt(anchor,S.GridTicks,true);
             hit=new(){Pitch=pitch,Tick=at,Length=Math.Min(S.LengthTicks,Limit-at),Velocity=S.DefaultVel};
             T.Notes.Add(hit);S.Selected.Clear();S.Selected.Add(hit);S.Preview(pitch);
             mode="draw";
@@ -147,6 +148,11 @@ public sealed class PianoRoll(Studio s):Board(s)
         }
         if(hit==null||initial.Count==0)return;
         int diff=Snap(Time(p.X)-anchor,S.GridTicks);
+        if(mode=="move"&&Bar%S.GridTicks!=0)
+        {
+            int at=initial[hit].Tick;
+            diff=Song.GridAt(at+Time(p.X)-anchor,S.GridTicks)-at;
+        }
         int dp=Pitch(p.Y)-pitch;
         if(mode=="draw")
         {
@@ -175,4 +181,3 @@ public sealed class PianoRoll(Studio s):Board(s)
         changed=false;
     }
 }
-

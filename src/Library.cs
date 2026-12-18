@@ -1,0 +1,282 @@
+using System.Text.Json;
+namespace OtoLoom;
+
+// Labels and favorites are library preferences, not part of a particular song.
+public sealed class LibraryPreferences
+{
+    public HashSet<string> Stars {get;set;}=[];
+    public Dictionary<string,string> Labels {get;set;}=[];
+    public Dictionary<string,List<Effect>> Presets {get;set;}=[];
+    static string Config=>Path.Combine(Studio.SettingsFolder,"library.json");
+    public static LibraryPreferences Read()
+    {
+        try
+        {
+            if(File.Exists(Config)&&JsonSerializer.Deserialize<LibraryPreferences>(File.ReadAllText(Config)) is {Stars:not null,Labels:not null,Presets:not null} saved &&
+                saved.Presets.All(p=>p.Value is {Count:>=1 and <=32}&&p.Value.All(f=>f!=null&&f.Valid())) &&
+                saved.Labels.Values.All(v=>v!=null))
+                return saved;
+        }
+        catch(Exception ex)when(ex is IOException or UnauthorizedAccessException or JsonException){}
+        return new();
+    }
+    public void Save()
+    {
+        Directory.CreateDirectory(Studio.SettingsFolder);
+        Atomic(Config,path=>File.WriteAllText(path,JsonSerializer.Serialize(this)));
+    }
+}
+
+public sealed record LibraryItem(string Id,string Name,string Category,string Keywords,string Description,int Index);
+
+public sealed class LibraryView:DockPanel
+{
+    readonly Studio owner;
+    readonly bool sounds;
+    readonly LibraryItem[] catalog;
+    readonly StackPanel rows=new();
+    readonly TextBox search;
+    readonly Button filter,star;
+    readonly ScrollViewer scroll;
+    readonly TextBlock caption=Label("",12,Muted);
+    readonly Dictionary<int,Button> listen=[];
+    readonly Dictionary<int,Border> rowById=[];
+    string category="";
+    bool favorites;
+    int lastPreview=-1;
+    public LibraryView(Studio studio,bool instruments)
+    {
+        owner=studio;sounds=instruments;
+        catalog=sounds?
+            Instruments.All.Select((s,i)=>new LibraryItem("i."+i,s.Name,s.Category,s.Keywords,"試聴して音色名をクリックすると選択中のトラックに適用します。",i)).ToArray():
+            Effects.All.Select((f,i)=>new LibraryItem("f."+f.Key,f.Name,f.Category,f.Tags,f.Description,i)).ToArray();
+        var head=this.Put(new DockPanel{Height=27,Background=B(Header)},Dock.Top);
+        if(!sounds)head.Put(Icon("\uE72B",owner.CloseEffectsList,"エフェクトの編集に戻る",29,13));
+        head.Put(caption,margin:7);
+        var query=this.Put(new DockPanel{Height=27,Margin=new(5,5,5,4)},Dock.Top);
+        star=query.Put(Icon("\uE734",()=>{favorites=!favorites;Refresh();},"お気に入りだけを表示",27,14),Dock.Right);
+        filter=query.Put(UI.Drop("全分類 ▾",GroupMenu,"カテゴリ・タグで絞り込む"),Dock.Right);
+        filter.Background=B(Edge);filter.Width=94;filter.Height=26;filter.Padding=new(4,0,4,0);
+        var find=query.Put(new Grid{Margin=new(0,0,4,0)});
+        search=find.Put(new TextBox{FontFamily=Face,FontSize=12.5,Height=26,MaxLength=70,Padding=new(5,0,19,0)});
+        var prompt=find.Put(Label("名前・タグを検索",11.5,Muted));
+        prompt.Margin=new(6,0,20,0);prompt.IsHitTestVisible=false;
+        var clear=find.Put(Icon("\uE8BB",()=>{search.Clear();owner.Focus();},"検索を解除",20,10,Muted));
+        clear.HorizontalAlignment=HorizontalAlignment.Right;clear.Visibility=Visibility.Collapsed;clear.Height=22;
+        search.TextChanged+=(_,_)=>{
+            clear.Visibility=search.Text.Length==0?Visibility.Collapsed:Visibility.Visible;
+            prompt.Visibility=search.Text.Length==0?Visibility.Visible:Visibility.Collapsed;Refresh();
+        };
+        search.PreviewKeyDown+=(_,e)=>{
+            if(e.Key==Key.Escape){search.Clear();owner.Focus();e.Handled=true;}
+            else if(e.Key==Key.Enter){owner.Focus();e.Handled=true;}
+        };
+        if(sounds)
+        {
+            var help=this.Put(new DockPanel{Height=20},Dock.Top);
+            help.Put(Label("▷  試聴　　音色名で適用　　＋  新規トラック",11,Muted),margin:8);
+        }
+        scroll=this.Put(new ScrollViewer{Content=rows,Focusable=false,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
+        Refresh();
+    }
+    ContextMenu GroupMenu()
+    {
+        var menu=new ContextMenu();
+        void Option(string text,string key)
+        {
+            var opt=new MenuItem{Header=text,InputGestureText=category==key?"✓":""};
+            opt.Click+=(_,_)=>{category=key;Refresh();};
+            menu.Items.Add(opt);
+        }
+        Option("すべての分類","");
+        foreach(var group in catalog.Select(item=>item.Category).Distinct())Option(group,group);
+        var custom=catalog.SelectMany(i=>Tags(owner.Library.Labels.GetValueOrDefault(i.Id,""))).Distinct().ToArray();
+        if(custom.Length>0)menu.Items.Add(new Separator{Opacity=.3});
+        foreach(var tag in custom)Option("#"+tag,"#"+tag);
+        return menu;
+    }
+    public IEnumerable<LibraryItem> Matching(string query)
+    {
+        string[] terms=Tags(query);
+        foreach(var item in catalog)
+        {
+            string labels=owner.Library.Labels.GetValueOrDefault(item.Id,"");
+            if(favorites&&!owner.Library.Stars.Contains(item.Id))continue;
+            if(category!=""&&category!=item.Category&&!(category.StartsWith('#')&&Tags(labels).Contains(category[1..])))continue;
+            var text=string.Join(" ",item.Name,item.Category,item.Keywords,labels,item.Description);
+            if(terms.All(term=>text.Contains(term,StringComparison.OrdinalIgnoreCase)))yield return item;
+        }
+    }
+    public void OnTrack()
+    {
+        string target=sounds?owner.Current.Name:owner.FxTarget;
+        caption.Text=sounds?$"適用先  {target}　｜　{rows.Children.Count} / {catalog.Length} 音色":$"追加先  {target}　｜　{rows.Children.Count} / {catalog.Length} 件";
+        caption.Foreground=B(owner.Current.Tint);
+        if(sounds)foreach(var (id,row) in rowById)
+        {
+            bool active=id==owner.Current.Sound;
+            row.Background=B(active?"#314644":Bg);
+            row.BorderBrush=B(active?Accent:"#414346");
+        }
+    }
+    public void FocusSound()
+    {
+        OnTrack();
+        if(sounds&&rowById.TryGetValue(owner.Current.Sound,out var row))row.BringIntoView();
+    }
+    public void UpdatePreview()
+    {
+        if(!sounds)return;
+        int current=owner.Audio.PreviewSound;if(current==lastPreview)return;
+        lastPreview=current;
+        foreach(var (key,btn) in listen)
+        {
+            bool on=key==current;btn.Content=Glyph(on?"\uE71A":"\uE768",13,on?Dark:Accent);
+            btn.Background=B(on?Accent:"#383C40");
+        }
+    }
+    public void Refresh(bool keep=false)
+    {
+        double y=scroll.VerticalOffset;
+        rows.Children.Clear();listen.Clear();rowById.Clear();
+        filter.Content=Label((category==""?"全分類":category)+"  ▾",12);
+        star.Content=Glyph(favorites?"\uE735":"\uE734",14,favorites?"#F8CA6D":Muted);
+        foreach(var item in Matching(search.Text))
+        {
+            int idx=item.Index;
+            var row=new DockPanel{Height=46,LastChildFill=true,Margin=new(3,0,3,0)};
+            var frame=Box(row,Bg);
+            frame.BorderThickness=new(2,0,0,1);frame.BorderBrush=B(Edge);
+            rows.Put(frame);rowById[idx]=frame;
+            if(sounds)
+                listen[idx]=row.Put(Btn(Glyph("\uE768",13,Accent),()=>owner.PreviewPhrase(idx),"試聴 / 停止　"+item.Name,29,28,Edge),margin:3);
+            else row.Put(Icon("\uE710",()=>owner.InsertEffect(idx),"追加　"+item.Name,29,14,Accent),margin:2);
+            bool favorite=owner.Library.Stars.Contains(item.Id);
+            var fav=row.Put(Icon(favorite?"\uE735":"\uE734",()=>{owner.Favorite(item.Id);Refresh(true);},
+                favorite?"お気に入りから削除":"お気に入りに追加",24,13,favorite?"#FFCE70":Muted),Dock.Right);
+            if(sounds)row.Put(Icon("\uE710",()=>owner.ApplySound(idx,true),"この音源でトラックを追加",23,12,Muted),Dock.Right);
+            row.Put(Btn(Label("#",15,Muted),()=>{owner.EditLibraryTags(item);Refresh(true);},"自分のタグを編集",21,25),Dock.Right);
+            var body=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
+            var name=body.Put(new DockPanel());
+            name.Put(Label(item.Category,10.5,"#A2CFCB"),Dock.Right,3);
+            name.Put(Label(item.Name,12.5,Ink,true));
+            string custom=owner.Library.Labels.GetValueOrDefault(item.Id,"");
+            string tags=string.Join("  ",Tags(custom+" "+item.Keywords).Select(t=>"#"+t));
+            body.Put(Label(tags,10.5,Muted));
+            var choose=row.Put(Btn(body,()=>{if(sounds)owner.ApplySound(idx,false);else owner.InsertEffect(idx);},item.Name+"　"+item.Description+"\n"+tags,double.NaN,43));
+            choose.Padding=new(4,1,3,1);choose.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+        }
+        OnTrack();lastPreview=int.MinValue;UpdatePreview();
+        if(rows.Children.Count==0)
+        {
+            var message=rows.Put(Label(favorites?"該当するお気に入りがありません":"該当する項目がありません",12,Muted));
+            message.Margin=new(10,10,5,6);
+            rows.Put(Btn("絞り込みを解除",()=>{favorites=false;category="";search.Clear();Refresh();},null,126,25,Edge));
+        }
+        scroll.ScrollToVerticalOffset(keep?y:0);
+    }
+}
+
+public partial class Studio
+{
+    public LibraryPreferences Library {get;private set;}=new();
+    public LibraryView SoundBrowser {get;private set;}=null!;
+    public LibraryView FxBrowser {get;private set;}=null!;
+    readonly Grid fxPage=new();
+    readonly DockPanel rack=new();
+    readonly StackPanel fxRows=new();
+    readonly TextBlock fxName=Label("",12,Ink,true);
+    readonly TextBlock fxCount=Label("",11,Muted);
+    ScrollViewer fxScroll=null!;
+    Button fxScope=null!;
+    bool trackScope;
+    bool OnClip=>ClipSelection!=null&&!trackScope;
+    public List<Effect> Chain=>OnClip?ClipSelection!.Effects:Current.Effects;
+    public string FxTarget=>OnClip?ClipSelection!.Name:Current.Name;
+    public void SetTrackScope(bool track)
+    {
+        trackScope=track;EffectRack();FxBrowser.OnTrack();
+    }
+    void BuildLibraries()
+    {
+        if(!testing)Library=LibraryPreferences.Read();
+        SoundBrowser=new(this,true);FxBrowser=new(this,false);
+        Workspace.AddPanel("sounds","音源","\uE8D6",SoundBrowser,Row());
+        var bar=rack.Put(new DockPanel{Height=34,Background=B(Header)},Dock.Top);
+        bar.Put(Btn(Pair("\uE710","追加",Ink,12),BrowseEffects,"エフェクトを追加   F5",67,24,"#465359"),Dock.Right,5);
+        var presets=bar.Put(UI.Drop("セット ▾",PresetMenu,"エフェクトの組み合わせを保存・追加"),Dock.Right);
+        presets.Padding=new(4,0,4,0);presets.Height=24;presets.FontSize=12;
+        bar.Put(fxCount,Dock.Right,3);
+        fxScope=bar.Put(UI.Drop("",()=>MenuOf(("選択した音声",OnClip?"✓":"",()=>SetTrackScope(false)),("トラック全体",OnClip?"":"✓",()=>SetTrackScope(true))),"適用先の変更"),margin:3);
+        fxScope.Background=B(Edge);fxScope.Padding=new(5,1,5,1);fxScope.FontSize=11;fxScope.Height=23;
+        bar.Put(fxName,margin:5);
+        fxScroll=rack.Put(new ScrollViewer{Content=fxRows,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Focusable=false});
+        fxPage.Put(rack);fxPage.Put(FxBrowser);FxBrowser.Visibility=Visibility.Collapsed;
+        Workspace.AddPanel("fx","エフェクト","\uE9D9",fxPage,Row());
+        Workspace.AddPanel("media","音声素材","\uE8B7",BuildMediaPanel(),Row());
+    }
+    public void Favorite(string id)
+    {
+        if(!Library.Stars.Add(id))Library.Stars.Remove(id);SaveLibrary();
+    }
+    public void EditLibraryTags(LibraryItem item)
+    {
+        var value=Prompt(item.Name+" のタグ（空白で区切る）",Library.Labels.GetValueOrDefault(item.Id,""),90);
+        if(value==null)return;
+        Library.Labels[item.Id]=string.Join(" ",Tags(value));
+        SaveLibrary();Inspector();EffectRack();
+    }
+    void SaveLibrary()
+    {
+        if(testing)return;
+        try{Library.Save();}catch(Exception ex)when(ex is IOException or UnauthorizedAccessException){Status("タグの保存に失敗しました　"+ex.Message);}
+    }
+    public void OpenSounds()
+    {
+        Workspace.Activate("sounds");
+        Dispatcher.BeginInvoke(()=>SoundBrowser.FocusSound());
+    }
+    public void PreviewPhrase(int index)
+    {
+        try
+        {
+            Audio.Audition(index,!testing);
+            SoundBrowser.UpdatePreview();
+            Status(Audio.PreviewSound==index?$"試聴中　{Sounds[index]}　・　もう一度押すと停止":"試聴を停止しました");
+        }
+        catch(Exception ex){Status("試聴できません　"+ex.Message);}
+    }
+    public void ApplySound(int index,bool add)
+    {
+        Audio.StopPreview();
+        if(add)
+        {
+            if(Song.Tracks.Count>=64){Status("トラックは最大 64 本です。");return;}
+            AddTrack(index);
+        }
+        else if(Current.Sound!=index)
+        {
+            Edit(()=>{
+                if(Current.Name==Sounds[Current.Sound]||Current.Name=="ピアノ")Current.Name=Sounds[index];
+                Current.Sound=index;
+            });
+            Roll.Center();
+        }
+        Status($"{Current.Name} の音源を {Sounds[index]} に設定しました。");
+        if(!add&&Current.Clips.Count!=0&&Current.Notes.Count==0)Status("この音源はノートに使われます。読み込んだ音声の音色は維持されます。");
+    }
+    public void BrowseEffects()
+    {
+        Workspace.Activate("fx");rack.Visibility=Visibility.Collapsed;
+        FxBrowser.Visibility=Visibility.Visible;FxBrowser.OnTrack();
+    }
+    public void CloseEffectsList(){FxBrowser.Visibility=Visibility.Collapsed;rack.Visibility=Visibility.Visible;}
+    public void InsertEffect(int index)
+    {
+        if(Chain.Count>=32){Status("エフェクトは各リスト 32 個までです。");return;}
+        var fx=OtoLoom.Effect.Create(Effects.All[index].Key);
+        CloseEffectsList();Edit(()=>Chain.Add(fx));
+        Dispatcher.BeginInvoke(()=>fxScroll.ScrollToEnd());
+        Status(fx.Info.Name+" を追加しました。上から順に処理します。");
+    }
+}

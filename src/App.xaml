@@ -6,13 +6,14 @@
   <Setter Property="Foreground" Value="#D9DEE7"/>
   <Setter Property="Background" Value="Transparent"/>
   <Setter Property="Padding" Value="7,2"/>
+  <Setter Property="BorderThickness" Value="0"/>
   <Setter Property="Focusable" Value="False"/>
   <Setter Property="Template">
    <Setter.Value>
     <ControlTemplate TargetType="Button">
-     <Border Background="{TemplateBinding Background}" CornerRadius="4" SnapsToDevicePixels="True" ClipToBounds="True">
+     <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="0" SnapsToDevicePixels="True" ClipToBounds="True">
       <Grid>
-       <Border x:Name="overlay" CornerRadius="4"/>
+       <Border x:Name="overlay" CornerRadius="0"/>
        <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" RecognizesAccessKey="False"/>
       </Grid>
      </Border>
@@ -27,15 +28,15 @@
  </Style>
  <Style TargetType="TextBox">
   <Setter Property="Foreground" Value="#EEF1F6"/>
-  <Setter Property="Background" Value="#191C22"/>
+  <Setter Property="Background" Value="#1B1C1E"/>
   <Setter Property="CaretBrush" Value="#5BDECA"/>
   <Setter Property="SelectionBrush" Value="#39867E"/>
-  <Setter Property="BorderBrush" Value="#414851"/>
+  <Setter Property="BorderBrush" Value="#56585A"/>
   <Setter Property="Padding" Value="7,3"/>
   <Setter Property="VerticalContentAlignment" Value="Center"/>
   <Setter Property="Template"><Setter.Value>
    <ControlTemplate TargetType="TextBox">
-    <Border x:Name="box" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="3" Background="{TemplateBinding Background}">
+    <Border x:Name="box" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="0" Background="{TemplateBinding Background}">
      <ScrollViewer x:Name="PART_ContentHost"/>
     </Border>
     <ControlTemplate.Triggers><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="box" Property="BorderBrush" Value="#5BDECA"/></Trigger></ControlTemplate.Triggers>
@@ -48,7 +49,7 @@
   <Setter Property="FontSize" Value="13"/>
   <Setter Property="Template"><Setter.Value>
    <ControlTemplate TargetType="ContextMenu">
-    <Border Background="#292D35" BorderThickness="1" BorderBrush="#505661" CornerRadius="5" Padding="4">
+    <Border Background="#2D2E31" BorderThickness="1" BorderBrush="#53565B" CornerRadius="0" Padding="4">
      <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="590"><ItemsPresenter/></ScrollViewer>
     </Border>
    </ControlTemplate>
@@ -58,14 +59,21 @@
   <Setter Property="Foreground" Value="#E9EDF3"/>
   <Setter Property="Template"><Setter.Value>
    <ControlTemplate TargetType="MenuItem">
-    <Border x:Name="row" Padding="12,6" CornerRadius="3" Background="Transparent">
+    <Grid>
+    <Border x:Name="row" Padding="10,5" Background="Transparent">
      <DockPanel>
       <TextBlock DockPanel.Dock="Right" Text="{TemplateBinding InputGestureText}" Foreground="#AFBAC6" Margin="28,0,0,0"/>
       <ContentPresenter ContentSource="Header"/>
      </DockPanel>
     </Border>
+    <Popup x:Name="PART_Popup" Placement="Right" AllowsTransparency="True" Focusable="False" IsOpen="{Binding IsSubmenuOpen,RelativeSource={RelativeSource TemplatedParent}}">
+     <Border Background="#2D2E31" BorderThickness="1" BorderBrush="#636569" Padding="3">
+      <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="540"><ItemsPresenter/></ScrollViewer>
+     </Border>
+    </Popup>
+    </Grid>
     <ControlTemplate.Triggers>
-     <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="row" Property="Background" Value="#40535B"/></Trigger>
+     <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="row" Property="Background" Value="#40515B"/></Trigger>
      <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".45"/></Trigger>
     </ControlTemplate.Triggers>
    </ControlTemplate>
@@ -77,14 +85,14 @@
   <Setter Property="FontFamily" Value="Yu Gothic UI"/><Setter Property="FontSize" Value="13"/>
  </Style>
  <Style TargetType="ScrollBar">
-  <Setter Property="Background" Value="#171A20"/>
+  <Setter Property="Background" Value="#1B1C1E"/>
   <Setter Property="Width" Value="11"/>
   <Setter Property="Template"><Setter.Value>
    <ControlTemplate TargetType="ScrollBar">
     <Border Background="{TemplateBinding Background}" Padding="2">
      <Track x:Name="PART_Track" IsDirectionReversed="True">
       <Track.DecreaseRepeatButton><RepeatButton Focusable="False" Opacity="0" Command="ScrollBar.PageUpCommand"/></Track.DecreaseRepeatButton>
-      <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Border CornerRadius="3" Background="#596170"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+      <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Border CornerRadius="0" Background="#57595D"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
       <Track.IncreaseRepeatButton><RepeatButton Focusable="False" Opacity="0" Command="ScrollBar.PageDownCommand"/></Track.IncreaseRepeatButton>
      </Track>
     </Border>
@@ -99,4 +107,3 @@
  </Style>
 </Application.Resources>
 </Application>
-
