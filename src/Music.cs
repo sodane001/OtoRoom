@@ -116,9 +116,13 @@ public sealed partial class Song
         return origin+(down||within-lower<upper-within?lower:upper);
     }
     [JsonIgnore] public int LastTick => Math.Max(
-        Tracks.SelectMany(t=>t.Items).Select(m=>m.End).DefaultIfEmpty().Max(),
+        Tracks.SelectMany(t=>t.Items).Select(m=>m.ContentEnd).DefaultIfEmpty().Max(),
         Tracks.SelectMany(t=>t.Clips).Select(c=>c.Tick+Ticks(c.Frames)).DefaultIfEmpty().Max());
     [JsonIgnore] public int RequiredBars => Math.Max(1,(LastTick+Bar-1)/Bar);
+    public void FitSongItems()
+    {
+        foreach(var m in Tracks.SelectMany(t=>t.Items).Where(m=>m.WholeSong))m.Span=Duration;
+    }
     public Song Copy() => new(){Bpm=Bpm,Master=Master,Bars=Bars,Numerator=Numerator,Denominator=Denominator,Tracks=Tracks.Select(t=>t.Copy()).ToList(),Materials=Materials.Select(m=>m.Copy()).ToList()};
 
     public static Song Demo()
@@ -220,6 +224,8 @@ public static class MidiIO
         int Scale(long tick)=>checked((int)Math.Round(tick*(double)Beat/f.DeltaTicksPerQuarterNote));
         foreach(var seq in f.Events)
         {
+            var lyrics=seq.OfType<TextEvent>().Where(e=>e.MetaEventType==MetaEventType.Lyric&&e.Data.Length<=512)
+                .GroupBy(e=>e.AbsoluteTime).ToDictionary(g=>g.Key,g=>new Queue<string>(g.Select(e=>VocaloidMidi.Decode(e.Data))));
             foreach(var group in seq.OfType<NoteOnEvent>().Where(e=>e.Velocity>0).GroupBy(e=>e.Channel))
             {
                 var changes=seq.OfType<PatchChangeEvent>().Where(p=>p.Channel==group.Key).OrderBy(p=>p.AbsoluteTime).ToArray();
@@ -242,6 +248,8 @@ public static class MidiIO
                     int at=Scale(e.AbsoluteTime),len=e.OffEvent==null?Beat:Math.Max(1,Scale(e.NoteLength));
                     if(at<0 || at>=song.Limit || len>song.Limit-at)throw new InvalidDataException("512 小節を超えています。");
                     t.Add(at,e.NoteNumber,len,e.Velocity);
+                    if(lyrics.TryGetValue(e.AbsoluteTime,out var queue)&&queue.TryDequeue(out var lyric)&&lyric.Length is >0 and <=128)
+                        t.Notes[^1].Lyric=lyric;
                 }
                 t.ActiveItem=0;song.Tracks.Add(t);
             }

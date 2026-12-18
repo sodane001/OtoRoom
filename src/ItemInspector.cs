@@ -53,7 +53,7 @@ public partial class Studio
         buttons.Put(Btn($"{length/(double)Bar:0.##} 小節　{m.Notes.Count} 音",()=>{
             int min=m.Notes.Select(n=>n.End-m.From).DefaultIfEmpty(1).Max();
             if(Number("アイテムの長さ（tick）",Math.Max(1,length),min,Limit-m.From) is int n)
-                Edit(()=>{m.Tick=m.From;m.Span=n;});
+                Edit(()=>{m.FollowSong=false;m.Tick=m.From;m.Span=n;});
         },$"長さ {length} tick　｜　ノートの終端までを含む範囲で変更",double.NaN,22,Field),margin:1);
         TagEditor(properties,"タグ",m.Tags,v=>m.Tags=v);
         Parameter(properties,new("音量",0,200,100," %"),m.Gain,v=>m.Gain=v,tint);
@@ -74,6 +74,13 @@ public partial class Studio
             line.Put(UI.Drop("調声 ▾",Tuning),Dock.Right);
             line.Put(Label("歌詞",12)).Width=81;
             line.Put(Btn(n.Lyric??"あ",()=>EditLyric(n),"歌詞を変更",double.NaN,22,Field));
+        }
+        else if(!Item.Drums){
+            var lyricRow=noteInspector.Put(new DockPanel{Height=26});
+            lyricRow.Put(Label("歌詞",12)).Width=81;
+            lyricRow.Put(Btn(n.Lyric??"未入力",()=>{
+                if(Prompt("歌詞付き MIDI の歌詞",n.Lyric??"",128)?.Trim() is {} text)Edit(()=>n.Lyric=text.Length>0?text:null);
+            },"VOCALOID7 用の MIDI に含める歌詞を入力",double.NaN,22,Field));
         }
         Parameter(noteInspector,new(Current.Drums?"打楽器":"音程",0,127,60),n.Pitch,p=>n.Pitch=p,Current.Tint,p=>KeyName(p,Current.Drums));
         Parameter(noteInspector,new("ベロシティ",1,127,DefaultVel),n.Velocity,v=>n.Velocity=v,Current.Tint);

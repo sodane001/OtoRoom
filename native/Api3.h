@@ -9,6 +9,7 @@
 #include "pluginterfaces/vst/ivstmessage.h"
 #include "pluginterfaces/vst/ivstparameterchanges.h"
 #include "pluginterfaces/vst/ivstprocesscontext.h"
+#include "pluginterfaces/vst/ivsttransportcontrol.h"
 #include "pluginterfaces/vst/ivstevents.h"
 
 namespace api3 {
@@ -45,7 +46,7 @@ template<class I> void drop(I*& p){if(p)p->release();p=nullptr;}
     uint32 PLUGIN_API release() override{auto n=--refs;if(n==0)delete this;return n;}
 struct Stream final:IBStream {
     STATIC_INTERFACE(IBStream)
-    Bytes data;int64 cursor=0;
+    Bytes data;int64 cursor=0;bool overflow=false;
     Stream()=default;
     explicit Stream(Bytes bytes):data(std::move(bytes)){}
     tresult PLUGIN_API read(void* buf,int32 count,int32* read) override{
@@ -57,7 +58,8 @@ struct Stream final:IBStream {
     }
     tresult PLUGIN_API write(void* buf,int32 count,int32* written) override{
         if(written)*written=0;
-        if(!buf||count<0||cursor+count>room::Payload)return kInvalidArgument;
+        if(cursor+count>room::Payload){overflow=true;return kInvalidArgument;}
+        if(!buf||count<0)return kInvalidArgument;
         if(cursor+count>(int64)data.size())data.resize(cursor+count);
         if(count)memcpy(data.data()+cursor,buf,count);
         cursor+=count;if(written)*written=count;return kResultOk;

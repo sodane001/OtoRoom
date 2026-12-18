@@ -95,7 +95,7 @@ public partial class Studio
         foreach(var btn in new[]{gridBtn,lenBtn}){btn.Width=72;btn.Height=23;btn.Background=B(Field);}
         r.Put(HintFor(Btn("＋ コード",Chord,"コードを挿入"),"chord"),margin:5);
         ZoomButtons(r,Roll);
-        var piano=new DockPanel();piano.Put(VoiceControls(true),Dock.Top);piano.Put(Roll);
+        var piano=new DockPanel();piano.Put(VoiceControls(true),Dock.Top);piano.Put(VocaloidRollBar(),Dock.Top);piano.Put(Roll);
         Workspace.AddPanel("roll","ピアノロール","\uE8F1",WithTools(piano,r),Row());
         var inspect=new ScrollViewer{Content=properties,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false};
         Workspace.AddPanel("track","プロパティ","\uE9E9",inspect,Row());

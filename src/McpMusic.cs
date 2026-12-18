@@ -68,6 +68,7 @@ public partial class Studio
         var voice=VoiceLibrary.All.FirstOrDefault(v=>v.Id==singer);
         if(kind=="voice")Require(voice!=null,"Singer is not registered");
         void Change(){
+            if(m.Span!=length)m.FollowSong=false;
             m.Move(start);m.Tick=start;m.Span=length;m.Name=name;m.Tags=tags;
             m.Gain=gain;m.Pan=pan;m.Mute=a.Flag("mute",m.Mute);m.ViewColor=color;
             if(a.ContainsKey("light"))m.ViewLight=a.Flag("light");
@@ -161,7 +162,7 @@ public partial class Studio
     {
         FocusTarget(a);
         int tick=a.Int("tick",PositionTick,0,Limit-1);
-        if(op=="lyrics"){Require(AssignLyrics(a.Str("lyrics",null,8000))>0,"Select a singing item with notes");return;}
+        if(op=="lyrics"){Require(AssignLyrics(a.Str("lyrics",null,8000))>0,"Select a melodic item with notes");return;}
         int length=a.Int("length",Math.Min(Bar,Limit-tick),1,Limit-tick),root=a.Int("pitch",60,0,127);
         var offsets=a["intervals"]?.AsArray().Select(v=>v!.GetValue<int>()).ToArray()??[0,4,7];
         Require(offsets.Length is >0 and <=128&&offsets.All(x=>x>=-root&&x<=127-root),"Chord outside range");

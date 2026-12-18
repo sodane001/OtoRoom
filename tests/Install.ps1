@@ -9,7 +9,7 @@ $exe = Join-Path $dest 'OtoRoom.exe'
 $uninstaller = Join-Path $dest 'unins000.exe'
 if (!(Test-Path -LiteralPath $exe) -or !(Test-Path -LiteralPath $uninstaller)) { throw 'Missing installer payload' }
 try {
-    foreach ($file in 'OtoRoom.exe','OtoRoom.dll','OtoRoom.VstHost.exe','OtoRoom.Video.exe','VST サンプル\RoomKeys.vst3\Contents\x86_64-win\RoomKeys.vst3','VST サンプル\RoomDrive.dll','VST サンプル\RoomTrim.vst3\Contents\x86_64-win\RoomTrim.vst3','licenses\VST3.txt','coreclr.dll','PresentationFramework.dll','NAudio.WinMM.dll','NLayer.dll','licenses\NAudio.txt','licenses\NLayer.txt','licenses\Bravura.txt','Fonts\Bravura.otf','README.md') {
+    foreach ($file in 'VOCALOID7 サンプル\ひかりのつぶ.mid','VOCALOID7 サンプル\ひかりのつぶ - 伴奏.otoroom','VOCALOID7 サンプル\使い方.txt','OtoRoom.exe','OtoRoom.dll','OtoRoom.VstHost.exe','OtoRoom.Video.exe','VST サンプル\RoomKeys.vst3\Contents\x86_64-win\RoomKeys.vst3','VST サンプル\RoomDrive.dll','VST サンプル\RoomTrim.vst3\Contents\x86_64-win\RoomTrim.vst3','licenses\VST3.txt','coreclr.dll','PresentationFramework.dll','NAudio.WinMM.dll','NLayer.dll','licenses\NAudio.txt','licenses\NLayer.txt','licenses\Bravura.txt','Fonts\Bravura.otf','README.md') {
         if ((Get-FileHash -LiteralPath (Join-Path $dest $file)).Hash -ne (Get-FileHash -LiteralPath (Join-Path 'build/OtoRoom' $file)).Hash) { throw "Checksum mismatch $file" }
     }
     Write-Output 'OK   installer files and self-contained .NET'

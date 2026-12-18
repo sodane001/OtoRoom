@@ -96,7 +96,7 @@ static void run(const wstring& name,HANDLE parent){
     std::unique_ptr<Plugin> fx;
     std::thread worker;
     try{
-        if(bus->protocol!=5)fail("Host protocol mismatch");
+        if(bus->protocol!=6)fail("Host protocol mismatch");
         auto init=Packet::input();
         auto path=wide(init.str());auto key=init.str();auto state=init.bytes();
         if(path.size()<5)fail("Invalid file");
@@ -134,6 +134,7 @@ static void run(const wstring& name,HANDLE parent){
                     case 4:reply.put(fx->open(in.get<int>()!=0)?1:0);break;
                     case 5:fx->close();break;
                     case 6:running=false;break;
+                    case 9:fx->renderMode(in.get<int>()!=0);break;
                     case 7:{
                         unsigned id=in.get<unsigned>();
                         reply.str(fx->display(id,normal(in.get<double>())));break;

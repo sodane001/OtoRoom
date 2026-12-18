@@ -71,6 +71,7 @@ public partial class Studio
             foreach(var n in b.Notes.Where(n=>n.Tick<at)){n.Length=n.End-at;n.Tick=at;}
             a.Notes.RemoveAll(n=>n.Tick>=at);
             foreach(var n in a.Notes.Where(n=>n.End>at))n.Length=at-n.Tick;
+            a.FollowSong=b.FollowSong=false;
             a.Tick=start;a.Span=at-start;b.Tick=at;b.Span=end-at;
             Current.Items.Insert(++Current.ActiveItem,b);Selected.Clear();ItemFocus=true;
         });

@@ -35,12 +35,12 @@ public partial class Studio
         });
         CloseEffectsList();ChooseEffect(fx,Prefs.AutoPanel&&op=="add");
     }
-    async Task McpPlugin(string op,JsonObject a)
+    async Task McpPlugin(string op,JsonObject a,CancellationToken token)
     {
         FocusTarget(a,true);
         if(op=="attach"){
             var reg=Catalog.Find(a.Str("id",null,256))??throw new ArgumentException("Choose a plug-in registered in OtoRoom");
-            Require(await UseVst(reg,a.Flag("duplicate"),false)!=null,"Cannot start plug-in");return;
+            Require(await UseVst(reg,a.Flag("duplicate"),false,token)!=null,"Cannot start plug-in");return;
         }
         var f=a.ContainsKey("effect")?Chain[a.Id("effect",Chain.Count)]:ClipSelection==null?Item.Generator:null;
         if(f?.External==null)throw new ArgumentException("Select an external instrument or effect");
@@ -95,7 +95,7 @@ public partial class Studio
     void McpSong(string op,JsonObject a)
     {
         if(op is "new" or "demo" or "voiceDemo"){
-            FlushVst();Require(saved==revision,"Save the current project first");
+            Require(FlushVst(),CaptureIssue);Require(saved==revision,"Save the current project first");
             if(op=="voiceDemo")OpenVoiceDemo();else New(op=="demo");return;
         }
         int n=a.Int("numerator",Song.Numerator,1,16),d=a.Int("denominator",Song.Denominator,2,16);
@@ -140,6 +140,7 @@ public partial class Studio
         if(a.ContainsKey("gesture")){
             Require(AssignShortcut(command.Id,a.Str("gesture"),out var why),why);return;
         }
+        Require(command.Id is not ("vocaloid7" or "vocaloid7Guide" or "vocaloid7Lyrics" or "vocaloid7Midi"),"Use otoroom_plugin with the registered instrument id, otoroom_compose lyrics or otoroom_file vocalMidi");
         Require(command.Id is not ("new" or "open" or "save" or "saveAs" or "import" or "materials" or "midiIn" or "midiOut" or "export" or "video" or "ustIn" or "ustOut"),"Use otoroom_song or otoroom_file");
         command.Execute();
     }

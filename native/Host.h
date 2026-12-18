@@ -30,15 +30,21 @@ struct Shared {
     int cmd,result,size,protocol;
     int count,audioStatus,bpm,num,den,frame,reset,editor;
     volatile LONG revision;
-    int last,latency,reserved;
+    int last,latency,stopped;
     wchar_t error[512];
     int64_t editorHandle;
-    char padding[4096-64-1024-8];
+    int sequencer;
+    volatile LONG transportAction;
+    double transportQuarter;
+    int allowTransport;
+    char padding[4096-1116];
     float samples[Block*2];
     uint8_t payload[Payload];
     int eventCount,offline;
     MidiMessage midi[MaxEvents];
 };
+static_assert(offsetof(Shared,transportAction)==1100 && offsetof(Shared,transportQuarter)==1104 && offsetof(Shared,allowTransport)==1112);
+static_assert(offsetof(Shared,stopped)==60 && offsetof(Shared,sequencer)==1096);
 static_assert(offsetof(Shared,editorHandle)==1088 && offsetof(Shared,samples)==4096 && offsetof(Shared,payload)==8192);
 static_assert(offsetof(Shared,midi)==8192+Payload+8 && sizeof(MidiMessage)==16);
 extern Shared* bus;
@@ -113,6 +119,7 @@ struct Plugin {
     virtual std::vector<Description> list()=0;
     virtual void start(const string& key,const Bytes& state)=0;
     virtual void process(int samples,bool reset)=0;
+    virtual void renderMode(bool){}
     virtual bool hasUI()=0;
     virtual bool attach()=0;
     virtual void detach()=0;

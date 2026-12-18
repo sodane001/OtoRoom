@@ -2,6 +2,13 @@ namespace OtoRoom;
 
 public sealed partial class Song
 {
+    public static Song VocaloidBacking()
+    {
+        var song=VoiceDemo();
+        var guide=song.Tracks[0];
+        guide.Name="歌詞見本（消音）";guide.Mute=true;guide.Tags="歌詞 見本";
+        return song;
+    }
     // An original 8-bar example using only the internal singing source and instruments.
     public static Song VoiceDemo()
     {

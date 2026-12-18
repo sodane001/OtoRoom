@@ -55,7 +55,7 @@ static string keyFor(const TUID cid){
     return key;
 }
 
-struct Modern final:Plugin,IHostApplication,IComponentHandler,IComponentHandler2,IPlugFrame {
+struct Modern final:Plugin,IHostApplication,IComponentHandler,IComponentHandler2,IPlugFrame,ITransportControl {
     using Term=bool(*)();
     Term exitModule=nullptr;
     IPluginFactory* factory=nullptr;
@@ -77,7 +77,7 @@ struct Modern final:Plugin,IHostApplication,IComponentHandler,IComponentHandler2
     Changes incoming,outgoing;
     NoteEvents notes;
     EmptyEvents events;
-    bool generator=false,acceptsNotes=false;
+    bool generator=false,acceptsNotes=false,rendering=false;
     Channels input,output;
     FUnknown* context(){return static_cast<IHostApplication*>(this);}
     uint32 PLUGIN_API addRef() override{return 2;}
@@ -88,6 +88,7 @@ struct Modern final:Plugin,IHostApplication,IComponentHandler,IComponentHandler2
         if(eq(id,FUnknown_iid)||eq(id,IHostApplication_iid))*ptr=static_cast<IHostApplication*>(this);
         if(eq(id,IComponentHandler_iid))*ptr=static_cast<IComponentHandler*>(this);
         if(eq(id,IComponentHandler2_iid))*ptr=static_cast<IComponentHandler2*>(this);
+        if(eq(id,ITransportControl_iid)&&bus->allowTransport)*ptr=static_cast<ITransportControl*>(this);
         if(eq(id,IPlugFrame_iid))*ptr=static_cast<IPlugFrame*>(this);
         if(!*ptr)return kNoInterface;
         addRef();return kResultOk;
@@ -106,7 +107,32 @@ struct Modern final:Plugin,IHostApplication,IComponentHandler,IComponentHandler2
     }
     tresult PLUGIN_API endEdit(ParamID) override{dirty();return kResultOk;}
     tresult PLUGIN_API setDirty(TBool state) override{if(state)dirty();return kResultOk;}
-    tresult PLUGIN_API requestOpenEditor(FIDString) override{return kResultFalse;}
+    // The editor may request transport changes from its UI thread. OtoRoom
+    // accepts them on its own dispatcher, never from an audio callback.
+    tresult PLUGIN_API isActionSupported(int32 action) override{
+        return bus->allowTransport&&!rendering&&action>=Locate&&action<=PlaybackStopAndLocate?kResultOk:kResultFalse;
+    }
+    tresult queueTransport(int action,double position){
+        if(!bus->allowTransport||rendering||InterlockedCompareExchange(&bus->transportAction,-1,0)!=0)return kResultFalse;
+        bus->transportQuarter=position;
+        InterlockedExchange(&bus->transportAction,action+1);return kResultOk;
+    }
+    tresult PLUGIN_API requestAction(int32 action,TransportPosition* position) override{
+        if(isActionSupported(action)!=kResultOk)return kResultFalse;
+        double q=0;
+        if(action==Locate||action==LocateAndPlaybackStart||action==PlaybackStopAndLocate){
+            if(!position)return kInvalidArgument;
+            if(position->type==TransportPositionType::Samples)q=position->samples*double(bus->bpm)/(60.*Rate);
+            else if(position->type==TransportPositionType::QuarterNotes)q=position->quarterNotes;
+            else return kInvalidArgument;
+            if(!std::isfinite(q)||q<0||q>1e6)return kInvalidArgument;
+        }
+        return queueTransport(action,q);
+    }
+    tresult PLUGIN_API requestOpenEditor(FIDString name) override{
+        if(name&&strcmp(name,ViewType::kEditor)!=0)return kResultFalse;
+        return queueTransport(16,0);
+    }
     tresult PLUGIN_API startGroupEdit() override{return kResultOk;}
     tresult PLUGIN_API finishGroupEdit() override{dirty();return kResultOk;}
     tresult PLUGIN_API restartComponent(int32 flags) override{
@@ -215,7 +241,8 @@ struct Modern final:Plugin,IHostApplication,IComponentHandler,IComponentHandler2
         if(!state.empty()){
             if(stored.get<int>()!=3)fail("Incompatible VST3 state");
             component.data=stored.bytes();controller.data=stored.bytes();
-            if(!component.data.empty())comp->setState(&component);
+            if(!component.data.empty()&&comp->setState(&component)!=kResultOk&&bus->sequencer)
+                fail("VOCALOID7 が保存済みのシーケンスを復元できませんでした。");
         }else if(ctrl)comp->getState(&component);
         if(ctrl){
             component.cursor=0;if(!component.data.empty())ctrl->setComponentState(&component);
@@ -291,7 +318,11 @@ struct Modern final:Plugin,IHostApplication,IComponentHandler,IComponentHandler2
         sync();
         std::lock_guard guard(processLock);
         Stream processor,controller;
-        comp->getState(&processor);if(ctrl)ctrl->getState(&controller);
+        auto ok=comp->getState(&processor);if(ctrl)ctrl->getState(&controller);
+        if(processor.overflow||controller.overflow||processor.data.size()+controller.data.size()+16>Payload)
+            fail("プラグインのデータが 8 MB を超えています。専用画面で別途保存してください。");
+        if(bus->sequencer&&ok!=kResultOk&&controller.data.empty())
+            fail("VOCALOID7 のシーケンスを取得できません。エディターの処理が完了してから再試行してください。");
         Packet p;p.put(3);p.blob(processor.data);p.blob(controller.data);
         int count=0;
         for(auto& i:infos)if(!(i.flags&ParameterInfo::kIsReadOnly))count++;
@@ -300,6 +331,23 @@ struct Modern final:Plugin,IHostApplication,IComponentHandler,IComponentHandler2
             p.put(i.id);p.put(normal(ctrl->getParamNormalized(i.id)));
         }
         return p.data;
+    }
+    // setupProcessing must run on the main thread while the processor is inactive.
+    void renderMode(bool offline) override{
+        std::lock_guard guard(processLock);
+        if(rendering==offline)return;
+        proc->setProcessing(false);playing=false;
+        comp->setActive(false);active=false;
+        ProcessSetup setup{offline?kOffline:kRealtime,kSample32,Block,Rate};
+        auto ok=proc->setupProcessing(setup)==kResultOk;
+        if(!ok&&offline){
+            setup.processMode=kRealtime;
+            if(proc->setupProcessing(setup)!=kResultOk)fail("Cannot restore real-time VST3 processing");
+        }else if(!ok)fail("Cannot restore real-time VST3 processing");
+        if(comp->setActive(true)!=kResultOk)fail("VST3 reactivation failed");
+        active=true;proc->setProcessing(true);playing=true;
+        rendering=ok&&offline;bus->latency=(int)proc->getLatencySamples();
+        if(!ok)fail("オフライン処理に対応していません。専用画面から WAV を書き出してください。");
     }
     void process(int n,bool reset) override{
         std::lock_guard guard(processLock);
@@ -319,15 +367,16 @@ struct Modern final:Plugin,IHostApplication,IComponentHandler,IComponentHandler2
             }
         }
         ProcessContext clock{};
-        clock.state=ProcessContext::kPlaying|ProcessContext::kTempoValid|ProcessContext::kTimeSigValid|
+        clock.state=ProcessContext::kTempoValid|ProcessContext::kTimeSigValid|
                     ProcessContext::kProjectTimeMusicValid|ProcessContext::kBarPositionValid;
+        if(!bus->stopped)clock.state|=ProcessContext::kPlaying;
         clock.sampleRate=Rate;clock.projectTimeSamples=bus->frame;clock.tempo=bus->bpm;
         clock.timeSigNumerator=bus->num;clock.timeSigDenominator=bus->den;
         clock.projectTimeMusic=clock.projectTimeSamples*clock.tempo/(60.*Rate);
         double beats=4.*bus->num/bus->den;
         clock.barPositionMusic=std::floor(clock.projectTimeMusic/beats)*beats;
         ProcessData block;
-        block.numSamples=n;block.processMode=kRealtime;block.symbolicSampleSize=kSample32;
+        block.numSamples=n;block.processMode=rendering?kOffline:kRealtime;block.symbolicSampleSize=kSample32;
         block.numInputs=(int)input.buses.size();block.inputs=input.buses.data();
         block.numOutputs=(int)output.buses.size();block.outputs=output.buses.data();
         block.processContext=&clock;block.inputParameterChanges=&incoming;block.outputParameterChanges=&outgoing;

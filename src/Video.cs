@@ -20,7 +20,7 @@ public partial class Studio
     public async Task WriteMovie(string path,CancellationToken token=default)
     {
         if(loading!=null||rendering!=null)throw new InvalidOperationException("別の処理が実行中です。");
-        FlushVst();
+        if(!FlushVst())throw new IOException(CaptureIssue);
         var song=Song.Copy();
         var catalog=Audio.Plugins.Catalog.Copy();
         var options=JsonSerializer.Deserialize<Preferences>(JsonSerializer.Serialize(Prefs))!;
@@ -45,9 +45,9 @@ public partial class Studio
         }
         try
         {
-            await Task.Run(async ()=>{
+            await RenderWithEditors(song,editors=>Task.Run(async ()=>{
                 using var synth=new Synth();
-                synth.SetupExport(song,catalog,cancel);
+                synth.SetupExport(song,catalog,cancel,editors);
                 var args=new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,"OtoRoom.Video.exe")){
                     UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardError=true
                 };
@@ -87,7 +87,7 @@ public partial class Studio
                 {
                     if(!proc.HasExited){proc.Kill();proc.WaitForExit();}
                 }
-            },cancel);
+            },cancel));
             cancel.ThrowIfCancellationRequested();
             File.Move(tmp,path,true);
             await Dispatcher.InvokeAsync(()=>Status("ピアノロールビューを保存しました　"+path));

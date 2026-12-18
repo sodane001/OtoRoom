@@ -91,7 +91,9 @@ public partial class Studio
             desc.Put(Label("分類",11,Muted)).Width=56;
             string details=Item.Generator!=null?"VST3 インストゥルメント":Item.Vocal?"UTAU 歌声アイテム":Instruments.All[t.Sound].Category+"   "+string.Join("  ",Tags(Library.Labels.GetValueOrDefault("i."+t.Sound,"")+" "+Instruments.All[t.Sound].Keywords).Take(4).Select(tag=>"#"+tag));
             desc.Put(Label(details,11,Muted)).ToolTip=details;
-            if(Item.Generator is {} vst)AddVstEditorButton(properties,vst);
+            if(Item.Generator is {} vst){
+                if(Vocaloid7.IsEditor(vst))VocaloidProperties(vst);else AddVstEditorButton(properties,vst);
+            }
             if(Item.Vocal){
                 var vocal=properties.Put(new UniformGrid{Columns=2,Height=28});
                 vocal.Put(UI.Drop("歌声音源 ▾",SingerMenu),margin:1);

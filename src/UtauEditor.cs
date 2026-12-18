@@ -141,10 +141,10 @@ public partial class Studio
     }
     public int AssignLyrics(string value)
     {
-        if(!Item.Vocal||ClipSelection!=null)return 0;
+        if(Item.Drums||ClipSelection!=null)return 0;
         var notes=(Selected.Count==0?Item.Notes.AsEnumerable():Selected).OrderBy(n=>n.Tick).ThenBy(n=>n.Pitch).ToArray();
         if(notes.Length==0){Status("先に歌わせたい音の高さにノートを入力してください。");return 0;}
-        string[] lyrics=Selected.Count==1&&value.Trim().Length>0&&VoiceLibrary.Get(Item.Singer)?.Resolve(value.Trim(),notes[0].Pitch)!=null?[value.Trim()]:Kana.Split(value);
+        string[] lyrics=Item.Vocal&&Selected.Count==1&&value.Trim().Length>0&&VoiceLibrary.Get(Item.Singer)?.Resolve(value.Trim(),notes[0].Pitch)!=null?[value.Trim()]:Kana.Split(value);
         if(lyrics.Length==0)return 0;
         if(Selected.Count==1&&lyrics.Length>1)notes=Item.Notes.OrderBy(n=>n.Tick).ThenBy(n=>n.Pitch).SkipWhile(n=>n!=notes[0]).ToArray();
         int count=Math.Min(notes.Length,lyrics.Length);

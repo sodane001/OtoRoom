@@ -93,6 +93,10 @@ static class McpChecks
             await Call("notes",new{action="add",notes=new[]{new{tick=24,pitch=66,length=72},new{tick=96,pitch=68,length=72}}});
             await Call("compose",new{action="lyrics",lyrics="み く"});
             Check(s.Item.Notes[1].Lyric=="く","MCP singing editor");
+            await Call("file",new{action="vocalMidi",name="VOCALOID.mid"});
+            Check(MidiIO.Read(Path.Combine(folder,"VOCALOID.mid")).Tracks[0].Notes[1].Lyric=="く","MCP lyric MIDI handoff to VOCALOID7");
+            await Call("file",new{action="vocalMidi",name="VOCALOID.mid"},true);
+            await Call("command",new{id="vocaloid7"},true);
             await Call("file",new{action="import",name="Input.wav"});
             await Call("material",new{action="place",material=0,tick=0});
             await Call("audio",new{action="edit",clip=0,pan=68,gain=85});

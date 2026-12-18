@@ -142,6 +142,10 @@ public partial class Studio
             Add("roll."+tool,"モード　"+PianoRoll.ToolTitle(tool),"D"+((int)tool+1),()=>{if(!Workspace.IsCurrent("roll")&&(!Item.Vocal||!Workspace.IsCurrent("utau")))Workspace.Activate("roll");SetRollTool(captured);});
         }
         section="ウィンドウ";
+        Add("vocaloid7","VOCALOID7 Editor に接続・表示","",StartVocaloid7);
+        Add("vocaloid7Guide","VOCALOID7 接続ガイド","",()=>Vocaloid7Guide());
+        Add("vocaloid7Lyrics","メロディに歌詞を流し込む","",VocaloidLyrics);
+        Add("vocaloid7Midi","VOCALOID7 用に歌詞付き MIDI を保存","",VocaloidMelody);
         Add("vocalGuide","ボーカロイド接続ガイド","",VocaloidGuide);
         Add("mcp","MCP 接続","Shift+F10",()=>Workspace.Activate("mcp"));
         Add("utau","UTAU エディター","F10",()=>Workspace.Activate("utau"));

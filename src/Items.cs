@@ -9,6 +9,9 @@ public sealed class MusicItem
     public string Tags {get;set;}="";
     public int Tick {get;set;}
     public int Span {get;set;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public bool FollowSong {get;set;}
+    [JsonIgnore] public bool WholeSong=>FollowSong&&Tick==0&&Vocaloid7.IsEditor(Generator);
+    [JsonIgnore] internal int ContentEnd=>WholeSong?Notes.Select(n=>n.End).DefaultIfEmpty().Max():End;
     public int Gain {get;set;}=100;
     public int Pan {get;set;}
     public int Sound {get;set;}
@@ -36,6 +39,7 @@ public sealed class MusicItem
     }
     public void Move(int time){
         int delta=time-From;
+        if(delta!=0)FollowSong=false;
         Tick=Span==0?time:Tick+delta;
         foreach(var n in Notes)n.Tick+=delta;
     }

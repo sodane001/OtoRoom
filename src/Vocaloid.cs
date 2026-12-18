@@ -14,14 +14,27 @@ public partial class Studio
     }
     ContextMenu VocaloidMenu()
     {
-        var m=MenuOf(("初音ミクなどの接続ガイド…",ShortcutText("vocalGuide"),VocaloidGuide),
+        var m=MenuOf((VocaloidAction,ShortcutText("vocaloid7"),StartVocaloid7),
+            ("VOCALOID7 の接続ガイド…",ShortcutText("vocaloid7Guide"),()=>Vocaloid7Guide()),
+            ("歌詞付き MIDI を書き出す…",ShortcutText("vocaloid7Midi"),VocaloidMelody),
+            ("歌詞を流し込む…",ShortcutText("vocaloid7Lyrics"),ClipSelection==null&&!Item.Drums&&Item.Notes.Count>0?VocaloidLyrics:null),
+            ("-","",null),("初音ミクなどの接続ガイド…",ShortcutText("vocalGuide"),VocaloidGuide),
             ("VST3 音源ファイルを登録…","",()=>ChooseVst(false,true)),("VST3 音源フォルダーを登録…","",()=>ChooseVst(true,true)));
+        ((MenuItem)m.Items[0]).Header=Pair("\uE968",VocaloidAction,Accent);
+        ((MenuItem)m.Items[0]).ToolTip=VocaloidReady?"接続中のトラックと専用画面を開きます。":"VOCALOID7VSTi.vst3 を検出して曲頭から接続します。";
+        ((MenuItem)m.Items[2]).ToolTip="選択ノート、アイテムまたはトラックの歌詞・音程・タイミングを VOCALOID7 用に保存";
+        if(File.Exists(DemoMidiPath)){
+            var sample=new MenuItem{Header="サンプル「ひかりのつぶ」"};
+            var backing=new MenuItem{Header="伴奏を開く"};backing.Click+=(_,_)=>VocaloidDemo();sample.Items.Add(backing);
+            var copy=new MenuItem{Header="歌詞付き MIDI のパスをコピー",ToolTip=DemoMidiPath};copy.Click+=(_,_)=>CopyVocaloidExample();sample.Items.Add(copy);
+            m.Items.Insert(4,sample);
+        }
         if(Directory.Exists(DemoKeysPath)){
             var test=new MenuItem{Header="付属音源 Room Keys で接続を試す",ToolTip="選択した楽器アイテムの音を付属のキーボードに変更します。歌声・外部音源・音声の場合は新規追加します。"};
             test.Click+=async(_,_)=>await TryKeys();m.Items.Add(test);
         }
         m.Items.Add(new Separator());
-        if(ClipSelection==null&&Item.Generator is {} instrument){
+        if(ClipSelection==null&&Item.Generator is {} instrument&&!Vocaloid7.IsEditor(instrument)){
             var current=new MenuItem{Header="専用画面を開く　"+instrument.Info.Name};
             current.Click+=async(_,_)=>await ShowVst(instrument);m.Items.Add(current);
             var controls=new MenuItem{Header="公開パラメーターを表示"};
@@ -29,17 +42,18 @@ public partial class Studio
             m.Items.Add(new Separator());
         }
         var entries=Catalog.Items.Where(r=>r.Instrument).ToArray();
-        if(entries.Length==0)m.Items.Add(new MenuItem{Header="VST3 音源は未登録です",IsEnabled=false});
-        else {
+        if(entries.Length>0){
             var extra=new MenuItem{Header="新しいアイテムとして追加"};
             var remove=new MenuItem{Header="登録を解除"};
             foreach(var r in entries){
+                var forget=new MenuItem{Header=r.Name};forget.Click+=(_,_)=>Unregister(r);remove.Items.Add(forget);
+                if(Vocaloid7.IsEditor(r))continue;
                 var k=new MenuItem{Header=r.Name,InputGestureText=ClipSelection==null&&Item.Generator?.External?.Id==r.Id?"✓":"適用",ToolTip=r.Vendor+"　"+r.Path};
                 k.Click+=async(_,_)=>await UseVst(r);m.Items.Add(k);
                 var create=new MenuItem{Header=r.Name};create.Click+=async(_,_)=>await UseVst(r,true);extra.Items.Add(create);
-                var forget=new MenuItem{Header=r.Name};forget.Click+=(_,_)=>Unregister(r);remove.Items.Add(forget);
             }
-            m.Items.Add(extra);m.Items.Add(remove);
+            if(extra.Items.Count>0)m.Items.Add(extra);
+            m.Items.Add(remove);
         }
         m.Items.Add(new Separator());
         var singer=new MenuItem{Header="UTAU エディター",InputGestureText=ShortcutText("utau")};
@@ -51,6 +65,7 @@ public partial class Studio
         var panel=new StackPanel{Margin=new(20,15,20,17)};
         panel.Put(Label("初音ミクなどの歌声音源を使う",18,Ink,true)).Margin=new(0,0,0,4);
         panel.Put(Label("Windows x64　・　VST3 インストゥルメント",12,Accent));
+        panel.Put(Btn("VOCALOID7 Editor の接続ガイドを開く　›",()=>act(()=>Vocaloid7Guide()),null,double.NaN,30,"#2A645C")).Margin=new(0,8,0,0);
         void Step(string title,string body){
             panel.Put(Label(title,13.5,Ink,true)).Margin=new(0,14,0,4);
             var text=panel.Put(Label(body,12.5,Muted));text.TextWrapping=TextWrapping.Wrap;text.LineHeight=20;

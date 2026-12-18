@@ -9,6 +9,25 @@ public sealed class VstRack:IDisposable
     readonly Dictionary<Effect,VstSession> running=[];
     readonly Dictionary<Effect,string> unavailable=[];
     readonly Dictionary<Effect,int> lastRevision=[];
+    readonly HashSet<VstSession> borrowed=[];
+    internal void Borrow(IReadOnlyDictionary<Effect,VstSession>? editors)
+    {
+        if(editors==null)return;
+        foreach(var (fx,session) in editors){borrowed.Add(session);Attach(fx,session);}
+    }
+    void Release(VstSession session)
+    {
+        if(!borrowed.Remove(session)){session.Dispose();return;}
+        if(session.Offline)try{session.RenderMode(false);}catch(Exception){/* fault is surfaced by WatchVst */}
+        session.ReadTransport();session.EnableTransport(true);
+    }
+    internal static bool Muted(Song song,Effect target)
+    {
+        if(!target.Enabled||target.Mix==0)return true;
+        bool solo=song.Tracks.Any(t=>t.Solo);
+        return !song.Tracks.Any(t=>!t.Mute&&t.Volume>0&&(!solo||t.Solo)&&
+            t.Items.Any(m=>m.Generator==target&&!m.Mute&&m.Gain>0));
+    }
     public IReadOnlyDictionary<Effect,VstSession> Sessions=>running;
     public static IEnumerable<Effect> Effects(Song song)=>song.Tracks
         .SelectMany(t=>t.Items.SelectMany(m=>m.Generator==null?m.Effects:m.Effects.Prepend(m.Generator)).Concat(t.Clips.SelectMany(c=>c.Effects))).Where(f=>f.External!=null).Distinct();
@@ -46,6 +65,7 @@ public sealed class VstRack:IDisposable
     public void Attach(Effect fx,VstSession session)
     {
         unavailable.Remove(fx);
+        if(Vocaloid7.IsEditor(fx))session.EnableTransport(!Offline);
         running.Add(fx,session);lastRevision[fx]=session.Revision;
     }
     public void Prepare(Song song,CancellationToken token=default)
@@ -53,17 +73,22 @@ public sealed class VstRack:IDisposable
         foreach(var fx in Effects(song))
         {
             token.ThrowIfCancellationRequested();
-            if(Offline&&(!fx.Enabled||fx.Mix==0))continue;
+            if(Offline&&(!fx.Enabled||fx.Mix==0||Vocaloid7.IsEditor(fx)&&Muted(song,fx)))continue;
             if(!running.ContainsKey(fx)&&!unavailable.ContainsKey(fx))
             {
                 var patch=fx.External!;
                 var reg=Catalog.Find(patch.Id);
                 if(reg==null)unavailable[fx]="未登録です。ファイルから同じ VST を読み込んでください。";
+                // Undo, duplication and inspector changes run on the UI thread.
+                // Only an explicit Connect, Open or export may wait for the vendor dialog.
+                else if(!Offline&&!token.CanBeCanceled&&Vocaloid7.IsEditor(reg))
+                    unavailable[fx]="ボーカロイド → VOCALOID7 Editor に接続 から再接続できます。";
                 else try{Attach(fx,VstSession.Start(reg,patch,token));}
                 catch(Exception ex)when(ex is not OperationCanceledException){unavailable[fx]=ex.Message;}
             }
             if(Get(fx) is {} host)
             {
+                if(Offline&&Vocaloid7.IsEditor(fx)&&!host.Offline)host.RenderMode(true);
                 host.Bpm=song.Bpm;host.Numerator=song.Numerator;host.Denominator=song.Denominator;host.Offline=Offline;
             }
         }
@@ -76,7 +101,7 @@ public sealed class VstRack:IDisposable
     }
     public void Detach(Effect fx)
     {
-        if(running.Remove(fx,out var host))host.Dispose();
+        if(running.Remove(fx,out var host))Release(host);
         lastRevision.Remove(fx);unavailable.Remove(fx);
     }
     public void Retry(string id)
@@ -96,7 +121,7 @@ public sealed class VstRack:IDisposable
     }
     public void Dispose()
     {
-        foreach(var host in running.Values)host.Dispose();
+        foreach(var host in running.Values)Release(host);
         running.Clear();unavailable.Clear();lastRevision.Clear();
     }
 }

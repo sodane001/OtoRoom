@@ -67,7 +67,7 @@ static class Smoke
             if(args.Contains("sdk")){VstChecks.Sdk(args[1]);return 0;}
             if(args.Contains("vst")){VstChecks.Core();return 0;}
             if(args.Contains("media")){RouteChecks.Media("checks/formats");return 0;}
-            if(!args.Contains("ui")&&!args.Contains("preview")&&!args.Contains("video")&&!args.Contains("extended")&&!args.Contains("mcp")){VstChecks.Core();CoreChecks.Run(args);}
+            if(!args.Contains("vocaloid7")&&!args.Contains("ui")&&!args.Contains("preview")&&!args.Contains("video")&&!args.Contains("extended")&&!args.Contains("mcp")){VstChecks.Core();CoreChecks.Run(args);}
             if(args.Contains("core"))return 0;
             var app=new App();app.InitializeComponent();
             Art();
@@ -102,6 +102,10 @@ static class Smoke
                 target.RaiseEvent(ev);Assert(ev.Handled,"key "+key);
             }
             Layout();
+            if(args.Contains("vocaloid7")){
+                SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(studio.Dispatcher));
+                VocaloidChecks.Run(studio,Layout,args.Contains("scan"));studio.Close();return 0;
+            }
             if(args.Contains("mcp")){
                 SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(studio.Dispatcher));
                 ExtendedChecks.Pump(McpChecks.Run(studio,Layout,args.ElementAtOrDefault(1)));studio.Close();return 0;

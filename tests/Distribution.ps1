@@ -15,6 +15,18 @@ Confirm-OtoRoomPackage $samples
 Confirm-OtoRoomPackage $examples
 Confirm-OtoRoomPackage $source
 Confirm-OtoRoomPackage "dist/OtoRoom-$version-ひかりのつぶ.otoroom"
+$vocal = "dist/OtoRoom-$version-VOCALOID7-Demo.zip"
+Confirm-OtoRoomPackage $vocal
+$kit = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $vocal).Path)
+try {
+    if ($kit.Entries.Count -ne 3) { throw 'Unexpected files in demo' }
+    foreach ($name in 'ひかりのつぶ - 伴奏.otoroom','ひかりのつぶ.mid','使い方.txt') {
+        $stream = $kit.GetEntry($name).Open()
+        try { $hash = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash } finally { $stream.Dispose() }
+        if ($hash -ne (Get-FileHash -LiteralPath (Join-Path 'build/OtoRoom/VOCALOID7 サンプル' $name)).Hash) {throw "Invalid demo $name"}
+    }
+    Write-Output 'OK   VOCALOID7 lyric MIDI, accompaniment and guide'
+} finally { $kit.Dispose() }
 if($Rebuild) {
     $fresh = Join-Path (Resolve-Path 'build').Path "SourceCheck-$version"
     if(Test-Path -LiteralPath $fresh) { $fresh = "$fresh-" + [Guid]::NewGuid().ToString('N') }
@@ -23,7 +35,7 @@ if($Rebuild) {
     try {
         dotnet run --project tests -c Release -- vst
         if ($LASTEXITCODE -ne 0) {throw 'Rebuilding the source archive failed'}
-        foreach ($suite in 'extended','mcp'){
+        foreach ($suite in 'extended','mcp','vocaloid7'){
             dotnet run --project tests -c Release --no-build -- $suite
             if ($LASTEXITCODE -ne 0) {throw "Source archive test failed ($suite)"}
         }
@@ -61,6 +73,8 @@ $previous = (Resolve-Path -LiteralPath "dist/OtoLoom-0.0.2-Setup-x64.exe").Path
 Confirm-OtoRoomPackage $previous
 $last = (Resolve-Path -LiteralPath "dist/OtoRoom-0.0.3-Setup-x64.exe").Path
 Confirm-OtoRoomPackage $last
+$fourth = (Resolve-Path -LiteralPath "dist/OtoRoom-0.0.4-Setup-x64.exe").Path
+Confirm-OtoRoomPackage $fourth
 $dest = Join-Path (Resolve-Path -LiteralPath 'checks').Path ("Upgrade-" + [Guid]::NewGuid().ToString('N'))
 function Install-OtoRoomTestBuild([string] $path, [string] $expected) {
     $brand = if ($path -eq $previous) {'OtoLoom'} else {'OtoRoom'}
@@ -76,16 +90,17 @@ try {
     $userSong = Join-Path $dest 'MySong.otoloom'
     Copy-Item -LiteralPath 'tests/fixtures/Legacy-0.0.2.otoloom' -Destination $userSong
     Install-OtoRoomTestBuild $last '0.0.3'
+    Install-OtoRoomTestBuild $fourth '0.0.4'
     Install-OtoRoomTestBuild $setup $version
     if ((Get-FileHash -LiteralPath $userSong).Hash -ne (Get-FileHash -LiteralPath 'tests/fixtures/Legacy-0.0.2.otoloom').Hash) { throw 'User project unexpectedly changed' }
     Remove-Item -LiteralPath $userSong
     foreach ($file in 'OtoLoom.exe','OtoLoom.dll','OtoLoom.runtimeconfig.json','OtoLoom.deps.json'){
         if(Test-Path -LiteralPath (Join-Path $dest $file)){throw "Stale file $file"}
     }
-    foreach ($file in @('OtoRoom.exe','OtoRoom.dll','OtoRoom.VstHost.exe','OtoRoom.Video.exe','VST サンプル\RoomKeys.vst3\Contents\x86_64-win\RoomKeys.vst3','VST サンプル\RoomTrim.vst3\Contents\x86_64-win\RoomTrim.vst3','licenses\VST3.txt','Fonts\Bravura.otf','licenses\Bravura.txt','README.md')) {
+    foreach ($file in @('VOCALOID7 サンプル\ひかりのつぶ.mid','VOCALOID7 サンプル\ひかりのつぶ - 伴奏.otoroom','OtoRoom.exe','OtoRoom.dll','OtoRoom.VstHost.exe','OtoRoom.Video.exe','VST サンプル\RoomKeys.vst3\Contents\x86_64-win\RoomKeys.vst3','VST サンプル\RoomTrim.vst3\Contents\x86_64-win\RoomTrim.vst3','licenses\VST3.txt','Fonts\Bravura.otf','licenses\Bravura.txt','README.md')) {
         if ((Get-FileHash -LiteralPath (Join-Path $dest $file)).Hash -ne (Get-FileHash -LiteralPath (Join-Path 'build/OtoRoom' $file)).Hash) { throw "Upgrade did not replace $file" }
     }
-    Write-Output "OK   isolated upgrade from OtoLoom 0.0.2 via OtoRoom 0.0.3 to OtoRoom $version"
+    Write-Output "OK   isolated upgrade from OtoLoom 0.0.2 via OtoRoom 0.0.3 / 0.0.4 to OtoRoom $version"
 } finally {
     if (Test-Path -LiteralPath $uninstaller) {
         $uninstall = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -WindowStyle Hidden -Wait -PassThru

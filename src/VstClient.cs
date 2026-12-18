@@ -107,6 +107,7 @@ public sealed class VstSession:IDisposable
     int reset;
     public string? Fault=>fault;
     public bool Healthy=>!disposed&&fault==null&&!process.HasExited;
+    public bool Sequencer {get;private init;}
     public bool Native {get;private set;}
     public bool EditorOpen=>Healthy&&map.ReadInt32(44)!=0;
     public IntPtr EditorHandle=>EditorOpen?new(map.ReadInt64(1088)):IntPtr.Zero;
@@ -122,14 +123,15 @@ public sealed class VstSession:IDisposable
         string tag=@"Local\OtoRoomFX."+Guid.NewGuid().ToString("N");
         file=MemoryMappedFile.CreateNew(tag,EventsOffset+8+16*MaxEvents);
         map=file.CreateViewAccessor();
-        map.Write(12,5);map.Write(24,Bpm);map.Write(28,Numerator);map.Write(32,Denominator);
+        map.Write(12,6);map.Write(24,Bpm);map.Write(28,Numerator);map.Write(32,Denominator);
         command=Signal(tag+".command");answer=Signal(tag+".answer");audio=Signal(tag+".audio");done=Signal(tag+".done");
         var info=new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,"OtoRoom.VstHost.exe")){
             UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=AppContext.BaseDirectory};
         info.ArgumentList.Add(tag);info.ArgumentList.Add(Environment.ProcessId.ToString());
         process=new Process{StartInfo=info};
     }
-    bool started;
+    bool started,replyPending;
+    volatile bool capturing;
     static void Write(BinaryWriter w,byte[] bytes){w.Write(bytes.Length);w.Write(bytes);}
     static void Write(BinaryWriter w,string value)=>Write(w,Encoding.UTF8.GetBytes(value));
     static byte[] Read(BinaryReader r)
@@ -154,7 +156,7 @@ public sealed class VstSession:IDisposable
                 if(answer.WaitOne(0))break;
                 throw new IOException("VST ホストが終了しました。プラグインを確認してください。");
             }
-            if(Environment.TickCount64>=end)throw new TimeoutException("プラグインの応答がありません。");
+            if(Environment.TickCount64>=end)throw new TimeoutException(Sequencer?"VOCALOID7 の応答がありません。ヤマハの確認画面やボイスバンクを確認して再接続してください。":"プラグインの応答がありません。");
         }
     }
     BinaryReader Request(int op,Action<BinaryWriter>? write=null,CancellationToken token=default)
@@ -162,16 +164,22 @@ public sealed class VstSession:IDisposable
         lock(sync)
         {
             if(disposed||fault!=null)throw new IOException(fault??"VST ホストは停止中です。");
+            if(replyPending){
+                if(!answer.WaitOne(0))throw new IOException("VOCALOID7 の処理が完了してからもう一度お試しください。");
+                replyPending=false;
+            }
             using var memory=new MemoryStream();using var w=new BinaryWriter(memory);
             write?.Invoke(w);int size=(int)memory.Length;
             if(size>Capacity)throw new InvalidDataException("VST の設定データは 8 MB 未満にしてください。");
             if(size!=0)map.WriteArray(DataOffset,memory.GetBuffer(),0,size);
             map.Write(0,op);map.Write(4,0);map.Write(8,size);
             try{
-                if(op==0)started=process.Start();
+                if(op==0){map.Write(1096,Sequencer?1:0);EnableTransport(Sequencer);started=process.Start();}
                 else command.Set();
-                Wait(op is 0 or 4?15000:3000,token);
+                int timeout=op switch{0 or 4 when Sequencer=>180000,0 or 4 or 9=>15000,3 when Sequencer=>15000,_=>3000};
+                Wait(timeout,token);
             }
+            catch(TimeoutException)when(Sequencer&&op==3){replyPending=true;throw;}
             catch(Exception ex){fault=ex.Message;throw;}
             if(map.ReadInt32(4)!=1){
                 byte[] error=new byte[1024];map.ReadArray(64,error,0,error.Length);
@@ -189,6 +197,7 @@ public sealed class VstSession:IDisposable
     public static List<VstRegistration> Scan(string input,CancellationToken token=default)
     {
         token.ThrowIfCancellationRequested();
+        if(Vocaloid7.IsBridge(input))throw new InvalidDataException(Vocaloid7.BridgeMessage);
         string path=VstCatalog.Resolve(input);
         using var file=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read);
         string hash=VstCatalog.Fingerprint(file);
@@ -212,7 +221,7 @@ public sealed class VstSession:IDisposable
         using var file=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read);
         if(registration.Id!=patch.Id||registration.Hash!=VstCatalog.Fingerprint(file))
             throw new InvalidDataException("登録後に VST が変わりました。ファイルから再登録してください。");
-        var client=new VstSession();
+        var client=new VstSession{Sequencer=Vocaloid7.IsEditor(registration)};
         try{
             using var data=client.Launch(path,registration.Key,patch.State,token);
             client.ReadControls(data);
@@ -246,7 +255,18 @@ public sealed class VstSession:IDisposable
         using var r=Request(8,w=>{w.Write(id);Write(w,value);});
         var x=r.ReadDouble();return x is >=0 and <=1?x:null;
     }
-    public byte[] Snapshot(){using var r=Request(3);return Read(r);}
+    public byte[] Snapshot(CancellationToken token=default)
+    {
+        capturing=true;
+        try{
+            using var r=Request(3,token:token);
+            var state=Read(r);
+            if(Sequencer&&(state.Length<16||BitConverter.ToInt32(state,4)==0&&BitConverter.ToInt32(state,8)==0))
+                throw new InvalidDataException("VOCALOID7 のシーケンスが空です。専用画面でも保存してください。");
+            return state;
+        }
+        finally{capturing=false;}
+    }
     public bool OpenEditor(bool show=true,CancellationToken token=default)
     {
         if(!Native)return false;
@@ -254,15 +274,42 @@ public sealed class VstSession:IDisposable
     }
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out int pid);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr hwnd,int command);
     public void FocusEditor()
     {
+        if(!Healthy)return;
         var window=EditorHandle;
-        if(window!=0&&GetWindowThreadProcessId(window,out var pid)!=0&&pid==process.Id)SetForegroundWindow(window);
+        // Some sequencers supply a separate top-level editor in the same host.
+        if(Sequencer&&window==0)try{process.Refresh();window=process.MainWindowHandle;}
+        catch(InvalidOperationException){return;}
+        if(window!=0&&GetWindowThreadProcessId(window,out var pid)!=0&&pid==process.Id){
+            if(IsIconic(window))ShowWindowAsync(window,9);
+            SetForegroundWindow(window);
+        }
     }
     public void CloseEditor(){if(EditorOpen){using var r=Request(5);}}
+    internal void EnableTransport(bool enabled)=>map.Write(1112,enabled?1:0);
+    internal (int Action,double Quarter)? ReadTransport()
+    {
+        if(!Healthy)return null;
+        int request=map.ReadInt32(1100);
+        if(request<=0)return null;
+        Thread.MemoryBarrier();
+        double quarter=map.ReadDouble(1104);
+        Thread.MemoryBarrier();map.Write(1100,0);
+        if(!double.IsFinite(quarter)||quarter<0||quarter>1e6)return null;
+        return (request-1,quarter);
+    }
+    internal void RenderMode(bool offline)
+    {
+        if(!Healthy)return;
+        try{using var reply=Request(9,w=>w.Write(offline?1:0));Offline=offline;Reset();}
+        catch(Exception ex){if(!offline)fault=ex.Message;throw;}
+    }
     public void Reset()=>Interlocked.Increment(ref reset);
     public void ProcessBlock(float[] samples,int count,int frame,double mix)=>ProcessMidi(samples,count,frame,mix,[],0);
-    internal void ProcessMidi(float[] samples,int count,int frame,double mix,MidiMessage[] events,int used)
+    internal void ProcessMidi(float[] samples,int count,int frame,double mix,MidiMessage[] events,int used,bool stopped=false)
     {
         if(disposed||fault!=null||count==0||mix<=0)return;
         if(count<0||count>wet.Length||count>samples.Length||count%2!=0)throw new ArgumentOutOfRangeException(nameof(count));
@@ -271,8 +318,8 @@ public sealed class VstSession:IDisposable
             map.Write(EventsOffset,used);
             if(used>0)map.WriteArray(EventsOffset+8,events,0,used);
             map.Write(16,count/2);map.Write(20,0);map.Write(24,Bpm);map.Write(28,Numerator);
-            map.Write(32,Denominator);map.Write(36,frame);map.Write(40,reset);audio.Set();
-            if(!done.WaitOne(Offline?5000:250)||map.ReadInt32(20)!=1)
+            map.Write(32,Denominator);map.Write(36,frame);map.Write(40,reset);map.Write(60,stopped?1:0);audio.Set();
+            if(!done.WaitOne(Offline?5000:Sequencer&&capturing?3000:250)||map.ReadInt32(20)!=1)
                 throw new IOException("プラグインが応答しないため、処理をバイパスしました。");
             map.ReadArray(AudioOffset,wet,0,count);
             for(int i=0;i<count;i++)if(!float.IsFinite(wet[i]))throw new IOException("VST の出力が不正です。");

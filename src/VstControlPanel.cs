@@ -119,13 +119,27 @@ public partial class Studio
         lastRecorded=now;lastRecordedFx=group?fx:null;
         UpdateTitle();
     }
-    void FlushVst()
+    internal bool FlushVst()
     {
-        if(editingVst)return;
+        if(editingVst)return false;
         foreach(var (fx,host) in Audio.Plugins.Sessions){
-            if(!host.Healthy||(!Audio.Plugins.Pending(fx)&&!host.EditorOpen))continue;
-            try{RecordVst(fx,true);}catch(Exception ex){Status("VST の状態を取得できません。"+ex.Message);}
+            // A separate sequencer window can have unsignalled edits even after its
+            // plug-in view is closed. Always ask for its current state on Save.
+            if(!host.Healthy||(!Vocaloid7.IsEditor(fx)&&!Audio.Plugins.Pending(fx)&&!host.EditorOpen))continue;
+            try{RecordVst(fx,true);}
+            catch(Exception ex){
+                Status(fx.Info.Name+" の状態を取得できません。"+ex.Message);
+                if(Vocaloid7.IsEditor(fx))return false;
+            }
         }
+        return true;
+    }
+    const string CaptureIssue="VOCALOID7 の最新の歌声データを取得できませんでした。専用画面でもプロジェクトを保存し、処理が完了してからもう一度お試しください。";
+    bool CaptureForSave()
+    {
+        if(FlushVst())return true;
+        if(!testing)MessageBox.Show(this,CaptureIssue,"OtoRoom　｜　保存を中止しました",MessageBoxButton.OK,MessageBoxImage.Warning);
+        return false;
     }
     void WatchVst()
     {
@@ -146,6 +160,6 @@ public partial class Studio
                 if(focusedVst==fx&&Workspace.IsCurrent("vst")){host.Refresh();RefreshVstPanel();}
             }catch(Exception e){Status("VST　"+e.Message);}
         }
-        if(redraw)EffectRack();
+        if(redraw){EffectRack();Inspector();UpdateVocaloidRoll();}
     }
 }

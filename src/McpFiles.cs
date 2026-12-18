@@ -31,15 +31,16 @@ public partial class Studio
                 return new{ok=true,item=Current.ActiveItem,sourceTempo=bpm};
             }
             Require(ext is ".otoroom" or ".otoloom","Expected an OtoRoom project");
-            FlushVst();Require(saved==revision,"Save the current song first");
+            Require(FlushVst(),CaptureIssue);Require(saved==revision,"Save the current song first");
             var song=await Task.Run(()=>Song.Load(path,token),token);
             Require(saved==revision&&folder==mcpFolder&&mcpEdit&&!token.IsCancellationRequested,"The project or access changed");
             Reset(song,Path.GetFileNameWithoutExtension(path),ext==".otoroom"?path:null);return new{ok=true,title};
         }
-        Require(action switch{"save"=>ext==".otoroom","midi"=>ext is ".mid" or ".midi","saveUst"=>ext==".ust","wav"=>ext==".wav","mp4"=>ext==".mp4",_=>false},
+        Require(action switch{"save"=>ext==".otoroom","midi" or "vocalMidi"=>ext is ".mid" or ".midi","saveUst"=>ext==".ust","wav"=>ext==".wav","mp4"=>ext==".mp4",_=>false},
             "The filename extension must match the requested export format");
         Require(!File.Exists(path)&&!Directory.Exists(path),"Choose a new filename");
-        FlushVst();long before=revision;
+        if(action=="vocalMidi")Require(ClipSelection==null&&Item.Notes.Count>0,"Select a music item with notes first");
+        Require(FlushVst(),CaptureIssue);long before=revision;
         string tmp=Path.Combine(folder,".otoroom-"+Guid.NewGuid().ToString("N")+ext);
         try{
             if(action=="mp4")await WriteMovie(tmp,token);
@@ -48,12 +49,13 @@ public partial class Studio
                 using var cancel=rendering=CancellationTokenSource.CreateLinkedTokenSource(token);
                 cancelBtn.Visibility=Visibility.Visible;
                 try{
-                    await Task.Run(()=>{
+                    if(action=="wav")await RenderWithEditors(song,editors=>Task.Run(()=>Synth.ExportWave(song,tmp,null,cancel.Token,catalog,editors)));
+                    else await Task.Run(()=>{
                         switch(action){
                             case "save":song.Save(tmp);break;
                             case "saveUst":Ust.Save(tmp,part,song.Bpm);break;
                             case "midi":MidiIO.Save(song,tmp);break;
-                            case "wav":Synth.Export(song,tmp,null,cancel.Token,catalog);break;
+                            case "vocalMidi":VocaloidMidi.Save(tmp,song,part.Notes);break;
                         }
                     },cancel.Token);
                     cancel.Token.ThrowIfCancellationRequested();

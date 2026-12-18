@@ -104,7 +104,7 @@ public partial class Studio
                 if(scanned.Values.Any(r=>!r.Instrument))OpenVstPanel();
                 else Workspace.Activate("track");
             }
-            Status(scanned.Count+" 件の VST を登録　｜　"+(scanned.Values.Any(r=>r.Instrument)?"左上の「ボーカロイド」から音源名を選択してください。":"ツール → VSTエフェクト → 名前で開けます。"));
+            Status(scanned.Count+" 件の VST を登録　｜　"+(scanned.ContainsKey(Vocaloid7.ClassId)?"ボーカロイド → VOCALOID7 Editor に接続 から使えます。":scanned.Values.Any(r=>r.Instrument)?"左上の「ボーカロイド」から音源名を選択してください。":"ツール → VSTエフェクト → 名前で開けます。"));
             if(failed.Count!=0){
                 string message=string.Join("\n",failed.Take(8));
                 Status(message);if(!testing)MessageBox.Show(this,message,"VST の読み込み",MessageBoxButton.OK,MessageBoxImage.Warning);
@@ -113,31 +113,49 @@ public partial class Studio
         finally{loading=null;Busy(false);}
         return scanned.Count;
     }
-    public async Task<Effect?> UseVst(VstRegistration registration,bool duplicate=false,bool show=true)
+    public async Task<Effect?> UseVst(VstRegistration registration,bool duplicate=false,bool show=true,CancellationToken token=default)
     {
         if(VstBusy||rendering!=null)return null;
         var target=Chain;
         bool instrument=registration.Instrument;
+        bool v7=Vocaloid7.IsEditor(registration);
+        var slot=v7?VocaloidSlot:null;
         var fx=duplicate?null:instrument?ClipSelection==null&&Item.Generator?.External?.Id==registration.Id?Item.Generator:null:target.LastOrDefault(e=>e.External?.Id==registration.Id);
-        if(fx!=null&&Audio.Plugins.Get(fx) is {Healthy:true}){if(show)await ShowVst(fx);return fx;}
+        if(v7)fx=VocaloidEffect;
+        if(fx!=null&&Audio.Plugins.Get(fx) is {Healthy:true}){
+            if(slot is {} existing)SelectVocaloid7(existing);
+            if(show)await ShowVst(fx);return fx;
+        }
         bool add=fx==null;
         if(add&&!instrument&&target.Count>=32){Status("エフェクトは各リスト 32 個までです。");return null;}
         fx??=registration.Make();
-        using var cts=loading=new();Busy(true);
+        using var cts=loading=CancellationTokenSource.CreateLinkedTokenSource(token);Busy(true);
         VstSession? next=null;
         try{
-            Status("VST の起動中　"+registration.Name);
+            if(v7&&Audio.Playing){Audio.Pause();Transport();}
+            Status(v7?Vocaloid7.Waiting:"VST の起動中　"+registration.Name);
             next=await Task.Run(()=>VstSession.Start(registration,fx.External!,cts.Token),cts.Token);
             cts.Token.ThrowIfCancellationRequested();
-            if(add)fx.External!.State=next.Snapshot();
+            if(add){
+                try{fx.External!.State=await Task.Run(()=>next.Snapshot(cts.Token),cts.Token);}
+                catch(InvalidDataException)when(v7){/* A new editor may not have a sequence until the first edit. */}
+            }
+            cts.Token.ThrowIfCancellationRequested();
             Audio.Plugins.Detach(fx);
             Audio.Plugins.Attach(fx,next);next=null;
             warned.Remove(fx);CloseEffectsList();
-            if(add&&instrument)ConnectInstrument(fx,duplicate||ClipSelection!=null);
+            if(v7){
+                if(slot is {} position)SelectVocaloid7(position);
+                else CreateVocaloid7(fx);
+            }
+            else if(add&&instrument)ConnectInstrument(fx,duplicate||ClipSelection!=null);
             else if(add)Edit(()=>target.Add(fx));else RefreshAll();
         }catch(Exception ex){
             Status(ex is OperationCanceledException?"VST の起動を中止しました。":"VST の起動に失敗　"+ex.Message);
-            if(show&&!testing&&ex is not OperationCanceledException)Error(ex);
+            if(show&&!testing&&ex is not OperationCanceledException){
+                if(v7)_=Dispatcher.BeginInvoke(()=>Vocaloid7Guide("起動できませんでした。"+ex.Message));
+                else Error(ex);
+            }
             return null;
         }
         finally{next?.Dispose();loading=null;Busy(false);}
@@ -150,7 +168,7 @@ public partial class Studio
             try{
                 if(!generated&&host.Native){
                     using var cts=loading=new();
-                    Busy(true);Status(patch.Name+" の専用画面を準備中");
+                    Busy(true);Status(Vocaloid7.IsEditor(fx)?Vocaloid7.Waiting:patch.Name+" の専用画面を準備中");
                     bool opened;
                     try{opened=await Task.Run(()=>host.OpenEditor(!testing,cts.Token),cts.Token);}
                     finally{loading=null;Busy(false);}
@@ -160,8 +178,18 @@ public partial class Studio
                         Status(patch.Name+" の専用画面を開きました　｜　"+FxTarget);return;
                     }
                 }
-                host.Refresh();
-            }catch(Exception e){Status(patch.Name+"　"+e.Message);}
+                if(!generated&&Vocaloid7.IsEditor(fx)){
+                    if(!testing)host.FocusEditor();
+                }else host.Refresh();
+            }catch(Exception e){
+                Status(patch.Name+"　"+e.Message);
+                if(Vocaloid7.IsEditor(fx)){Inspector();UpdateVocaloidRoll();return;}
+            }
+        }
+        if(!generated&&Vocaloid7.IsEditor(fx)){
+            Workspace.Activate("track");
+            Status(Audio.Plugins.Get(fx) is {Healthy:true}?"VOCALOID7 接続中　｜　ヤマハ側の画面を確認してください。":"VOCALOID7 の接続を確認してください。");
+            return;
         }
         OpenVstPanel(fx);Status(patch.Name+"　｜　"+FxTarget);
     }

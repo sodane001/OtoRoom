@@ -21,6 +21,8 @@ try {
         & $cl @flags @includes "$PSScriptRoot\Video.cpp" /FeOtoRoom.Video.exe /link mfplat.lib mfreadwrite.lib mfuuid.lib @lib
         if($LASTEXITCODE -ne 0){throw 'Video encoder build failed'}
     } else {
+        & $cl @flags @includes /LD "$root\tests\ClockInstrument.cpp" "/FeClockInstrument.vst3" /link @lib
+        if($LASTEXITCODE -ne 0){throw 'Failed to build test clock'}
         foreach($sample in 'RoomTrim','RoomDrive','RoomKeys'){
             $ext=if($sample -ne 'RoomDrive'){'vst3'}else{'dll'}
             & $cl @flags @includes /LD "$PSScriptRoot\$sample.cpp" "/Fe$sample.$ext" /link @lib

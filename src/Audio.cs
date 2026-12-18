@@ -20,6 +20,16 @@ public sealed partial class Synth:ISampleProvider,IDisposable
     int previewTime,previewFrames,previewSound=-1;
     public readonly float[] Peaks=new float[66];
     public volatile bool Playing,Loop,Click;
+    bool monitorEditors,reserved;
+    internal void Reserve(bool value)
+    {
+        lock(gate){
+            if(value){Playing=false;Reset(frame,true);}
+            reserved=value;
+        }
+    }
+    public bool HasMonitor=>monitorEditors;
+    public void MonitorEditors(){if(monitorEditors&&output==null)Device();}
     public float Gain=0.8f;
     double samplesPerTick=Rate*60.0/(Beat*112);
     int frame,end,pulse=Beat,numerator=4;
@@ -74,6 +84,13 @@ public sealed partial class Synth:ISampleProvider,IDisposable
                 foreach(var clip in clips)foreach(var fx in clip.Rack)fx.Clear();
             }
         }
+        public float Monitor(float[] work,float[] dest,int offset,int position,int length)
+        {
+            if(generator is not {Sequencer:true})return 0;
+            Array.Clear(work,0,length*2);
+            generator.Monitor(work,position,length);
+            return Output(work,dest,offset,position,length*2);
+        }
         public float Mix(float[] work,float[] dest,int offset,int position,int length)
         {
             int stop=position+length,count=length*2;
@@ -109,6 +126,10 @@ public sealed partial class Synth:ISampleProvider,IDisposable
                     for(int j=0,k=2*(first-position);j<processed;j++,k++)work[k]+=clipBuffer[j]*Math.Min(1f,1+((j&1)==0?-clip.Pan:clip.Pan)/100f);
                 }
             }
+            return Output(work,dest,offset,position,count);
+        }
+        float Output(float[] work,float[] dest,int offset,int position,int count)
+        {
             for(int i=0;i<count;i+=2){work[i]*=left;work[i+1]*=right;}
             foreach(var fx in effects)fx.Process(work,count,position);
             float peak=0;
@@ -165,6 +186,9 @@ public sealed partial class Synth:ISampleProvider,IDisposable
                     tracks.Add(new Channel(i,t,Frame,Rack,part,vocal:sung.GetValueOrDefault(part),vst:part.Generator is {Enabled:true} fx?Plugins.Get(fx):null,continuing:continuing));
                 if(t.Clips.Count>0)tracks.Add(new Channel(i,t,Frame,Rack,media:true));
             }
+            monitorEditors=!Plugins.Offline&&tracks.Any(t=>t.Generator is {Sequencer:true});
+            foreach(var old in continuing.Values)
+                if(old.Sequencer&&!tracks.Any(t=>ReferenceEquals(t.Generator,old)))old.Stop(frame);
             units=nextUnits;
             Reset(Math.Min((int)Math.Round(tick*samplesPerTick),end),false);
         }
@@ -213,6 +237,7 @@ public sealed partial class Synth:ISampleProvider,IDisposable
         var sample=new Track{Sound=track.Sound,Volume=track.Volume,Pan=track.Pan,Effects=track.Effects};
         sample.Item.Gain=track.Item.Gain;sample.Item.Pan=track.Item.Pan;
         sample.Add(0,pitch,Beat/2,velocity);
+        if(Vocaloid7.IsEditor(track.Item.Generator))return;
         if(track.Item.Generator!=null)sample.Item.Generator=track.Item.Generator;
         if(track.Item.Vocal){
             sample.Item.Singer=track.Item.Singer;sample.Item.SingerName=track.Item.SingerName;
@@ -258,9 +283,10 @@ public sealed partial class Synth:ISampleProvider,IDisposable
         lock(gate)
         {
             Array.Clear(buffer,offset,count);
+            if(reserved)return count;
             for(int i=0;i<Peaks.Length;i++)Peaks[i]*=.87f;
             int until=offset+(count&~1);
-            while(offset<until&&(Playing||preview!=null))
+            while(offset<until&&(Playing||preview!=null||monitorEditors))
             {
                 int length=Math.Min(Block,(until-offset)/2);
                 if(Playing)
@@ -276,6 +302,12 @@ public sealed partial class Synth:ISampleProvider,IDisposable
                     }
                     if(Click)Metronome(buffer,offset,length);
                     frame+=length;
+                }
+                else if(monitorEditors){
+                    foreach(var track in tracks){
+                        float peak=track.Monitor(temporary,buffer,offset,frame,length);
+                        Peaks[track.Index]=Math.Max(Peaks[track.Index],peak);
+                    }
                 }
                 if(preview!=null)
                 {
@@ -295,9 +327,9 @@ public sealed partial class Synth:ISampleProvider,IDisposable
             return count;
         }
     }
-    internal void SetupExport(Song song,VstCatalog? catalog,CancellationToken cancel)
+    internal void SetupExport(Song song,VstCatalog? catalog,CancellationToken cancel,IReadOnlyDictionary<Effect,VstSession>? editors=null)
     {
-        Plugins.Offline=true;
+        Plugins.Offline=true;Plugins.Borrow(editors);
         Plugins.Catalog=catalog??VstCatalog.Read(VstCatalog.Config);
         SetSong(song,cancel);
         if(VoiceWarning!=null)throw new InvalidOperationException(VoiceWarning);
@@ -306,9 +338,11 @@ public sealed partial class Synth:ISampleProvider,IDisposable
         Playing=true;
     }
     public static void Export(Song song,string path,IProgress<int>? progress=null,CancellationToken cancel=default,VstCatalog? catalog=null)
+        =>ExportWave(song,path,progress,cancel,catalog,null);
+    internal static void ExportWave(Song song,string path,IProgress<int>? progress,CancellationToken cancel,VstCatalog? catalog,IReadOnlyDictionary<Effect,VstSession>? editors)
     {
         using var synth=new Synth();
-        synth.SetupExport(song,catalog,cancel);
+        synth.SetupExport(song,catalog,cancel,editors);
         WriteWave(synth,synth.end+Rate*2,path,progress,cancel);
     }
     public static void SampleFile(int sound,string path)

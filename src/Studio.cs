@@ -77,7 +77,7 @@ public partial class Studio:Window
         Closing+=(_,e)=>{
             if(testing)return;
             if(loading!=null||rendering!=null){Status("処理の完了を待つか、キャンセルしてください。");e.Cancel=true;return;}
-            FlushVst();e.Cancel=!Confirm();if(!e.Cancel)Workspace.Save();
+            e.Cancel=!Confirm();if(!e.Cancel)Workspace.Save();
         };
         Closed+=(_,_)=>{timer.Stop();Audio.Dispose();};
 
@@ -95,7 +95,7 @@ public partial class Studio:Window
         }
         if(VocalRoll.IsMouseCaptured)VocalRoll.ScrollSelection();
         if(Roll.IsMouseCaptured)Roll.ScrollSelection();
-        WatchVst();
+        ReceiveTransport();WatchVst();
         SoundBrowser.UpdatePreview();
         foreach(var m in meters)m.InvalidateVisual();
     }
@@ -109,7 +109,7 @@ public partial class Studio:Window
     }
     public void Undo(bool redo=false)
     {
-        FlushVst();
+        if(!FlushVst())return;
         var src=redo?future:past;var dest=redo?past:future;
         if(src.Count==0)return;
         dest.Add(Snapshot(false));
@@ -122,7 +122,9 @@ public partial class Studio:Window
     void RefreshAll()
     {
         if(ClipSelection!=null&&!Current.Clips.Contains(ClipSelection))ClipSelection=null;
-        Audio.SetSong(Song);UpdateTitle();Transport();Inspector();Mixer();UpdateSelection();
+        Audio.SetSong(Song);
+        if(!testing&&Audio.HasMonitor)try{Audio.MonitorEditors();}catch(Exception ex){Status("歌声の試聴を開始できません。"+ex.Message);}
+        UpdateTitle();Transport();Inspector();Mixer();UpdateSelection();
         RefreshPerformance();
         SoundBrowser.OnTrack();FxBrowser.OnTrack();EffectRack();RefreshMedia();
         lenBtn.Content=Unit(LengthTicks)+"  ▾";gridBtn.Content=Unit(GridTicks)+"  ▾";
@@ -137,6 +139,7 @@ public partial class Studio:Window
     public void Commit()
     {
         Song.Bars=Math.Max(Song.RequiredBars,Song.Bars);
+        Song.FitSongItems();
         RefreshAll();
     }
     public void Edit(Action action){Checkpoint();action();Commit();}
@@ -144,7 +147,7 @@ public partial class Studio:Window
     {
         if(Selected.Count>0)ItemFocus=false;
         Roll.InvalidateVisual();Timeline.InvalidateVisual();
-        RefreshVocal();RefreshNoteInspector();Score.SyncSelection();View.InvalidateVisual();UpdateOperationState();
+        UpdateVocaloidRoll();RefreshVocal();RefreshNoteInspector();Score.SyncSelection();View.InvalidateVisual();UpdateOperationState();
         selection.Text=Selected.Count==0?$"{Current.Name}  /  {ItemLabel}   {Current.Notes.Count} 音":$"{Selected.Count} ノート選択中";
         selection.Foreground=B(Current.Tint);
         if(ClipSelection is AudioClip c)selection.Text=c.Name+"　"+c.Seconds.ToString("0.00")+" 秒";
@@ -290,7 +293,10 @@ public partial class Studio:Window
     }
     bool Confirm()
     {
-        FlushVst();
+        if(!FlushVst()){
+            if(testing)return false;
+            return MessageBox.Show(this,CaptureIssue+"\n\n変更を保存せずに続行しますか？","OtoRoom",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes;
+        }
         if(revision==saved)return true;
         var answer=MessageBox.Show(this,"「"+title+"」の変更を保存しますか？","OtoRoom",MessageBoxButton.YesNoCancel,MessageBoxImage.Question);
         return answer==MessageBoxResult.No||answer==MessageBoxResult.Yes&&Save();
@@ -325,7 +331,7 @@ public partial class Studio:Window
             cts.Token.ThrowIfCancellationRequested();
             if(VstRack.Effects(song).Any())
             {
-                Status("VST エフェクトを起動中　"+Path.GetFileName(path));
+                Status(Vocaloid7.HasEditor(song)?Vocaloid7.Waiting:"VST を起動中　"+Path.GetFileName(path));
                 using var prepared=new VstRack{Catalog=Audio.Plugins.Catalog.Copy()};
                 await Task.Run(()=>prepared.Prepare(song,cts.Token),cts.Token);
                 cts.Token.ThrowIfCancellationRequested();
@@ -342,7 +348,7 @@ public partial class Studio:Window
     void Error(Exception e)=>MessageBox.Show(this,e.Message,"OtoRoom",MessageBoxButton.OK,MessageBoxImage.Warning);
     bool Save(bool force=false)
     {
-        FlushVst();
+        if(!CaptureForSave())return false;
         string? path=file;
         if(path==null||force)
         {
@@ -358,7 +364,7 @@ public partial class Studio:Window
         if(rendering!=null||loading!=null)return;
         var dlg=new SaveFileDialog{FileName=title,Filter=midi?"標準 MIDI ファイル|*.mid":"WAV オーディオ (44.1 kHz / 16 bit ステレオ)|*.wav",DefaultExt=midi?".mid":".wav"};
         if(dlg.ShowDialog(this)!=true)return;
-        FlushVst();
+        if(!midi&&!FlushVst()){Error(new IOException(CaptureIssue));return;}
         var catalog=Audio.Plugins.Catalog.Copy();
         var song=Song.Copy();string path=dlg.FileName;
         if(midi&&song.Tracks.Any(t=>t.Clips.Count>0)&&MessageBox.Show(this,"MIDI に音声クリップやエフェクトは含まれません。ノートを書き出しますか？","MIDI 書き出し",MessageBoxButton.OKCancel,MessageBoxImage.Information)!=MessageBoxResult.OK)return;
@@ -371,7 +377,7 @@ public partial class Studio:Window
         try
         {
             var progress=new Progress<int>(n=>Status($"WAV 書き出し中    {n}%"));
-            await Task.Run(()=>Synth.Export(song,path,progress,cts.Token,catalog));
+            await RenderWithEditors(song,editors=>Task.Run(()=>Synth.ExportWave(song,path,progress,cts.Token,catalog,editors)));
             Status("WAV を保存しました　"+path);
         }catch(OperationCanceledException){Status("書き出しを中止しました");}
         catch(Exception ex){Error(ex);}
