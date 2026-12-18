@@ -18,7 +18,7 @@ public sealed class Preferences
     public int NoteTool {get;set;}
     public bool Follow {get;set;}=true;
     public bool Preview {get;set;}=true;
-    public bool StartBlank {get;set;}
+    public int BackupMinutes {get;set;}=2;
     public bool Glow {get;set;}=true;
     public bool LightKeys {get;set;}=true;
     public bool ShowNames {get;set;}
@@ -40,6 +40,7 @@ public sealed class Preferences
             if(p!=null)
             {
                 p.Bindings??=[];
+                if(p.BackupMinutes is not (0 or 1 or 2 or 5 or 10 or 15))p.BackupMinutes=2;
                 p.ItemBars=Math.Clamp(p.ItemBars,1,16);p.Velocity=Math.Clamp(p.Velocity,1,127);
                 if(p.RowHeight is <32 or >144)p.RowHeight=0;
                 if(p.VideoWidth is not (960 or 1280 or 1920))p.VideoWidth=1280;
@@ -88,7 +89,7 @@ public partial class Studio
         Add("loop","ループ再生","L",()=>{Audio.Loop=!Audio.Loop;Transport();});
         Add("click","メトロノーム","K",()=>{Audio.Click=!Audio.Click;Transport();});
         section="ファイル";
-        Add("new","新規プロジェクト","Ctrl+N",()=>New());
+        Add("new","プロジェクトを選択・作成","Ctrl+N",ChooseProject);
         Add("open","開く","Ctrl+O",()=>Browse());
         Add("save","保存","Ctrl+S",()=>Save());
         Add("saveAs","名前を付けて保存","Ctrl+Shift+S",()=>Save(true));

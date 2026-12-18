@@ -2,18 +2,6 @@ namespace OtoRoom;
 
 public partial class Studio
 {
-    static string DemoMidiPath=>Path.Combine(AppContext.BaseDirectory,"VOCALOID7 サンプル","ひかりのつぶ.mid");
-    void VocaloidDemo()
-    {
-        if(loading!=null||rendering!=null||!Confirm())return;
-        Reset(Song.VocaloidBacking(),"ひかりのつぶ  (VOCALOID7 伴奏)",null);
-        Status("見本の歌声は消音中です。「ボーカロイド」から VOCALOID7 に接続してサンプル MIDI を読み込んでください。");
-    }
-    void CopyVocaloidExample()
-    {
-        try{Clipboard.SetText(DemoMidiPath);Status("サンプル MIDI のパスをコピーしました。VOCALOID7 の MIDI 読み込み画面のファイル名に貼り付けてください。");}
-        catch(Exception e){Status(e.Message);}
-    }
     public FrameworkElement Vocaloid7GuideContent(Action<Action> act,string? error=null)
     {
         string? path=Vocaloid7.Find(Catalog);
@@ -56,12 +44,6 @@ public partial class Studio
             $"現在の曲は {Song.Bpm} BPM、{Song.Numerator}/{Song.Denominator} 拍子です。アイテムの先頭が歌声の開始位置です。テンポがずれる場合は両方の BPM をそろえます。OtoRoom 側に追従させるには、VOCALOID7 の環境設定 → 詳細で Bridge 接続の許可を外し、保存してプラグインを読み直し、ローカルテンポをオフにします。");
         Step("05","OtoRoom のメロディを渡す",
             "ノートまたはアイテムを選び、歌詞付き MIDI を保存します。VOCALOID7 の「ファイル → インポート → MIDI ファイル」で読み込み、歌詞の文字コードは UTF-8 を選びます。ARA と Cubase 専用のノート・歌詞の双方向同期には対応していません。");
-        if(File.Exists(DemoMidiPath)){
-            var demo=root.Put(new DockPanel{Height=33,Background=B(Header),Margin=new(0,0,0,9)});
-            demo.Put(Btn("MIDI パスをコピー",CopyVocaloidExample,DemoMidiPath,130,25,Edge),Dock.Right,4);
-            demo.Put(Btn("伴奏を開く",()=>act(VocaloidDemo),"作業中の曲を閉じ、歌声見本を消音したデモを開きます。",90,25,Edge),Dock.Right,2);
-            demo.Put(Label("サンプル「ひかりのつぶ」  108 BPM",12,Accent,true),margin:9);
-        }
         var bar=root.Put(new DockPanel());
         const string url="https://rsc-net.vocaloid.com/assets/pdf_files/cc/VOCALOID_Reference_Manual_JPN.pdf#page=81";
         bar.Put(Btn("公式マニュアルの URL をコピー",()=>{

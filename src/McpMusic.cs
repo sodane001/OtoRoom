@@ -65,7 +65,7 @@ public partial class Studio
             color=a.Int("viewColor",m.ViewColor,-1,StageColors.Length-1);
         string kind=a.Str("type",a.ContainsKey("singer")?"voice":a.ContainsKey("sound")?"instrument":"keep");
         string singer=a.Str("singer",m.Vocal?m.Singer:defaultSinger);
-        var voice=VoiceLibrary.All.FirstOrDefault(v=>v.Id==singer);
+        var voice=singer==VoiceLibrary.Unassigned.Id?VoiceLibrary.Unassigned:Singers.FirstOrDefault(v=>v.Id==singer);
         if(kind=="voice")Require(voice!=null,"Singer is not registered");
         Require(!a.ContainsKey("voiceStyle")&&!a.ContainsKey("expression")||kind=="voice"||kind=="keep"&&m.Vocal,"Select a UTAU voice item");
         Require(Enum.TryParse<VoiceStyle>(a.Str("voiceStyle",m.VoiceStyle.ToString()),true,out var style)&&Enum.IsDefined(style),"Invalid voice style");

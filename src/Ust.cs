@@ -87,16 +87,17 @@ public partial class Studio
     {
         if(loading!=null||rendering!=null)return;
         try{
-            var r=VoiceLibrary.All.FirstOrDefault(v=>v.Id==(Item.Vocal?Item.Singer:defaultSinger))??VoiceLibrary.All[0];
+            var r=ImportSinger;
             int at=Song.GridAt(PositionTick,GridTicks);
             using var cts=loading=new();
             Busy(true);Status("歌声を準備中　"+Path.GetFileName(file));
             var (m,bpm)=await Task.Run(()=>{
                 var part=Ust.Load(file,r,out int tempo);
                 if(at+part.End-part.From>Limit)throw new InvalidDataException("配置できる範囲を超えています。");
-                part.Move(at);_ = new VocalLine(part,Song.Frame,cts.Token);
+                part.ProjectVoice=Work?.Local(r.Id);part.Move(at);_ = new VocalLine(part,Song.Frame,cts.Token);
                 return (part,tempo);
             },cts.Token);
+            await KeepOriginal(file,cts.Token);
             cts.Token.ThrowIfCancellationRequested();
             AddPart(m,at);Workspace.Activate("utau");
             if(bpm!=0&&bpm!=Song.Bpm)Status($"UST　{bpm} BPM　｜　プロジェクトのテンポ {Song.Bpm} BPM に合わせました。");
@@ -108,7 +109,7 @@ public partial class Studio
     void ExportUst()
     {
         var dlg=new SaveFileDialog{FileName=ItemLabel,Filter="UTAU シーケンス|*.ust",DefaultExt=".ust"};
-        if(dlg.ShowDialog(this)!=true)return;
+        if(!SetExportDirectory(dlg)||dlg.ShowDialog(this)!=true)return;
         try{Ust.Save(dlg.FileName,Item,Song.Bpm);Status("UST を保存しました　"+dlg.FileName);}
         catch(Exception ex){Error(ex);}
     }

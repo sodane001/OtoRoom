@@ -23,12 +23,6 @@ public partial class Studio
         ((MenuItem)m.Items[0]).Header=Pair("\uE968",VocaloidAction,Accent);
         ((MenuItem)m.Items[0]).ToolTip=VocaloidReady?"接続中のトラックと編集タブを開きます。":"VOCALOID7VSTi.vst3 を検出して曲頭から接続します。";
         ((MenuItem)m.Items[2]).ToolTip="選択ノート、アイテムまたはトラックの歌詞・音程・タイミングを VOCALOID7 用に保存";
-        if(File.Exists(DemoMidiPath)){
-            var sample=new MenuItem{Header="サンプル「ひかりのつぶ」"};
-            var backing=new MenuItem{Header="伴奏を開く"};backing.Click+=(_,_)=>VocaloidDemo();sample.Items.Add(backing);
-            var copy=new MenuItem{Header="歌詞付き MIDI のパスをコピー",ToolTip=DemoMidiPath};copy.Click+=(_,_)=>CopyVocaloidExample();sample.Items.Add(copy);
-            m.Items.Insert(4,sample);
-        }
         if(Directory.Exists(DemoKeysPath)){
             var test=new MenuItem{Header="付属音源 Room Keys で接続を試す",ToolTip="選択した楽器アイテムの音を付属のキーボードに変更します。歌声・外部音源・音声の場合は新規追加します。"};
             test.Click+=async(_,_)=>await TryKeys();m.Items.Add(test);

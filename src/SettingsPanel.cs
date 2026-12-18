@@ -103,8 +103,9 @@ public partial class Studio
             Check("発光エフェクトを表示",()=>Prefs.Glow,v=>{Prefs.Glow=v;View.Refresh();});
             Check("鍵盤を点灯する",()=>Prefs.LightKeys,v=>{Prefs.LightKeys=v;View.Refresh();});
             Check("ビューのノートに音名を表示",()=>Prefs.ShowNames,v=>{Prefs.ShowNames=v;View.Refresh();});
-            Heading(stack,"起動・操作");
-            Check("次回の起動時に空のプロジェクトを開く",()=>Prefs.StartBlank,v=>Prefs.StartBlank=v);
+            Heading(stack,"プロジェクト・操作");
+            Choice("復元用の自動保存",Prefs.BackupMinutes,[0,1,2,5,10,15],v=>v==0?"オフ":v+" 分ごと",v=>{Prefs.BackupMinutes=v;NextBackup();});
+            stack.Put(Label("作業フォルダーの「バックアップ」に保存します。",11.5,Muted)).TextWrapping=TextWrapping.Wrap;
             stack.Put(Btn("ショートカットキーを変更…",()=>SetPreferencesTab(true),null,200,28,Edge)).HorizontalAlignment=HorizontalAlignment.Left;
             return;
         }

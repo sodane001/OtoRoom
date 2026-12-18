@@ -45,9 +45,9 @@ internal sealed class VocalLine
     }
     public VocalLine(MusicItem item,Func<int,int> clock,CancellationToken cancel=default)
     {
-        var bank=VoiceLibrary.Get(item.Singer);
+        var bank=item.ResolveVoice();
         if(bank==null&&item.Singer!=VoiceLibrary.Demo){
-            events=[];Warning=item.SingerName+" を UTAU エディターの「音源を読み込む」から登録してください。";return;
+            events=[];Warning=item.Singer==VoiceLibrary.Unassigned.Id?"歌声アイテムの音源を選択してください。":item.SingerName+" を UTAU エディターの「音源を読み込む」から登録してください。";return;
         }
         Note[] notes=item.Notes.OrderBy(n=>n.Tick).ToArray();
         var jobs=new List<(Event Sound,RenderKey Key,Note Note)>();

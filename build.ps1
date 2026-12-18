@@ -11,7 +11,7 @@ foreach ($script in Get-ChildItem -LiteralPath 'tests','native' -File -Filter '*
 }
 dotnet run --project tests -c Release -- samples
 Confirm-BuildStep
-foreach ($suite in 'extended','mcp','vocaloid7','utau','voice8','dock'){
+foreach ($suite in 'extended','mcp','vocaloid7','utau','voice8','project9','dock'){
     dotnet run --project tests -c Release --no-build -- $suite
     Confirm-BuildStep
 }
@@ -37,11 +37,6 @@ foreach ($name in 'RoomTrim','RoomKeys'){
 }
 Copy-Item -LiteralPath build/native/RoomDrive.dll,build/OtoRoom/licenses/VST3.txt -Destination $exampleDir
 Copy-Item -LiteralPath 'native/Examples.txt' -Destination (Join-Path $exampleDir '使い方.txt')
-$vocalDir = 'build/OtoRoom/VOCALOID7 サンプル'
-New-Item -ItemType Directory -Path $vocalDir -Force | Out-Null
-Copy-Item -LiteralPath 'checks/ひかりのつぶ - 伴奏.otoroom' -Destination $vocalDir
-Copy-Item -LiteralPath 'checks/ひかりのつぶ - Vocal.mid' -Destination (Join-Path $vocalDir 'ひかりのつぶ.mid')
-Copy-Item -LiteralPath 'assets/Vocaloid7Sample.txt' -Destination (Join-Path $vocalDir '使い方.txt')
 Copy-Item -LiteralPath README.md -Destination build/OtoRoom/
 & $Compiler /Q installer\OtoRoom.iss
 Confirm-BuildStep
@@ -53,9 +48,6 @@ Compress-Archive -LiteralPath $files -DestinationPath "dist/$samples" -Force
 $examples = "OtoRoom-$version-VST-Examples.zip"
 $files = @('RoomTrim.vst3','RoomKeys.vst3','RoomDrive.dll','使い方.txt','VST3.txt') | ForEach-Object {Join-Path $exampleDir $_}
 Compress-Archive -LiteralPath $files -DestinationPath "dist/$examples" -Force
-$vocal = "OtoRoom-$version-VOCALOID7-Demo.zip"
-$files = @('ひかりのつぶ - 伴奏.otoroom','ひかりのつぶ.mid','使い方.txt') | ForEach-Object {Join-Path $vocalDir $_}
-Compress-Archive -LiteralPath $files -DestinationPath "dist/$vocal" -Force
 $source = "OtoRoom-$version-Source.zip"
 $zipPath = Join-Path $PSScriptRoot "dist/$source"
 $inputs = @(Get-Item -LiteralPath '.gitignore','README.md','build.ps1' -Force)
@@ -71,9 +63,7 @@ try {
         }
     } finally { $archive.Dispose() }
 } finally { $handle.Dispose() }
-$demo = "OtoRoom-$version-ひかりのつぶ.otoroom"
-Copy-Item -LiteralPath 'checks/ひかりのつぶ.otoroom' -Destination "dist/$demo"
-$packages = @("OtoRoom-$version-Setup-x64.exe",$samples,$examples,$source,$demo,$vocal)
+$packages = @("OtoRoom-$version-Setup-x64.exe",$samples,$examples,$source)
 foreach ($file in $packages) {
     $hash = (Get-FileHash -LiteralPath "dist/$file" -Algorithm SHA256).Hash
     "$hash  $file" | Set-Content -LiteralPath "dist/$file.sha256" -Encoding utf8NoBOM

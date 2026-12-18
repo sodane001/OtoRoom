@@ -26,15 +26,17 @@ public partial class Studio
             }
             if(action=="ust"){
                 Require(ext==".ust","Expected .ust");
-                var singer=VoiceLibrary.All.FirstOrDefault(v=>v.Id==(Item.Vocal?Item.Singer:defaultSinger))??VoiceLibrary.All[0];
-                var m=Ust.Load(path,singer,out int bpm);AddPart(m,PositionTick);
+                var singer=ImportSinger;
+                var m=Ust.Load(path,singer,out int bpm);
+                await KeepOriginal(path,token);AddPart(m,PositionTick);
                 return new{ok=true,item=Current.ActiveItem,sourceTempo=bpm};
             }
             Require(ext is ".otoroom" or ".otoloom","Expected an OtoRoom project");
             Require(FlushVst(),CaptureIssue);Require(saved==revision,"Save the current song first");
             var song=await Task.Run(()=>Song.Load(path,token),token);
             Require(saved==revision&&folder==mcpFolder&&mcpEdit&&!token.IsCancellationRequested,"The project or access changed");
-            Reset(song,Path.GetFileNameWithoutExtension(path),ext==".otoroom"?path:null);return new{ok=true,title};
+            Reset(song,Path.GetFileNameWithoutExtension(path),ext==".otoroom"&&!song.IsBackup?path:null,song.IsBackup?null:song.LoadedFrom);
+            RememberProject();return new{ok=true,title};
         }
         Require(action switch{"save"=>ext==".otoroom","midi" or "vocalMidi"=>ext is ".mid" or ".midi","saveUst"=>ext==".ust","wav"=>ext==".wav","mp4"=>ext==".mp4",_=>false},
             "The filename extension must match the requested export format");
@@ -64,7 +66,7 @@ public partial class Studio
             token.ThrowIfCancellationRequested();
             Require(mcpFolder==folder&&mcpEdit,"File access changed");
             File.Move(tmp,path,false);
-            if(action=="save"&&revision==before){file=path;title=Path.GetFileNameWithoutExtension(path);saved=revision;UpdateTitle();}
+            if(action=="save"&&revision==before&&Work==null){file=path;title=Path.GetFileNameWithoutExtension(path);saved=revision;UpdateFolderButton();UpdateTitle();RememberProject();}
             return new{ok=true,name,bytes=new FileInfo(path).Length};
         }finally{if(File.Exists(tmp))File.Delete(tmp);}
     }

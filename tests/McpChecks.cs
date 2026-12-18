@@ -13,6 +13,7 @@ static class McpChecks
         var folder=Path.GetFullPath("checks/Mcp-"+Guid.NewGuid().ToString("N")[..9]);
         Directory.CreateDirectory(folder);
         File.Copy("tests/fixtures/Stereo24.wav",Path.Combine(folder,"Input.wav"));
+        var voice=TestVoice();
         s.New();s.Workspace.Activate("mcp");layout("Connect");
         s.SetConnection(true,false);
         var settings=JsonNode.Parse(s.ConnectionConfig())["mcpServers"]["otoroom"];
@@ -89,7 +90,7 @@ static class McpChecks
             await Call("transport",new{action="seek",tick=96});
             await Call("transport",new{action="play"});
             await Call("transport",new{action="pause"});
-            await Call("item",new{action="add",type="voice",tick=24});
+            await Call("item",new{action="add",type="voice",singer=voice.Ref.Id,tick=24});
             await Call("notes",new{action="add",notes=new[]{new{tick=24,pitch=66,length=72},new{tick=96,pitch=68,length=72}}});
             await Call("compose",new{action="lyrics",lyrics="み く"});
             Check(s.Item.Notes[1].Lyric=="く","MCP singing editor");

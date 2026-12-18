@@ -132,6 +132,7 @@ static class InteractionChecks
         });
         Check(s.Current.Effects[0].A==64,"accept typed value and step button");
         s.Undo();Check(s.Current.Effects[0].A==48,"undo numeric change");
+        layout("");
         Check(s.RunGesture(Key.F9,0)&&dock.IsCurrent("settings"),"F9 settings");
         s.SetPreferencesTab(true);layout("");
         var rebind=All<Button>(dock).First(b=>b.ToolTip as string=="クリックして新しいキーを入力");

@@ -77,6 +77,11 @@ public static class VoiceStorage
         string root=FolderOf(path);
         if(Directory.GetParent(root)==null||Same(root,Root)||Inside(root,Root)||File.GetAttributes(root).HasFlag(FileAttributes.ReparsePoint))
             throw new InvalidDataException("個別の音源フォルダーを選択してください。");
+        var files=Collect(root,cancel);
+        return Store(files,Path.GetFileName(root),root,prefer,cancel,progress);
+    }
+    static List<Part> Collect(string root,CancellationToken cancel)
+    {
         var files=new List<Part>();
         var options=new EnumerationOptions{RecurseSubdirectories=true,MaxRecursionDepth=12,IgnoreInaccessible=false,
             AttributesToSkip=FileAttributes.ReparsePoint|FileAttributes.System};
@@ -86,8 +91,97 @@ public static class VoiceStorage
             if(files.Count>=MaxEntries)throw new InvalidDataException("音源のファイル数が 10 万件を超えています。");
             files.Add(new(SafeRelative(Path.GetRelativePath(root,file)),new FileInfo(file).Length,()=>File.OpenRead(file)));
         }
-        return Store(files,Path.GetFileName(root),root,prefer,cancel,progress);
+        return files;
     }
+    static int CheckParts(List<Part> parts)
+    {
+        long total=0;
+        int waves=0;
+        var distinct=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach(var f in parts){
+            if(!distinct.Add(f.Path))throw new InvalidDataException("重複したファイル名があります。　"+f.Path);
+            if(f.Path.Count(c=>c=='\\')>8)throw new InvalidDataException("音源内のフォルダーは 8 階層までです。");
+            bool wave=Same(Path.GetExtension(f.Path),".wav");
+            if(wave&&++waves>50000)throw new InvalidDataException("原音は 5 万個までです。");
+            if(f.Size<0||f.Size>(wave?MaxWave:32*1024*1024))throw new InvalidDataException("ファイルが大きすぎます。　"+f.Path);
+            if((total+=f.Size)>MaxBytes)throw new InvalidDataException("音源の展開サイズは 2 GB までです。");
+        }
+        if(waves==0)throw new InvalidDataException("character.txt と同じフォルダー内に WAV がありません。");
+        return waves;
+    }
+    static string CopyParts(List<Part> parts,string stage,byte[] buffer,CancellationToken cancel,IProgress<(int done,int total)>? progress)
+    {
+        using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        int index=0;
+        foreach(var f in parts.OrderBy(f=>f.Path,StringComparer.Ordinal)){
+            cancel.ThrowIfCancellationRequested();
+            string output=Path.GetFullPath(f.Path,stage);
+            if(!Inside(stage,output))throw new InvalidDataException("音源内のファイル名が不正です。");
+            Directory.CreateDirectory(Path.GetDirectoryName(output)!);
+            hash.AppendData(Encoding.UTF8.GetBytes(f.Path+"\0"));
+            hash.AppendData(BitConverter.GetBytes(f.Size));
+            using(var input=f.Open())
+            using(var file=new FileStream(output,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+                long left=f.Size;
+                while(left>0){
+                    cancel.ThrowIfCancellationRequested();
+                    int n=input.Read(buffer,0,(int)Math.Min(buffer.Length,left));
+                    if(n==0)throw new InvalidDataException("ファイルが途中で切れています。　"+f.Path);
+                    file.Write(buffer,0,n);hash.AppendData(buffer,0,n);left-=n;
+                }
+                if(input.ReadByte()!=-1)throw new InvalidDataException("ファイルのサイズが一致しません。　"+f.Path);
+            }
+            if(Same(Path.GetExtension(output),".wav")){
+                try{AudioAsset.CheckVoiceWave(output);}
+                catch(Exception e)when(e is IOException or InvalidDataException or ArgumentException or FormatException or NotSupportedException){
+                    throw new InvalidDataException("WAV を確認してください。　"+f.Path+"\n"+e.Message,e);
+                }
+            }
+            if(++index%20==0||index==parts.Count)progress?.Report((index,parts.Count));
+        }
+        return Convert.ToHexString(hash.GetHashAndReset());
+    }
+
+    // Project copies stay independent of the application voice catalogue.
+    internal static (BankFile Entry,VoiceBank Bank) CopyToProject(VoiceBank source,string root,CancellationToken cancel)
+    {
+        var voice=source.Ref;
+        string from=Path.GetFullPath(voice.Folder);
+        if(Inside(from,root)||Same(from,root)||File.GetAttributes(from).HasFlag(FileAttributes.ReparsePoint))
+            throw new InvalidDataException("音源フォルダーの中に作業フォルダーを置くことはできません。");
+        var parts=Collect(from,cancel);
+        int waves=CheckParts(parts);
+        string stage=Path.Combine(root,".import-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(stage);
+        try{
+            var buffer=new byte[128*1024];
+            string digest=CopyParts(parts,stage,buffer,cancel,null);
+            if(voice.Stored&&!Same(voice.Digest,digest))throw new InvalidDataException($"「{voice.Name}」の原音が登録時と異なります。音源を確認してください。");
+            string name=ProjectFolder.Stem(voice.Name,46)+"-"+digest[..12];
+            string target=Path.Combine(root,name);
+            bool reuse=Directory.Exists(target)&&Matches(target,parts,digest,buffer,cancel);
+            if(!reuse&&(File.Exists(target)||Directory.Exists(target))){
+                name+="-"+Guid.NewGuid().ToString("N")[..10];
+                target=Path.Combine(root,name);
+            }
+            var bank=VoiceBank.Open(stage,cancel,voice.Name);
+            var entry=new BankFile(voice.Id,voice.Name,name,digest,waves,bank.Count);
+            bank.Relocate(target);bank.Identify(entry.At(target));
+            cancel.ThrowIfCancellationRequested();
+            if(!reuse)Directory.Move(stage,target);
+            return (entry,bank);
+        }finally{
+            if(Inside(Path.GetFullPath(root),stage)&&Directory.Exists(stage))Directory.Delete(stage,true);
+        }
+    }
+    internal static VoiceBank OpenProjectBank(BankFile entry,string folder,CancellationToken cancel)
+    {
+        var parts=Collect(folder,cancel);
+        if(CheckParts(parts)!=entry.Waves||!Matches(folder,parts,entry.Hash,new byte[128*1024],cancel))
+            throw new InvalidDataException("作業フォルダーの音源が保存時と異なります。");
+        return VoiceBank.Open(folder,cancel).Identify(entry.At(folder));
+    }
+
     // A re-import repairs missing or altered samples by creating another private
     // copy. A directory the user has changed is left intact.
     static bool Matches(string folder,List<Part> parts,string digest,byte[] buffer,CancellationToken cancel)
@@ -132,52 +226,13 @@ public static class VoiceStorage
         }
         if(!parts.Any(p=>Same(Path.GetFileName(p.Path),"oto.ini")||Same(Path.GetFileName(p.Path),"character.txt")))
             parts.RemoveAll(p=>!Same(Path.GetExtension(p.Path),".wav"));
-        long total=0;
-        int waves=0;
-        var distinct=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach(var f in parts){
-            if(!distinct.Add(f.Path))throw new InvalidDataException("重複したファイル名があります。　"+f.Path);
-            if(f.Path.Count(c=>c=='\\')>8)throw new InvalidDataException("音源内のフォルダーは 8 階層までです。");
-            bool wave=Same(Path.GetExtension(f.Path),".wav");
-            if(wave&&++waves>50000)throw new InvalidDataException("原音は 5 万個までです。");
-            if(f.Size<0||f.Size>(wave?MaxWave:32*1024*1024))throw new InvalidDataException("ファイルが大きすぎます。　"+f.Path);
-            if((total+=f.Size)>MaxBytes)throw new InvalidDataException("音源の展開サイズは 2 GB までです。");
-        }
-        if(waves==0)throw new InvalidDataException("character.txt と同じフォルダー内に WAV がありません。");
+        int waves=CheckParts(parts);
         Directory.CreateDirectory(Root);
         string stage=Path.GetFullPath(Path.Combine(Root,".import-"+Guid.NewGuid().ToString("N")));
         Directory.CreateDirectory(stage);
         try{
             byte[] buffer=new byte[128*1024];
-            using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            int index=0;
-            foreach(var f in parts.OrderBy(f=>f.Path,StringComparer.Ordinal)){
-                cancel.ThrowIfCancellationRequested();
-                string output=Path.GetFullPath(f.Path,stage);
-                if(!Inside(stage,output))throw new InvalidDataException("音源内のファイル名が不正です。");
-                Directory.CreateDirectory(Path.GetDirectoryName(output)!);
-                hash.AppendData(Encoding.UTF8.GetBytes(f.Path+"\0"));
-                hash.AppendData(BitConverter.GetBytes(f.Size));
-                using(var input=f.Open())
-                using(var file=new FileStream(output,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
-                    long left=f.Size;
-                    while(left>0){
-                        cancel.ThrowIfCancellationRequested();
-                        int n=input.Read(buffer,0,(int)Math.Min(buffer.Length,left));
-                        if(n==0)throw new InvalidDataException("ファイルが途中で切れています。　"+f.Path);
-                        file.Write(buffer,0,n);hash.AppendData(buffer,0,n);left-=n;
-                    }
-                    if(input.ReadByte()!=-1)throw new InvalidDataException("ファイルのサイズが一致しません。　"+f.Path);
-                }
-                if(Same(Path.GetExtension(output),".wav")){
-                    try{AudioAsset.CheckVoiceWave(output);}
-                    catch(Exception e)when(e is IOException or InvalidDataException or ArgumentException or FormatException or NotSupportedException){
-                        throw new InvalidDataException("WAV を確認してください。　"+f.Path+"\n"+e.Message,e);
-                    }
-                }
-                if(++index%20==0||index==parts.Count)progress?.Report((index,parts.Count));
-            }
-            string digest=Convert.ToHexString(hash.GetHashAndReset());
+            string digest=CopyParts(parts,stage,buffer,cancel,progress);
             string root=Path.GetFullPath(Root);
             string target=Path.Combine(root,digest);
             string? earlier=VoiceLibrary.All.FirstOrDefault(v=>v.Digest==digest)?.Folder;

@@ -70,7 +70,7 @@ public partial class Studio
         var text=panel.Put(new TextBox{Height=32,MaxLength=8000,Text=Item.Vocal?KeepWords(notes.Select(n=>n.Lyric??"あ")):string.Join(" ",notes.Select(n=>n.Lyric??"")).Trim()});
         var count=panel.Put(Label("",12,Muted));count.Margin=new(0,8,0,0);
         void Update(){
-            var words=Item.Vocal?Kana.SingingWords(text.Text,VoiceLibrary.Get(Item.Singer),notes[0].Pitch):Kana.Split(text.Text);
+            var words=Item.Vocal?Kana.SingingWords(text.Text,Item.ResolveVoice(),notes[0].Pitch):Kana.Split(text.Text);
             count.Text=$"{words.Length} 音分　"+(words.Length>notes.Count?$"末尾の {words.Length-notes.Count} 音分は入りません":"　"+string.Join(" ・ ",words.Take(12)));
         }
         text.TextChanged+=(_,_)=>Update();Update();
@@ -120,7 +120,7 @@ public partial class Studio
         note.Margin=new(0,13,0,0);note.TextWrapping=TextWrapping.Wrap;note.LineHeight=19;
         if(Dialog("VOCALOID7　｜　歌詞付き MIDI を書き出す",panel,454).ShowDialog()!=true)return;
         var dlg=new SaveFileDialog{Title="VOCALOID7 用のメロディを保存",FileName=title+" - Vocal",Filter="歌詞付き MIDI（UTF-8）|*.mid",DefaultExt=".mid"};
-        if(dlg.ShowDialog(this)!=true)return;
+        if(!SetExportDirectory(dlg)||dlg.ShowDialog(this)!=true)return;
         try{
             var voices=VocaloidMidi.Save(dlg.FileName,Song,sources[source].Notes,fill.Text);
             Status($"歌詞付き MIDI を保存　{voices} 声部　｜　VOCALOID7 の「ファイル → インポート」で読み込めます。");

@@ -28,7 +28,7 @@ public partial class Studio:Window
             File.WriteAllText(Path.Combine(folder,".migrated"),UI.Version);
         }catch(Exception ex)when(ex is IOException or UnauthorizedAccessException){}
     }
-    public Song Song=Song.Demo();
+    public Song Song=new();
     public int Index;
     int Bar=>Song.Bar;
     int Limit=>Song.Limit;
@@ -49,7 +49,7 @@ public partial class Studio:Window
     readonly List<State> past=[],future=[];
     long revision,counter,saved;
     string? file;
-    string title="星のしずく  (デモ)";
+    string title="無題";
     readonly DispatcherTimer timer=new(){Interval=TimeSpan.FromMilliseconds(32)};
     readonly bool testing;
     bool wasPlaying;
@@ -67,7 +67,7 @@ public partial class Studio:Window
         if(!testing)MigrateProfile();
         ConfigureShortcuts();
         GridTicks=Prefs.Grid;LengthTicks=Prefs.Length;DefaultVel=Prefs.Velocity;Roll.Ghost=Prefs.ShowGhost;
-        if(Prefs.StartBlank){Song=new();title="無題";}
+        if(test)Song=Song.Demo();
         BuildUI();
         Workspace.Restore(!test);
         RefreshAll();
@@ -77,7 +77,7 @@ public partial class Studio:Window
         Closing+=(_,e)=>{
             if(testing)return;
             if(loading!=null||rendering!=null){Status("処理の完了を待つか、キャンセルしてください。");e.Cancel=true;return;}
-            e.Cancel=!Confirm();if(!e.Cancel)Workspace.Save();
+            e.Cancel=!Confirm();if(!e.Cancel){SaveProjectOptions();Workspace.Save();}
         };
         Closing+=(_,e)=>{if(!e.Cancel)ReleaseDock();};
         Closed+=(_,_)=>{timer.Stop();vocaloidView.Dispose();Audio.Dispose();};
@@ -97,7 +97,7 @@ public partial class Studio:Window
         if(VocalRoll.IsMouseCaptured)VocalRoll.ScrollSelection();
         if(Roll.IsMouseCaptured)Roll.ScrollSelection();
         ReceiveTransport();WatchVst();CheckVocaloidDock();PollVocaloidScore();
-        SoundBrowser.UpdatePreview();UpdatePhrasePreview();
+        SoundBrowser.UpdatePreview();UpdatePhrasePreview();PollBackup();
         foreach(var m in meters)m.InvalidateVisual();
     }
     public void Status(string text)=>status.Text=text;
@@ -123,6 +123,7 @@ public partial class Studio:Window
     void RefreshAll()
     {
         if(ClipSelection!=null&&!Current.Clips.Contains(ClipSelection))ClipSelection=null;
+        Work?.Bind(Song);
         Audio.SetSong(Song);
         if(!testing&&Audio.HasMonitor)try{Audio.MonitorEditors();}catch(Exception ex){Status("歌声の試聴を開始できません。"+ex.Message);}
         UpdateTitle();Transport();Inspector();Mixer();UpdateSelection();UpdateVocaloidDock();
@@ -310,9 +311,11 @@ public partial class Studio:Window
     {
         if(loading==null&&Confirm())Reset(demo?Song.Demo():new Song(),demo?"星のしずく  (デモ)":"無題",null);
     }
-    void Reset(Song song,string name,string? path)
+    void Reset(Song song,string name,string? path,ProjectFolder? folder=null)
     {
+        if(Work!=null&&Work!=folder)SaveProjectOptions();
         Stop();ClipSelection=null;copiedItem=null;copiedClip=null;Song=song;Index=0;Selected.Clear();file=path;title=name;
+        ChangeWork(folder);
         past.Clear();future.Clear();saved=revision=counter=0;CloseEffectsList();ItemFocus=false;
         Timeline.Zoom(0);Roll.Zoom(0);Timeline.Reveal();RefreshAll();Roll.Center();RollHint();
     }
@@ -322,11 +325,18 @@ public partial class Studio:Window
         var dlg=new OpenFileDialog{Filter=ProjectFilter+";*.otoloom|MIDI ファイル|*.mid;*.midi|音声を追加|*.wav;*.mp3",FilterIndex=midi?2:1};
         if(dlg.ShowDialog(this)==true)Open(dlg.FileName);
     }
-    public async void Open(string path)
+    public void Open(string path)=>OpenCore(path);
+    async void OpenCore(string path,ProjectEntry? moved=null,bool confirmed=false,string? restore=null)
     {
         if(loading!=null||rendering!=null)return;
+        if(Directory.Exists(path)){
+            var main=ProjectFolder.Find(path);
+            if(main==null){Status("フォルダー内の .otoroom ファイルを指定してください。");return;}
+            path=main;
+        }
         if(IsAudio(path)){ImportAudio([path],PositionTick);return;}
-        if(!Confirm())return;
+        if(!confirmed&&!Confirm())return;
+        path=Path.GetFullPath(path);
         using var cts=loading=new();
         Effect? reopenEditor=null;
         Busy(true);Status("読み込み中　"+Path.GetFileName(path));
@@ -335,6 +345,17 @@ public partial class Studio:Window
             bool midi=Path.GetExtension(path).ToLowerInvariant() is ".mid" or ".midi";
             var song=await Task.Run(()=>midi?MidiIO.Read(path):Song.Load(path,cts.Token),cts.Token);
             cts.Token.ThrowIfCancellationRequested();
+            var folder=song.IsBackup?null:song.LoadedFrom;
+            bool separateBackup=song.IsBackup;
+            if(restore==null&&!testing&&folder?.HasRecovery==true){
+                var answer=MessageBox.Show(this,"前回の保存より新しい自動保存が見つかりました。復元して開きますか？\n「いいえ」で最後に手動保存した曲を開きます。","OtoRoom　｜　"+folder.Name,MessageBoxButton.YesNoCancel,MessageBoxImage.Question);
+                if(answer==MessageBoxResult.Cancel)return;
+                if(answer==MessageBoxResult.Yes)restore=ProjectFolder.Recovery;
+            }
+            if(restore!=null){
+                song=await LoadBackup(song,restore,cts.Token);
+                folder=song.LoadedFrom!.RestoreTo(folder!);
+            }
             if(song.Tracks.SelectMany(t=>t.Items).Any(m=>m.Vocal&&m.Notes.Count>0)){
                 Status("歌声を準備中　"+Path.GetFileName(path));
                 await Task.Run(()=>WarmVoices(song,cts.Token),cts.Token);
@@ -348,7 +369,14 @@ public partial class Studio:Window
                 cts.Token.ThrowIfCancellationRequested();
                 Audio.Plugins.Adopt(prepared);
             }
-            Reset(song,Path.GetFileNameWithoutExtension(path),midi||Path.GetExtension(path).Equals(".otoloom",StringComparison.OrdinalIgnoreCase)?null:path);
+            Reset(song,Path.GetFileNameWithoutExtension(path),separateBackup||midi||Path.GetExtension(path).Equals(".otoloom",StringComparison.OrdinalIgnoreCase)?null:path,folder);
+            if(folder!=null)RestoreProjectOptions();
+            if(separateBackup||restore!=null){
+                revision=++counter;UpdateTitle();Status("バックアップから復元しました。内容を確認して保存してください。");
+            }
+            if(midi)pendingOriginals.Add(path);
+            if(folder?.Warning is {} warning)Status(warning);
+            RememberProject(relocated:moved);
             if(VstRack.Effects(Song).Any(f=>Audio.Plugins.Problem(f)!=null))Status("未登録または停止中の VST があります。該当する処理をバイパスしました。");
             if(Audio.VoiceWarning!=null)Status(Audio.VoiceWarning);
             // V7 can open its own editor during project restore, before IPlugView is requested.
@@ -364,21 +392,14 @@ public partial class Studio:Window
     bool Save(bool force=false)
     {
         if(!CaptureForSave())return false;
-        string? path=file;
-        if(path==null||force)
-        {
-            var dlg=new SaveFileDialog{Filter=ProjectFilter,FileName=title,DefaultExt=".otoroom"};
-            if(dlg.ShowDialog(this)!=true)return false;
-            path=dlg.FileName;
-        }
-        try{Song.Save(path);file=path;title=Path.GetFileNameWithoutExtension(path);saved=revision;UpdateTitle();Status("保存しました　"+path);return true;}
+        try{return file==null||force?SaveInNewFolder():SaveProject();}
         catch(Exception ex){Error(ex);return false;}
     }
     async void Export(bool midi)
     {
         if(rendering!=null||loading!=null)return;
         var dlg=new SaveFileDialog{FileName=title,Filter=midi?"標準 MIDI ファイル|*.mid":"WAV オーディオ (44.1 kHz / 16 bit ステレオ)|*.wav",DefaultExt=midi?".mid":".wav"};
-        if(dlg.ShowDialog(this)!=true)return;
+        if(!SetExportDirectory(dlg)||dlg.ShowDialog(this)!=true)return;
         if(!midi&&!FlushVst()){Error(new IOException(CaptureIssue));return;}
         var catalog=Audio.Plugins.Catalog.Copy();
         var song=Song.Copy();string path=dlg.FileName;

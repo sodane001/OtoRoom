@@ -252,7 +252,7 @@ public sealed partial class Synth:ISampleProvider,IDisposable
         if(track.Item.Generator!=null)sample.Item.Generator=track.Item.Generator;
         if(track.Item.Vocal){
             sample.Item.VoiceStyle=track.Item.VoiceStyle;sample.Item.Expression=track.Item.Expression;
-            sample.Item.Singer=track.Item.Singer;sample.Item.SingerName=track.Item.SingerName;
+            sample.Item.Singer=track.Item.Singer;sample.Item.SingerName=track.Item.SingerName;sample.Item.ProjectVoice=track.Item.ProjectVoice;
             var n=sample.Notes[0];n.Lyric=source?.Lyric??"あ";n.Length=Beat;n.Vibrato=source?.Vibrato??0;n.Slide=source?.Slide??0;n.Detune=source?.Detune??0;
         }
         StartPreview(sample,Rate,-1,live);
@@ -262,7 +262,7 @@ public sealed partial class Synth:ISampleProvider,IDisposable
     internal void AuditionPhrase(Song song,MusicItem item,IEnumerable<Note> notes,bool live=true)
     {
         if(!item.Vocal)return;
-        var part=new MusicItem{Singer=item.Singer,SingerName=item.SingerName,VoiceStyle=item.VoiceStyle,Expression=item.Expression,
+        var part=new MusicItem{Singer=item.Singer,SingerName=item.SingerName,ProjectVoice=item.ProjectVoice,VoiceStyle=item.VoiceStyle,Expression=item.Expression,
             Notes=notes.OrderBy(n=>n.Tick).Select(n=>n.Copy()).ToList()};
         if(part.Notes.Count==0)return;
         Pause();
@@ -278,12 +278,12 @@ public sealed partial class Synth:ISampleProvider,IDisposable
         }
     }
     internal const int BankPreview=-4;
-    public void AuditionVoice(VoiceRef voice,bool live=true)
+    public void AuditionVoice(VoiceRef voice,bool live=true,VoiceBank? local=null)
     {
-        var bank=VoiceLibrary.Get(voice.Id);
+        var bank=local??VoiceLibrary.Get(voice.Id);
         if(bank==null&&voice.Id!=VoiceLibrary.Demo)throw new InvalidDataException("保存した音源を開けません。もう一度読み込んでください。");
         var track=new Track{Volume=88};
-        track.Item.Singer=voice.Id;track.Item.SingerName=voice.Name;
+        track.Item.Singer=voice.Id;track.Item.SingerName=voice.Name;track.Item.ProjectVoice=local;
         string[] vowels=["あ","い","う","え","お"];
         int[] pitches=[60,62,64,67,64];
         for(int i=0;i<pitches.Length;i++){

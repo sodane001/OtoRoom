@@ -146,6 +146,7 @@ public sealed class AudioAsset
             dest[offset++]+=page[p+1]*vol;
         }
     }
+    internal Stream OriginalStream()=>new MemoryStream(original,false);
     internal void Store(ZipArchive zip)
     {
         var entry=zip.CreateEntry("media/"+Key,CompressionLevel.NoCompression);
@@ -244,6 +245,7 @@ public sealed partial class Song
         }
         song.Format=3;
         song.Validate();
+        song.AttachProject(file,token);
         return song;
     }
     static bool ValidClip(AudioClip c,int duration,Song song)=>c!=null&&c.AssetKey is {Length:68}&&c.Name is {Length:<=128}&&

@@ -138,23 +138,23 @@ internal sealed class SavedVoices:Window
     void Populate()
     {
         visible.Clear();rows.Children.Clear();
-        var voices=VoiceLibrary.All;
-        count.Text=$"{voices.Length-1} 件 ＋ 内蔵";
+        var voices=studio.Singers;
+        count.Text=$"{voices.Length} 件";
         foreach(var voice in voices.Where(r=>r.Name.Contains(search.Text.Trim(),StringComparison.OrdinalIgnoreCase)).OrderByDescending(r=>r.Preferred).ThenBy(r=>r.Id==VoiceLibrary.Demo).ThenBy(r=>r.Name)){
-            bool builtin=voice.Id==VoiceLibrary.Demo,ok=Available(voice);
+            bool local=studio.Work?.Local(voice.Id)!=null,ok=Available(voice);
             var line=new DockPanel();
-            line.Put(Glyph(builtin?"\uE8D6":"\uE720",15,ok?"#F4BAD9":Hot)).Margin=new(3,0,11,0);
-            line.Put(Label(!ok?"見つかりません":builtin?"内蔵":voice.Stored?"保存済み":"従来の登録先",12,!ok?Hot:voice.Stored?Accent:Muted),Dock.Right,6);
+            line.Put(Glyph(local?"\uE8B7":"\uE720",15,ok?"#F4BAD9":Hot)).Margin=new(3,0,11,0);
+            line.Put(Label(!ok?"見つかりません":local?"作業フォルダー":voice.Stored?"保存済み":"従来の登録先",12,!ok?Hot:voice.Stored?Accent:Muted),Dock.Right,6);
             if(voice.Preferred)line.Put(Label("既定",12,"#FFCE87",true),Dock.Right,9);
             if(studio.Item.Singer==voice.Id)line.Put(Label("使用中",12,Ink),Dock.Right,8);
             line.Put(Label(voice.Name,13.5,Ink,true));
-            var row=rows.Put(Btn(line,()=>Select(voice.Id),builtin?"内蔵デモ音源":voice.Folder,double.NaN,38));
+            var row=rows.Put(Btn(line,()=>Select(voice.Id),voice.Folder,double.NaN,38));
             row.HorizontalContentAlignment=HorizontalAlignment.Stretch;row.Padding=new(10,0,8,0);
             row.BorderThickness=new(3,0,0,0);row.Tag=voice.Id;
             System.Windows.Automation.AutomationProperties.SetName(row,voice.Name);
             visible.Add((voice,row));
         }
-        if(visible.Count==0)rows.Put(Label("該当する音源がありません。",13,Muted)).Margin=new(16);
+        if(visible.Count==0)rows.Put(Label(voices.Length==0?"ファイルまたはフォルダーから音源を登録してください。":"該当する音源がありません。",13,Muted)).Margin=new(16);
         Select(Current?.Id??visible.FirstOrDefault().voice?.Id??"");
     }
     internal void Select(string id)
@@ -169,11 +169,12 @@ internal sealed class SavedVoices:Window
         }
         var v=Current;
         bool ok=v!=null&&Available(v);
-        prefer.IsEnabled=ok&&v?.Preferred!=true;play.IsEnabled=add.IsEnabled=ok;
+        bool localOnly=ok&&studio.Work?.Local(id)!=null&&!VoiceLibrary.All.Any(x=>x.Id==id);
+        prefer.IsEnabled=ok&&!localOnly&&v?.Preferred!=true;play.IsEnabled=add.IsEnabled=ok;
         apply.IsEnabled=ok&&studio.ClipSelection==null&&studio.Item.Singer!=id;
-        saveCopy.Visibility=ok&&v is {Stored:false}&&id!=VoiceLibrary.Demo?Visibility.Visible:Visibility.Collapsed;
+        saveCopy.Visibility=localOnly||ok&&v is {Stored:false}?Visibility.Visible:Visibility.Collapsed;
         detail.Text=v==null?"":!ok?"元の音源をもう一度読み込んでください。":
-            v.Id==VoiceLibrary.Demo?"内蔵デモ音源　・　外部ファイル不要":
+            studio.Work?.Local(id)!=null?$"WAV {v.Waves:N0} 個　｜　原音名 {v.AliasCount:N0} 種類　｜　作業フォルダーに保存済み":
             v.Stored?$"WAV {v.Waves:N0} 個　｜　原音名 {v.AliasCount:N0} 種類　｜　この PC の OtoRoom に保存済み":
             "元フォルダーを参照中　｜　コピーすると元の場所を移動できます。";
         detail.ToolTip=v?.Folder;
@@ -195,7 +196,7 @@ internal sealed class SavedVoices:Window
     {
         try{
             if(studio.Audio.PreviewSound==-4){StopAudition();return;}
-            if(Current is {} voice)studio.Audio.AuditionVoice(voice,!testing);
+            if(Current is {} voice)studio.Audio.AuditionVoice(voice,!testing,studio.Work?.Local(voice.Id));
         }catch(Exception ex){Info("試聴できません。　"+ex.Message,Hot);}
     }
     void StopAudition(){if(studio.Audio.PreviewSound==-4)studio.Audio.StopPreview();}
@@ -248,6 +249,7 @@ internal sealed class SavedVoices:Window
                 if(importing==token&&!token.IsCancellationRequested)Info($"保存中　{p.done:N0} / {p.total:N0} ファイル　・　{Path.GetFileName(path)}",Accent);
             });
             var bank=await Task.Run(()=>VoiceStorage.Import(path,false,token.Token,progress),token.Token);
+            if(studio.Work is {} project)await Task.Run(()=>project.AddVoice(bank,token.Token),token.Token);
             studio.VoiceSaved(bank.Ref);
             search.Clear();selected=bank.Ref.Id;Populate();
             Info("「"+bank.Ref.Name+"」を保存しました。"+(Path.GetExtension(path).Equals(".wav",StringComparison.OrdinalIgnoreCase)?"歌詞「あ」でこの原音を鳴らせます。":"「閉じる」で曲を変更せずに終了できます。"),Accent);

@@ -67,14 +67,14 @@ static class UtauChecks
         var import=win.ImportAsync(Path.Combine(folder,"単独音","oto.ini"));Pump(import);
         var v=import.Result;
         if(v==null)throw new Exception("Import dialog failed: "+string.Join(" / ",Find<TextBlock>(win).Select(t=>t.Text)));
-        Check(win.SelectedId==v.Id&&v.Stored&&v.Id==prior.Ref.Id&&v.Waves==1&&v.AliasCount>=4&&VoiceLibrary.All.Length==2,"copy from nested oto.ini retains legacy ID and detects character.txt");
+        Check(win.SelectedId==v.Id&&v.Stored&&v.Id==prior.Ref.Id&&v.Waves==1&&v.AliasCount>=4&&VoiceLibrary.All.Length==1,"copy from nested oto.ini retains legacy ID and detects character.txt");
         Check(s.Item==initial&&!s.Item.Vocal&&s.Item.Notes.Count==0,"save vocal without changing the open score");
         Check(File.Exists(Path.Combine(v.Folder,"readme.txt"))&&!File.Exists(Path.Combine(v.Folder,"install.exe")),"copy instructions and voice data, ignore programs");
         Check(VoiceStorage.Import(Path.Combine(folder,"character.txt")).Ref.Id==v.Id,"select character.txt");
         Check(VoiceStorage.Import(folder).Ref.Digest==v.Digest,"import folder");
         Check(VoiceStorage.Import(zip).Ref.Digest==v.Digest,"CP932 ZIP with Japanese paths");
         Check(VoiceStorage.Import(uar).Ref.Digest==v.Digest,"UTF-8 ZIP-format UAR");
-        Check(Directory.GetDirectories(VoiceStorage.Root).Length==1&&VoiceLibrary.All.Length==2,"one saved copy across all import forms");
+        Check(Directory.GetDirectories(VoiceStorage.Root).Length==1&&VoiceLibrary.All.Length==1,"one saved copy across all import forms");
         var one=win.ImportAsync(Path.Combine(folder,"単独音","うた.wav"));Pump(one);
         Check(one.Result?.Waves==1&&VoiceLibrary.Get(one.Result.Id)?.Resolve("あ",63)!=null&&VoiceLibrary.Get(one.Result.Id)?.Resolve("うた",63)!=null,"single WAV uses both あ and the base name");
         win.Select(v.Id);win.SetPreferred();
@@ -207,8 +207,9 @@ static class UtauChecks
         }finally{Environment.SetEnvironmentVariable("OTOROOM_PROFILE",original);VoiceLibrary.Reload();}
         File.WriteAllText("checks/UtauTestProfile.txt",original);
         var item=s.Item;var lyrics=item.Notes.Select(n=>n.Lyric).ToArray();
-        s.Dispatcher.BeginInvoke(()=>{var picker=s.OwnedWindows.OfType<SavedVoices>().Single();picker.Select(VoiceLibrary.Demo);picker.Choose(false);},DispatcherPriority.ApplicationIdle);
-        s.OpenVoices();Check(s.Item==item&&s.Item.Singer==VoiceLibrary.Demo&&s.Item.Notes.Select(n=>n.Lyric).SequenceEqual(lyrics),"change current singer and retain all notes");
+        var alternate=VoiceLibrary.All.First(v=>v.Id!=voice.Id);
+        s.Dispatcher.BeginInvoke(()=>{var picker=s.OwnedWindows.OfType<SavedVoices>().Single();picker.Select(alternate.Id);picker.Choose(false);},DispatcherPriority.ApplicationIdle);
+        s.OpenVoices();Check(s.Item==item&&s.Item.Singer==alternate.Id&&s.Item.Notes.Select(n=>n.Lyric).SequenceEqual(lyrics),"change current singer and retain all notes");
         s.Undo();Check(s.Item.Singer==voice.Id,"undo the singer switch");
         s.AddSinger();Check(s.Item.Singer==voice.Id,"new voice uses preferred singer after changing another item");
     }

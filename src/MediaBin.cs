@@ -105,9 +105,13 @@ public partial class Studio
                     if(Song.Materials.All(m=>m.Audio?.AssetKey!=data.Key))added.RememberAudio(AudioClip.Create(data,name));
                 }
                 else if(Path.GetExtension(path).ToLowerInvariant() is ".mid" or ".midi")
+                {
                     added.RememberMidi(await Task.Run(()=>MidiIO.Read(path),cts.Token),name);
+                    await KeepOriginal(path,cts.Token);
+                }
                 else throw new InvalidDataException("MP3・WAV・MIDI を選択してください。");
             }
+            await KeepAudio(added.AllClips,cts.Token);
             cts.Token.ThrowIfCancellationRequested();
             if(added.Materials.Count>0)Edit(()=>Song.Materials.AddRange(added.Materials));
             mediaFilter.Clear();Workspace.Activate("media");Status($"素材一覧に {added.Materials.Count} 件追加　｜　タイムラインへドラッグして配置");return added.Materials.Count;

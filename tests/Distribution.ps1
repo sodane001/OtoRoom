@@ -14,19 +14,7 @@ Confirm-OtoRoomPackage $setup
 Confirm-OtoRoomPackage $samples
 Confirm-OtoRoomPackage $examples
 Confirm-OtoRoomPackage $source
-Confirm-OtoRoomPackage "dist/OtoRoom-$version-ひかりのつぶ.otoroom"
-$vocal = "dist/OtoRoom-$version-VOCALOID7-Demo.zip"
-Confirm-OtoRoomPackage $vocal
-$kit = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $vocal).Path)
-try {
-    if ($kit.Entries.Count -ne 3) { throw 'Unexpected files in demo' }
-    foreach ($name in 'ひかりのつぶ - 伴奏.otoroom','ひかりのつぶ.mid','使い方.txt') {
-        $stream = $kit.GetEntry($name).Open()
-        try { $hash = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash } finally { $stream.Dispose() }
-        if ($hash -ne (Get-FileHash -LiteralPath (Join-Path 'build/OtoRoom/VOCALOID7 サンプル' $name)).Hash) {throw "Invalid demo $name"}
-    }
-    Write-Output 'OK   VOCALOID7 lyric MIDI, accompaniment and guide'
-} finally { $kit.Dispose() }
+if ((Test-Path -LiteralPath "dist/OtoRoom-$version-ひかりのつぶ.otoroom") -or (Test-Path -LiteralPath "dist/OtoRoom-$version-VOCALOID7-Demo.zip")) {throw "Unexpected demo package"}
 if($Rebuild) {
     $fresh = Join-Path (Resolve-Path 'build').Path "SourceCheck-$version"
     if(Test-Path -LiteralPath $fresh) { $fresh = "$fresh-" + [Guid]::NewGuid().ToString('N') }
@@ -35,7 +23,7 @@ if($Rebuild) {
     try {
         dotnet run --project tests -c Release -- vst
         if ($LASTEXITCODE -ne 0) {throw 'Rebuilding the source archive failed'}
-        foreach ($suite in 'extended','mcp','vocaloid7','utau','voice8','dock'){
+        foreach ($suite in 'extended','mcp','vocaloid7','utau','voice8','project9','dock'){
             dotnet run --project tests -c Release --no-build -- $suite
             if ($LASTEXITCODE -ne 0) {throw "Source archive test failed ($suite)"}
         }
@@ -81,6 +69,8 @@ $sixth = (Resolve-Path -LiteralPath "dist/OtoRoom-0.0.6-Setup-x64.exe").Path
 Confirm-OtoRoomPackage $sixth
 $seventh = (Resolve-Path -LiteralPath "dist/OtoRoom-0.0.7-Setup-x64.exe").Path
 Confirm-OtoRoomPackage $seventh
+$eighth = (Resolve-Path -LiteralPath "dist/OtoRoom-0.0.8-Setup-x64.exe").Path
+Confirm-OtoRoomPackage $eighth
 $dest = Join-Path (Resolve-Path -LiteralPath 'checks').Path ("Upgrade-" + [Guid]::NewGuid().ToString('N'))
 function Install-OtoRoomTestBuild([string] $path, [string] $expected) {
     $brand = if ($path -eq $previous) {'OtoLoom'} else {'OtoRoom'}
@@ -100,16 +90,23 @@ try {
     Install-OtoRoomTestBuild $fifth '0.0.5'
     Install-OtoRoomTestBuild $sixth '0.0.6'
     Install-OtoRoomTestBuild $seventh '0.0.7'
+    Install-OtoRoomTestBuild $eighth '0.0.8'
+    $oldDemo=Join-Path $dest 'VOCALOID7 サンプル'
+    $edited=Join-Path $oldDemo 'ひかりのつぶ - 伴奏.otoroom'
+    Add-Content -LiteralPath $edited -Value ' '
+    $oldHash=(Get-FileHash -LiteralPath $edited).Hash
     Install-OtoRoomTestBuild $setup $version
+    if((Get-FileHash -LiteralPath $edited).Hash -ne $oldHash -or (Test-Path -LiteralPath (Join-Path $oldDemo 'ひかりのつぶ.mid'))){throw 'Retired sample handling'}
+    Write-Output 'OK   preserved edited song and removed unmodified demo'
     if ((Get-FileHash -LiteralPath $userSong).Hash -ne (Get-FileHash -LiteralPath 'tests/fixtures/Legacy-0.0.2.otoloom').Hash) { throw 'User project unexpectedly changed' }
     Remove-Item -LiteralPath $userSong
     foreach ($file in 'OtoLoom.exe','OtoLoom.dll','OtoLoom.runtimeconfig.json','OtoLoom.deps.json'){
         if(Test-Path -LiteralPath (Join-Path $dest $file)){throw "Stale file $file"}
     }
-    foreach ($file in @('VOCALOID7 サンプル\ひかりのつぶ.mid','VOCALOID7 サンプル\ひかりのつぶ - 伴奏.otoroom','OtoRoom.exe','OtoRoom.dll','OtoRoom.VstHost.exe','OtoRoom.Video.exe','OtoRoom.Voice.dll','licenses\World.txt','VST サンプル\RoomKeys.vst3\Contents\x86_64-win\RoomKeys.vst3','VST サンプル\RoomTrim.vst3\Contents\x86_64-win\RoomTrim.vst3','licenses\VST3.txt','Fonts\Bravura.otf','licenses\Bravura.txt','README.md')) {
+    foreach ($file in @('OtoRoom.exe','OtoRoom.dll','OtoRoom.VstHost.exe','OtoRoom.Video.exe','OtoRoom.Voice.dll','licenses\World.txt','VST サンプル\RoomKeys.vst3\Contents\x86_64-win\RoomKeys.vst3','VST サンプル\RoomTrim.vst3\Contents\x86_64-win\RoomTrim.vst3','licenses\VST3.txt','Fonts\Bravura.otf','licenses\Bravura.txt','README.md')) {
         if ((Get-FileHash -LiteralPath (Join-Path $dest $file)).Hash -ne (Get-FileHash -LiteralPath (Join-Path 'build/OtoRoom' $file)).Hash) { throw "Upgrade did not replace $file" }
     }
-    Write-Output "OK   isolated upgrade from OtoLoom 0.0.2 via OtoRoom 0.0.3 / 0.0.4 / 0.0.5 / 0.0.6 / 0.0.7 to OtoRoom $version"
+    Write-Output "OK   isolated upgrade from OtoLoom 0.0.2 via OtoRoom 0.0.3 / 0.0.4 / 0.0.5 / 0.0.6 / 0.0.7 / 0.0.8 to OtoRoom $version"
 } finally {
     if (Test-Path -LiteralPath $uninstaller) {
         $uninstall = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -WindowStyle Hidden -Wait -PassThru

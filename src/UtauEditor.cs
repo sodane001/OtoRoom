@@ -7,7 +7,25 @@ public partial class Studio
     readonly StackPanel welcomeVoice=new(){VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
     readonly TextBlock currentSinger=Label("",13,"#F4BAD9",true);
     readonly TextBlock voiceCount=Label("",12,Muted);
-    static string defaultSinger=>VoiceLibrary.Default.Id;
+    internal VoiceRef[] Singers {
+        get{
+            var saved=VoiceLibrary.All;
+            var local=Work?.LocalVoices??[];
+            if(local.Length==0)return saved;
+            var originals=saved.ToDictionary(v=>v.Id);
+            return local.Select(v=>v with{Preferred=originals.GetValueOrDefault(v.Id)?.Preferred??false})
+                .Concat(saved).DistinctBy(v=>v.Id).ToArray();
+        }
+    }
+    VoiceRef DefaultVoice {
+        get{
+            var voices=Singers;
+            return voices.FirstOrDefault(v=>v.Preferred)??voices.FirstOrDefault()??VoiceLibrary.Unassigned;
+        }
+    }
+    VoiceRef SingerById(string id)=>Singers.FirstOrDefault(v=>v.Id==id)??VoiceLibrary.Unassigned;
+    VoiceRef ImportSinger=>Item.Vocal&&Item.Singer!=VoiceLibrary.Demo?SingerById(Item.Singer):DefaultVoice;
+    string defaultSinger=>DefaultVoice.Id;
     MusicItem? lastVocal;
     Note? editLyric;
     internal void NotifyVoiceDrag(PianoRoll sender)
@@ -53,9 +71,7 @@ public partial class Studio
         var row=welcomeVoice.Put(new WrapPanel{HorizontalAlignment=HorizontalAlignment.Center});
         row.Put(Btn("＋ 歌声アイテムを追加",()=>AddSinger(),null,149,27,"#33675F"),margin:2);
         row.Put(Btn("選択中の楽器を歌声に変更",()=>UseSinger(defaultSinger),"ノートを引き継いで歌声にします",175,27,Edge),margin:2);
-        var demos=welcomeVoice.Put(new WrapPanel{HorizontalAlignment=HorizontalAlignment.Center,Margin=new(0,6,0,0)});
-        demos.Put(UI.Drop("既存の歌声を開く ▾",VoiceItems));
-        demos.Put(Btn("歌声デモを開く",OpenVoiceDemo,"内蔵音源で作った「ひかりのつぶ」を開きます。",120,26,Field),margin:3);
+        welcomeVoice.Put(UI.Drop("既存の歌声を開く ▾",VoiceItems)).HorizontalAlignment=HorizontalAlignment.Center;
         editor.Put(vocalArea);
         var panel=WithTools(WithTools(editor,tools),files);
         var captions=rollButtons.Where(b=>b.button.Parent==tools).Select(b=>b.text).ToArray();
@@ -81,10 +97,10 @@ public partial class Studio
     }
     void RefreshVoiceList()
     {
-        var voices=VoiceLibrary.All;
-        var current=voices.First(v=>v.Preferred);
-        voiceCount.Text="("+(voices.Length-1)+")";
-        currentSinger.Text=current.Name;currentSinger.ToolTip=current.Name;
+        var voices=Singers;
+        var current=DefaultVoice;
+        voiceCount.Text="("+voices.Length+")";
+        currentSinger.Text=voices.Length==0?"歌声音源を読み込む…":current.Name;currentSinger.ToolTip=currentSinger.Text;
     }
     DockPanel VoiceControls(bool compact)
     {
@@ -160,7 +176,7 @@ public partial class Studio
         string info=selected==null?Selected.Count==0?$"全 {Item.Notes.Count} 音":$"{Selected.Count} 音を選択中":
             $"{Array.IndexOf(VocalOrder(),selected)+1} / {Item.Notes.Count} 音　{KeyName(selected.Pitch)}　{selected.Lyric??"あ"}";
         vocalHint.Text=on?voice?.Warning??$"{info}　｜　{PianoRoll.ToolTitle(VocalRoll.Tool)}　・　{PianoRoll.ToolInfo(VocalRoll.Tool)}　｜　歌詞欄で Enter を押すと次の音へ":
-            "音源を読み込むとこの PC に保存されます。内蔵デモでも試せます。";
+            "「音源を読み込む」から歌わせたい音源を登録してください。";
         vocalHint.Foreground=B(voice?.Warning!=null&&on?Hot:Muted);vocalHint.ToolTip=vocalHint.Text;
         if(on&&change){
             int tick=Item.Notes.MinBy(n=>n.Tick)?.Tick??Item.From;
@@ -184,8 +200,8 @@ public partial class Studio
     ContextMenu SingerMenu()
     {
         var m=new ContextMenu();
-        foreach(var r in VoiceLibrary.All){
-            var entry=new MenuItem{Header=r.Name,InputGestureText=Item.Singer==r.Id?"✓":"",ToolTip=r.Folder==""?"内蔵デモ音声":r.Folder};
+        foreach(var r in Singers){
+            var entry=new MenuItem{Header=r.Name,InputGestureText=Item.Singer==r.Id?"✓":"",ToolTip=r.Folder};
             entry.Click+=(_,_)=>UseSinger(r.Id);m.Items.Add(entry);
         }
         m.Items.Add(new Separator());
@@ -198,18 +214,19 @@ public partial class Studio
     }
     public void AddSinger(string? id=null,int? at=null)
     {
-        var r=id==null?VoiceLibrary.Default:VoiceLibrary.All.Single(v=>v.Id==id);
+        var r=id==null?DefaultVoice:SingerById(id);
         int pos=Math.Clamp(at??Song.GridAt(PositionTick,GridTicks),0,Limit-1);
         AddPart(new MusicItem{Singer=r.Id,SingerName=r.Name,Span=Math.Min(Prefs.ItemBars*Bar,Limit-pos)},pos);
         Workspace.Activate("utau");VocalRoll.Center();
     }
     public async void UseSinger(string id)
     {
-        var r=VoiceLibrary.All.Single(v=>v.Id==id);
+        var r=SingerById(id);
+        if(r==VoiceLibrary.Unassigned){OpenVoices();return;}
         if(ClipSelection!=null){AddSinger(id);return;}
         if(Item.Singer==id)return;
         void Change(MusicItem item){
-            item.Generator=null;item.Singer=r.Id;item.SingerName=r.Name;
+            item.Generator=null;item.Singer=r.Id;item.SingerName=r.Name;item.ProjectVoice=Work?.Local(r.Id);
             if(item.Span==0&&item.Notes.Count==0){item.Tick=Math.Min(Limit-1,PositionTick);item.Span=Math.Min(Bar*Prefs.ItemBars,Limit-item.Tick);}
             foreach(var n in item.Notes)n.Lyric??="あ";
         }
@@ -223,7 +240,7 @@ public partial class Studio
         if(Item.Drums||ClipSelection!=null)return ([],[]);
         var notes=(Selected.Count==0?Item.Notes.AsEnumerable():Selected).OrderBy(n=>n.Tick).ThenBy(n=>n.Pitch).ToArray();
         if(notes.Length==0){Status("先に歌わせたい音の高さにノートを入力してください。");return ([],[]);}
-        string[] lyrics=Item.Vocal?Kana.SingingWords(value,VoiceLibrary.Get(Item.Singer),notes[0].Pitch):Kana.Split(value);
+        string[] lyrics=Item.Vocal?Kana.SingingWords(value,Item.ResolveVoice(),notes[0].Pitch):Kana.Split(value);
         if(lyrics.Any(t=>t.Length>128)){Status("1 音の歌詞は 128 文字までです。");return ([],[]);}
         if(Selected.Count==1&&lyrics.Length>1)notes=VocalOrder().SkipWhile(n=>n!=notes[0]).ToArray();
         return (notes,lyrics);
@@ -280,7 +297,7 @@ public partial class Studio
     }
     void PickAlias()
     {
-        var names=VoiceLibrary.Get(Item.Singer)?.Aliases.Order().ToArray()??["あ","い","う","え","お","ん","か","さ","な","は","ま","ら","ー","R"];
+        var names=Item.ResolveVoice()?.Aliases.Order().ToArray()??["あ","い","う","え","お","ん","か","さ","な","は","ま","ら","ー","R"];
         var panel=new StackPanel();panel.Put(Label("原音名を検索して選択",13,Muted));
         var filter=panel.Put(new TextBox{Height=27,Margin=new(0,5,0,6)});
         var list=panel.Put(new ListBox{ItemsSource=names,Height=276,Background=B(Field),Foreground=B(Ink),BorderThickness=new(0)});

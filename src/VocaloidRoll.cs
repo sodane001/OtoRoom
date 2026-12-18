@@ -96,6 +96,7 @@ public partial class Studio
         using var cts=loading=new();Busy(true);var item=Item;
         try{
             var file=await Task.Run(()=>VocaloidScore.LoadFile(dialog.FileName),cts.Token);
+            await KeepOriginal(dialog.FileName,cts.Token);
             cts.Token.ThrowIfCancellationRequested();
             if(Item==item)SetScoreReference(file);
         }catch(OperationCanceledException){Status("参照を中止しました。");}

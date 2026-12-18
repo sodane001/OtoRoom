@@ -12,7 +12,7 @@ public partial class Studio
         if(loading!=null||rendering!=null)return;
         var dlg=new SaveFileDialog{Title="ピアノロールビュー　・　音声付き動画を保存",FileName=title,
             Filter=$"MP4 動画　{Prefs.VideoWidth} × {Prefs.VideoWidth*9/16}　{Prefs.VideoRate} fps|*.mp4",DefaultExt=".mp4"};
-        if(dlg.ShowDialog(this)!=true)return;
+        if(!SetExportDirectory(dlg)||dlg.ShowDialog(this)!=true)return;
         try{await WriteMovie(dlg.FileName);}
         catch(OperationCanceledException){Status("動画の書き出しを中止しました");}
         catch(Exception ex){Error(ex);}

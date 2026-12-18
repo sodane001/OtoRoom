@@ -101,9 +101,9 @@ public partial class Studio
     }
     void McpSong(string op,JsonObject a)
     {
-        if(op is "new" or "demo" or "voiceDemo"){
+        if(op=="new"){
             Require(FlushVst(),CaptureIssue);Require(saved==revision,"Save the current project first");
-            if(op=="voiceDemo")OpenVoiceDemo();else New(op=="demo");return;
+            New();return;
         }
         int n=a.Int("numerator",Song.Numerator,1,16),d=a.Int("denominator",Song.Denominator,2,16);
         int master=a.Int("master",Song.Master,0,100),bpm=a.Int("bpm",Song.Bpm,30,300);
@@ -168,7 +168,7 @@ public partial class Studio
         Prefs.VideoRate=rate;Prefs.VideoWidth=width;Prefs.Wheel=wheel;Prefs.ItemBars=size;
         Prefs.Grid=GridTicks=grid;Prefs.Length=LengthTicks=length;Prefs.Velocity=DefaultVel=velocity;
         Prefs.ViewBeats=beats;Prefs.ViewRange=range;Prefs.ViewBrightness=brightness;
-        Prefs.Follow=a.Flag("follow",Prefs.Follow);Prefs.Preview=a.Flag("preview",Prefs.Preview);Prefs.StartBlank=a.Flag("startBlank",Prefs.StartBlank);
+        Prefs.Follow=a.Flag("follow",Prefs.Follow);Prefs.Preview=a.Flag("preview",Prefs.Preview);
         Prefs.Glow=a.Flag("glow",Prefs.Glow);Prefs.LightKeys=a.Flag("lightKeys",Prefs.LightKeys);Prefs.ShowNames=a.Flag("showNames",Prefs.ShowNames);
         Prefs.ScoreAutoScroll=a.Flag("scoreAutoScroll",Prefs.ScoreAutoScroll);ShowGhost(a.Flag("showGhost",Prefs.ShowGhost));
         Prefs.ShowLyrics=a.Flag("showLyrics",Prefs.ShowLyrics);Prefs.AutoPanel=a.Flag("autoPanel",Prefs.AutoPanel);

@@ -9,7 +9,8 @@ $exe = Join-Path $dest 'OtoRoom.exe'
 $uninstaller = Join-Path $dest 'unins000.exe'
 if (!(Test-Path -LiteralPath $exe) -or !(Test-Path -LiteralPath $uninstaller)) { throw 'Missing installer payload' }
 try {
-    foreach ($file in 'VOCALOID7 サンプル\ひかりのつぶ.mid','VOCALOID7 サンプル\ひかりのつぶ - 伴奏.otoroom','VOCALOID7 サンプル\使い方.txt','OtoRoom.exe','OtoRoom.dll','OtoRoom.VstHost.exe','OtoRoom.Video.exe','OtoRoom.Voice.dll','licenses\World.txt','VST サンプル\RoomKeys.vst3\Contents\x86_64-win\RoomKeys.vst3','VST サンプル\RoomDrive.dll','VST サンプル\RoomTrim.vst3\Contents\x86_64-win\RoomTrim.vst3','licenses\VST3.txt','coreclr.dll','PresentationFramework.dll','NAudio.WinMM.dll','NLayer.dll','licenses\NAudio.txt','licenses\NLayer.txt','licenses\Bravura.txt','Fonts\Bravura.otf','README.md') {
+    if (Test-Path -LiteralPath (Join-Path $dest 'VOCALOID7 サンプル')) {throw "Unexpected bundled demo"}
+    foreach ($file in 'OtoRoom.exe','OtoRoom.dll','OtoRoom.VstHost.exe','OtoRoom.Video.exe','OtoRoom.Voice.dll','licenses\World.txt','VST サンプル\RoomKeys.vst3\Contents\x86_64-win\RoomKeys.vst3','VST サンプル\RoomDrive.dll','VST サンプル\RoomTrim.vst3\Contents\x86_64-win\RoomTrim.vst3','licenses\VST3.txt','coreclr.dll','PresentationFramework.dll','NAudio.WinMM.dll','NLayer.dll','licenses\NAudio.txt','licenses\NLayer.txt','licenses\Bravura.txt','Fonts\Bravura.otf','README.md') {
         if ((Get-FileHash -LiteralPath (Join-Path $dest $file)).Hash -ne (Get-FileHash -LiteralPath (Join-Path 'build/OtoRoom' $file)).Hash) { throw "Checksum mismatch $file" }
     }
     Write-Output 'OK   installer files and self-contained .NET'
@@ -24,6 +25,13 @@ try {
         if ((Get-FileHash -LiteralPath $entry.Path).Hash -ne $entry.Hash){throw 'Invalid bundled plug-in'}
     }
     ConvertTo-Json -InputObject $vst | Set-Content -LiteralPath (Join-Path $profilePath 'vst-effects.json') -Encoding utf8
+    $p=Start-Process -FilePath $exe -Environment @{ OTOROOM_PROFILE=$profilePath } -WorkingDirectory $dest -WindowStyle Hidden -PassThru
+    try {
+        $end=(Get-Date).AddSeconds(15)
+        do {Start-Sleep -Milliseconds 200; $p.Refresh()} while (!$p.HasExited -and $p.MainWindowTitle -notlike "プロジェクト*OtoRoom" -and (Get-Date) -lt $end)
+        if ($p.HasExited -or $p.MainWindowTitle -notlike "プロジェクト*OtoRoom" -or !$p.Responding){throw 'Missing project startup window'}
+        Write-Output 'OK   starts at project picker'
+    }finally{if(!$p.HasExited -and (!$p.CloseMainWindow() -or !$p.WaitForExit(5000))){Stop-Process -InputObject $p -Force;throw 'Picker did not exit'}}
     foreach($songName in 'UIAudio','VstClip','RoomKeys','ひかりのつぶ') {
         $song = (Resolve-Path -LiteralPath "checks/$songName.otoroom").Path
         $p = Start-Process -FilePath $exe -Environment @{ OTOROOM_PROFILE=$profilePath } -ArgumentList ('"' + $song + '"') -WorkingDirectory $dest -WindowStyle Hidden -PassThru

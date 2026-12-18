@@ -19,9 +19,18 @@ public partial class App:Application
             ShutdownMode=ShutdownMode.OnExplicitShutdown;
             int code=Task.Run(McpTransport.Stdio).GetAwaiter().GetResult();Shutdown(code);return;
         }
+        if(MainWindow!=null)return;
+        ShutdownMode=ShutdownMode.OnExplicitShutdown;
+        ProjectPicker? start=null;
+        string? path=e.Args.Length>0?e.Args[0]:null;
+        if(path!=null&&Directory.Exists(path))path=ProjectFolder.Find(path);
+        if(path==null||!File.Exists(path)){
+            start=new ProjectPicker();
+            if(start.ShowDialog()!=true){Shutdown();return;}
+        }
         var window=new Studio();
-        MainWindow=window;window.Show();
-        if(e.Args.Length>0 && File.Exists(e.Args[0]))window.Open(e.Args[0]);
+        MainWindow=window;ShutdownMode=ShutdownMode.OnMainWindowClose;window.Show();
+        if(start!=null)window.StartProject(start);else window.Open(path!);
     }
 }
 public static class UI

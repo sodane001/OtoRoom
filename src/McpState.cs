@@ -57,7 +57,7 @@ public partial class Studio
         var rack=clip?.Effects??m.Effects;
         switch(a.Str("section","project")){
             case "project":return new{
-                title,version=UI.Version,modified=revision!=saved,revision,bpm=Song.Bpm,bars=Song.Bars,numerator=Song.Numerator,denominator=Song.Denominator,
+                title,version=UI.Version,folderProject=Work!=null,modified=revision!=saved,revision,bpm=Song.Bpm,bars=Song.Bars,numerator=Song.Numerator,denominator=Song.Denominator,
                 ticksPerQuarter=Beat,barTicks=Bar,duration=Song.Duration,master=Song.Master,playing=Audio.Playing,loop=Audio.Loop,click=Audio.Click,tick=PositionTick,
                 selection=McpSelection(),write=mcpEdit,files=mcpEdit&&mcpFolder!=null,materials=Song.Materials.Count,warning=Audio.VoiceWarning,
                 tracks=Song.Tracks.Select((v,i)=>new{track=i,name=v.Name,tags=v.Tags,color=v.Tint,volume=v.Volume,pan=v.Pan,mute=v.Mute,solo=v.Solo,
@@ -96,8 +96,8 @@ public partial class Studio
             "drums"=>DrumNames.Select((name,i)=>new{pitch=35+i,name}),
             "effects"=>Effects.All.Select(v=>new{key=v.Key,name=v.Name,category=v.Category,description=v.Description,a=v.A,b=v.B,mix=v.Mix,tags=Library.Labels.GetValueOrDefault("f."+v.Key),favorite=Library.Stars.Contains("f."+v.Key)}),
             "vst"=>Catalog.Items.Select(v=>new{id=v.Id,name=v.Name,format=v.Format,vendor=v.Vendor,instrument=v.Instrument}),
-            "singers"=>VoiceLibrary.All.Select(v=>new{id=v.Id,name=v.Name,preferred=v.Preferred,stored=v.Stored,waves=v.Waves,aliases=v.AliasCount}),
-            "aliases"=>(VoiceLibrary.Get(Item.Singer)?.Aliases??Array.Empty<string>()).Select(lyric=>new{lyric}),
+            "singers"=>Singers.Select(v=>new{id=v.Id,name=v.Name,preferred=v.Preferred,stored=v.Stored,waves=v.Waves,aliases=v.AliasCount}),
+            "aliases"=>(Item.ResolveVoice()?.Aliases??Array.Empty<string>()).Select(lyric=>new{lyric}),
             "commands"=>Shortcuts.Select(v=>new{id=v.Id,title=v.Title,group=v.Category,gesture=Prefs.Bindings.GetValueOrDefault(v.Id,v.Default)}),
             "presets"=>Library.Presets.Select(k=>new{key=k.Key,count=k.Value.Count}),
             _=>throw new ArgumentException("Unknown catalog")

@@ -131,6 +131,7 @@ public partial class Studio
                 else{assets[source.Key]=source;free-=source.Cost;}
                 clips.Add(AudioClip.Create(source,Path.GetFileNameWithoutExtension(path),tick));
             }
+            await KeepAudio(clips,cts.Token);
             cts.Token.ThrowIfCancellationRequested();
             AddClips(clips);
         }

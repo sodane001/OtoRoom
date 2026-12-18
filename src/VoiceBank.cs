@@ -181,7 +181,10 @@ public sealed class VoiceBank
 
 public static class VoiceLibrary
 {
+    // Legacy songs may still reference the retired voice. It is never offered
+    // to new projects or chosen as a fallback for a missing recording.
     public const string Demo="otoroom.demo";
+    public static readonly VoiceRef Unassigned=new("otoroom.unassigned","音源未指定","");
     public const string DemoName="そよかぜ（内蔵デモ）";
     static string Config=>Path.Combine(Studio.SettingsFolder,"singers.json");
     static readonly object gate=new();
@@ -209,11 +212,8 @@ public static class VoiceLibrary
         try{return entries=ReadCatalog();}
         catch(Exception ex)when(ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException){return [];}
     }
-    public static VoiceRef[] All {get{lock(gate){
-        var voices=List();
-        return [new(Demo,DemoName,""){Preferred=!voices.Any(r=>r.Preferred)},..voices];
-    }}}
-    public static VoiceRef Default=>All.First(v=>v.Preferred);
+    public static VoiceRef[] All {get{lock(gate)return List().ToArray();}}
+    public static VoiceRef Default=>All.FirstOrDefault(v=>v.Preferred)??All.FirstOrDefault()??Unassigned;
     internal static void Reload(){lock(gate){entries=null;loaded.Clear();}}
     // Re-read under an exclusive lock so imports in another instance are preserved.
     // Never replace a damaged catalogue with an empty one or publish a failed save.

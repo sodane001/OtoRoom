@@ -23,13 +23,13 @@ static class ExtendedChecks
         for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)
             foreach(var v in Find<T>(VisualTreeHelper.GetChild(root,i)))yield return v;
     }
-    static VoiceBank TestVoice()
+    internal static VoiceBank TestVoice()
     {
         var dir="checks/テスト用音声";
         Directory.CreateDirectory(dir);
         File.WriteAllText(dir+"/character.txt","name=試験ボイス\r\n",Kana.Japanese);
         File.WriteAllText(dir+"/prefix.map","A4\t\t強\r\n",Kana.Japanese);
-        File.WriteAllText(dir+"/oto.ini","音.wav=あ,12,63,-545,36,10\r\n音.wav=- あ強,20,32,7,24,6\r\n音.wav=a い,10,70,10,32,15",Kana.Japanese);
+        File.WriteAllText(dir+"/oto.ini","音.wav=あ,12,63,-545,36,10\r\n音.wav=- あ強,20,32,7,24,6\r\n音.wav=a い,10,70,10,32,15\r\n音.wav=う,12,63,-545,36,10\r\n音.wav=み,12,63,-545,36,10\r\n音.wav=く,12,63,-545,36,10",Kana.Japanese);
         using(var wave=new WaveFileWriter(dir+"/音.wav",new WaveFormat(44100,16,1))){
             for(int i=0;i<44100;i++){double x=Math.Tau*220*i/44100;wave.WriteSample((float)(.54*Math.Sin(x)+.21*Math.Sin(2*x)));}
         }
@@ -105,8 +105,8 @@ static class ExtendedChecks
         Check(s.Selected.Single()==part.Notes[2]&&s.Item.Notes.All(n=>n.Lyric=="あ"),"edits stay synchronized between two piano rolls");
         s.Song.Save("checks/voice.otoroom");var loaded=Song.Load("checks/voice.otoroom");
         Check(Render(loaded).SequenceEqual(Render(s.Song)),"voice project retains waveform");
-        s.UseSinger(VoiceLibrary.Demo);s.Selected.Clear();s.AssignLyrics("あ い う");s.UpdateSelection();layout("");
-        Check(Render(s.Song).Max()>.03,"built-in singing source");
+        s.Selected.Clear();s.AssignLyrics("あ い う");s.UpdateSelection();layout("");
+        Check(Render(s.Song).Max()>.03,"third vowel uses the selected registered bank");
         s.Workspace.Restore();s.NewPart(11,0);track.Add(0,42,18);track.Add(60,45,22);track.Add(96,38,26);
         s.Commit();s.Roll.Center();layout("Kit");
         Check(track.Items.Count==2&&track.Items[0].Vocal&&s.Item.Drums&&KeyName(42,true).Contains("ハイハット")&&KeyName(45,true).Contains("タム"),"GM drum labels and item isolation");

@@ -29,11 +29,16 @@ public partial class Studio
         var max=buttons.Put(UI.Icon("\uE922",()=>WindowState=WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized,"最大化 / 元に戻す",45,11));
         StateChanged+=(_,_)=>{((TextBlock)max.Content).Text=WindowState==WindowState.Maximized?"\uE923":"\uE922";};
         buttons.Put(UI.Icon("\uE8BB",Close,"閉じる",46,12));
-        top.Put(project,margin:15).HorizontalAlignment=HorizontalAlignment.Center;
+        var activeProject=top.Put(new DockPanel{LastChildFill=true,HorizontalAlignment=HorizontalAlignment.Center},margin:5);
+        activeProject.Put(openWorkFolder,Dock.Right,3);
+        openWorkFolder.Content=Glyph("\uE8B7",13,Accent);openWorkFolder.Width=28;openWorkFolder.Height=26;
+        openWorkFolder.Cursor=Cursors.Hand;openWorkFolder.Click+=(_,_)=>ShowWorkFolder();openWorkFolder.Visibility=Visibility.Collapsed;
+        WindowChrome.SetIsHitTestVisibleInChrome(openWorkFolder,true);
+        activeProject.Put(project);
         var strip=root.Put(new DockPanel{Height=43,Background=B("#303235"),Margin=new(0,0,0,3)},Dock.Top);
         transportBar=strip;
         var left=strip.Put(Row(),margin:5);
-        left.Put(HintFor(UI.Icon("\uE710",()=>New(),"新規作成",32,16),"new"));left.Put(HintFor(UI.Icon("\uE8B7",()=>Browse(),"開く",32,16),"open"));
+        left.Put(HintFor(UI.Icon("\uE710",ChooseProject,"プロジェクトを選択・作成",32,16),"new"));left.Put(HintFor(UI.Icon("\uE8B7",()=>Browse(),"開く",32,16),"open"));
         left.Put(HintFor(UI.Icon("\uE74E",()=>Save(),"保存",32,16),"save"));left.Put(Divider());
         undoBtn=left.Put(HintFor(UI.Icon("\uE7A7",()=>Undo(),"元に戻す"),"undo"));
         redoBtn=left.Put(HintFor(UI.Icon("\uE7A6",()=>Undo(true),"やり直す"),"redo"));
