@@ -232,7 +232,7 @@ public sealed partial class Song
         if(Format is not (1 or 2)|| !ValidMeter(Numerator,Denominator) || Bpm is <30 or >300 || Bars is <1 or >MaxBars ||
            Master is <0 or >100 || Tracks is not {Count:>=1 and <=64} || Tracks.Any(t=>t==null ||
            t.Name is not {Length:<=128} || t.Tags is not {Length:<=100} || t.Color<0 || t.Color>=Music.Colors.Length ||
-           t.Sound<0 || t.Sound>=Sounds.Length || t.Volume is <0 or >100 || t.Pan is <-100 or >100 ||
+           t.ViewColor < -1 || t.ViewColor>=StageColors.Length || t.Sound<0 || t.Sound>=Sounds.Length || t.Volume is <0 or >100 || t.Pan is <-100 or >100 ||
            t.Reverb is <0 or >100 || t.Delay is <0 or >100 || t.Notes==null ||
            t.Notes.Any(n=>n==null || n.Tick<0 || n.Tick>=Duration || n.Length<1 || n.Length>Duration-n.Tick ||
            n.Pitch is <0 or >127 || n.Velocity is <1 or >127) || t.Effects is not {Count:<=32} || t.Effects.Any(f=>f==null||!f.Valid()) ||

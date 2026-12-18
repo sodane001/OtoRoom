@@ -93,6 +93,28 @@ public sealed partial class Synth
             49=>.34*(Harmonics(x+.21*Sin(27*t),.45,.51)+Harmonics(x*1.005,.36,.52)+Harmonics(x*.995,.39,.45)),
             50=>(a+Sin(x*1.002)+.37*Sin(x*3.007)+.22*Sin(4.03*x))*.43,
             51=>.49*Sin(x+.9*Sin(3*t))+.32*Sin(.502*x)+.4*Sin(1.497*x+.64*Sin(4*t)),
+            56=>.77*Tanh(1.8*Harmonics(x,.66,-.51,.15,.42*Exp(-13*t)))*Exp(-4.62*t),
+            57=>(a+.34*Sin(3.003*x)*Exp(-5*t)+.21*Sin(5.04*x)*Exp(-9*t)+.12*Sin(1.997*x))*Exp(-2.25*t),
+            58=>.57*(Harmonics(x+.09*Sin(36*t),.32,.44,.09,.17)+.64*Harmonics(1.007*x,.28,.4,.06,.15))+.027*Noise(age),
+            59=>.52*(Harmonics(x,.45,.44,.28)+Harmonics(x*1.006,.37,.51,.31)+.16*Noise(age)*Exp(-85*t))*Exp(-4.6*t),
+            60=>(.79*Harmonics(x+.42*Exp(-70*t),.22,.71,-.17,.41)+.53*Sin(7.014*x)*Exp(-20*t)+.21*Noise(age)*Exp(-72*t))*Exp(-6.75*t),
+            61=>(Tanh(1.32*a)+.21*Sin(2.002*x)*Exp(-7*t)-.13*Sin(3*x))*Exp(-1.36*t),
+            62=>.91*Harmonics(x+.71*Exp(-13*t)+.17*Sin(30*t),.39*(1-Exp(-6*t)),.21,.11)*Exp(-.78*t),
+            63=>(1.04*Tanh(1.67*a)+.39*Sin(2.002*x)+.36*Sin(5.01*x)*Exp(-10*t)+.27*Noise(age)*Exp(-92*t))*Exp(-1.7*t),
+            64=>.76*Harmonics(x+.24*Sin(32*t)*Min(1,t*6),.59,.16,.29,.2)+.11*Sin(6.006*x)+.013*Noise(age),
+            65=>.83*Harmonics(x+.09*Sin(21*t),.72,.46,.12,.08)+.16*Sin(3.016*x)+.037*Noise(age),
+            66=>.48*(Harmonics(x*1.003,.53,.38,.28)+Harmonics(x*.997,.61,.29,.29))*(.79+.21*Cos(69*t)),
+            67=>.89*Sin(x+.094*Sin(35*t))+.21*Sin(2.001*x)+.048*Sin(3*x)+.046*Noise(age)*Exp(-18*t),
+            68=>.68*Harmonics(x-.11*Sin(28*t),.71,.53,.45,.32)+.18*Sin(x*5.995),
+            69=>.72*Brass(x+.58*Exp(-29*t),t,1.02)+.25*Sin(2.003*x)+.12*Sin(4*x),
+            70=>1.08*Tanh(1.25*Harmonics(x+.31*Exp(-19*t),.48,.21))+.15*Sin(3*x),
+            71=>.92*Tanh(Harmonics(x+.27*Sin(33*t),.5,.36,.21,.19)*1.27)+.05*Noise(age)*Exp(-11*t),
+            72=>(a+.35*Sin(x*3.007)+.56*Sin(x*6.01)*Exp(-12*t)+.21*Noise(age)*Exp(-55*t))*Exp(-12.5*t),
+            73=>(.74*a+.44*Sin(2.011*x)+.31*Sin(2.419*x)*Exp(-.64*t)+.19*Sin(3.86*x)*Exp(-3*t)+.11*Sin(5.42*x))*Exp(-1.13*t),
+            74=>.84*Sin(x-.16*Sin(t*38)-.97*Exp(-21*t))+.34*Sin(2*x)+.19*Sin(3*x)+.05*Noise(age),
+            75=>(.68*Harmonics(x+.6*Exp(-28*t),.42,.72,.48,.33)+.31*Sin(x*1.007)+.27*Sin(5.05*x)*Exp(-6*t))*Exp(-2.55*t),
+            76=>.77*(Saw(x,v.Omega)-Saw(x+2+.72*Sin(t*11),v.Omega)),
+            77=>.41*(a+Sin(1.006*x)+.69*Sin(.998*x+.32*Sin(t*4))+(1-Exp(-2*t))*Harmonics(2.001*x,.32,.38)),
             _=>Drum(v.Sound,v.Pitch,t,age)
         };
         return (float)(wave*envelope*v.Level);
@@ -114,6 +136,20 @@ public sealed partial class Synth
         {
             double x=Tau*((kick?69:snare?172:hat?434:105+key%10*11)*t+.64*(1-Exp(-26*t)));
             return (Sin(x)+.41*Sin(x*1.59)+.22*Sin(x*2.18)+.4*noise*Exp(-55*t))*Exp(-(hat?23:7)*t)*(kick?1.38:.88);
+        }
+        if(sound==78)
+        {
+            if(kick)return 1.35*Sin(phase*1.13)*Exp(-14*t);
+            if(snare)return ((Noise(age/3)+noise*.69)*(.85+.15*Cos(t*82))+.17*Sin(t*1250))*Exp(-8*t);
+            if(hat)return (noise+.26*Sin(32500*t)+.15*Sin(41100*t))*.52*Exp(-(key==42?27:6)*t);
+            return (Sin(Tau*(95+(key%24)*9)*t)+.19*noise)*Exp(-9*t);
+        }
+        if(sound==79)
+        {
+            if(key==56||key==51)return (Sin(Tau*546*t)+.78*Sin(Tau*829*t))*.61*Exp(-12*t);
+            if(hat)return .89*noise*(1-Exp(-460*t))*Exp(-(key==42?57:22)*t);
+            double x=Tau*((kick?129:snare?285:key==60?406:key==61?309:190+key%10*13)*t+.48*(1-Exp(-67*t)));
+            return (Sin(x)+.29*Sin(x*1.54)+.31*Sin(x*2.17)*Exp(-12*t)+.55*noise*Exp(-67*t))*Exp(-(kick?13:17)*t);
         }
         if(kick)return 1.7*Sin(phase)*Exp(-11*t);
         if(snare)return (noise*1.38+Sin(1180*t)*.62)*Exp(-17*t);

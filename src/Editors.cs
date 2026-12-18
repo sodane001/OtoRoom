@@ -70,12 +70,20 @@ public abstract class Board(Studio studio):FrameworkElement
         InvalidateVisual();
     }
     bool bar,seek;
+    int wheelCarry;
+    protected virtual bool Empty(Point p)=>false;
+    public bool CanSeekAt(Point p)=>p.X>=Gutter&&p.X<=W&&p.Y>=0&&p.Y<H&&(p.Y<Ruler||Empty(p));
+    public bool SeekBlank(Point p)
+    {
+        if(!CanSeekAt(p))return false;
+        S.Seek(Time(p.X),this);return true;
+    }
     protected override void OnMouseDown(MouseButtonEventArgs e)
     {
         var p=e.GetPosition(this);Focusable=true;Focus();
         if(e.ChangedButton==MouseButton.Middle){Panning=true;origin=Start;panAt=p;Cursor=Cursors.ScrollWE;}
         else if(e.ChangedButton==MouseButton.Left && p.Y>=H){bar=true;ScrollBar(p);}
-        else if(e.ChangedButton==MouseButton.Left && p.Y<Ruler && p.X>=Gutter){seek=true;S.Seek(Time(p.X),this);}
+        else if(e.ChangedButton==MouseButton.Left && SeekBlank(p)){seek=true;Cursor=Cursors.SizeWE;}
         else {Down(p,e);return;}
         CaptureMouse();
     }
@@ -95,12 +103,31 @@ public abstract class Board(Studio studio):FrameworkElement
     protected override void OnLostMouseCapture(MouseEventArgs e){Panning=bar=seek=false;Finish();}
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {
-        int n=Math.Sign(e.Delta);
-        if(Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+        wheelCarry+=e.Delta;
+        int steps=wheelCarry/120;wheelCarry%=120;
+        if(steps!=0)Wheel(steps,Keyboard.Modifiers,e.GetPosition(this));
+        e.Handled=true;
+    }
+    public void Wheel(int n,ModifierKeys mod,Point p)
+    {
+        if(n==0)return;
+        if(mod.HasFlag(ModifierKeys.Control))
         {
-            var p=e.GetPosition(this);int at=Time(p.X);Zoom(n);Start=Math.Clamp(Start+at-Time(p.X),0,MaxStart);
+            int at=Time(p.X);Zoom(n);Start=Math.Clamp(Start+at-Time(p.X),0,MaxStart);
         }
-        else if(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))Start=Math.Clamp(Start-n*Pulse*2,0,MaxStart);
+        else if(mod.HasFlag(ModifierKeys.Shift))Start=Math.Clamp(Start-n*Pulse*2,0,MaxStart);
+        else if(this is Arrangement && !mod.HasFlag(ModifierKeys.Alt))
+        {
+            switch(S.Prefs.Wheel)
+            {
+                case 3:Start=Math.Clamp(Start-n*Bar,0,MaxStart);break;
+                case 4:Scroll(n);break;
+                default:
+                    int unit=S.Prefs.Wheel switch{1=>S.GridTicks,2=>Bar,_=>Pulse};
+                    S.Seek(S.PositionTick-n*unit);
+                    break;
+            }
+        }
         else Scroll(n);
         InvalidateVisual();
     }
@@ -131,6 +158,16 @@ public abstract class Board(Studio studio):FrameworkElement
 public sealed class Arrangement(Studio s):Board(s)
 {
     protected override double Gutter=>194;
+    protected override bool Empty(Point p)
+    {
+        int i=first+(int)Math.Floor((p.Y-Ruler)/RowSize);
+        if(i<0||i>=Song.Tracks.Count)return true;
+        var track=Song.Tracks[i];
+        double offset=p.Y-Ruler-(i-first)*RowSize;
+        if(Hit(p,i)!=null && offset>=AudioLane(track)+2&&offset<RowSize-3)return false;
+        if(offset<2||offset>=(track.Clips.Count>0?RowSize*.51:RowSize)-3)return true;
+        return !Clips(track).Any(c=>X(c.from)+2<=p.X&&p.X<X(c.to)-2);
+    }
     public int DropTime(double x)=>x<Gutter?S.PositionTick:Math.Clamp(Song.GridAt(Time(x),S.GridTicks),0,Song.Duration);
     AudioClip? held,ghost;
     int destination;
@@ -334,7 +371,7 @@ public sealed class Arrangement(Studio s):Board(s)
         if(moving==null)
         {
             int i=first+(int)Math.Floor((p.Y-Ruler)/RowSize);
-            Cursor=Hit(p,i) is AudioClip clip?(Gesture(p,clip)=="move"?Cursors.SizeAll:Cursors.SizeWE):p.X<Gutter?Cursors.Hand:Cursors.Arrow;return;
+            Cursor=CanSeekAt(p)?Cursors.IBeam:Hit(p,i) is AudioClip clip?(Gesture(p,clip)=="move"?Cursors.SizeAll:Cursors.SizeWE):p.X<Gutter?Cursors.Hand:Cursors.Arrow;return;
         }
         shift=Math.Clamp(Snap(Time(p.X)-anchor,Bar),-blockStart,Limit-blockEnd);
         Cursor=Cursors.SizeWE;InvalidateVisual();

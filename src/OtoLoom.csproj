@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Product>OtoLoom</Product>
     <Authors>OtoLoom</Authors>
-    <DevelopmentStep>1</DevelopmentStep>
+    <DevelopmentStep>2</DevelopmentStep>
     <Version>0.0.$(DevelopmentStep)</Version>
     <InformationalVersion>$(Version)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
@@ -18,8 +18,10 @@
     <NuGetAuditMode>all</NuGetAuditMode>
   </PropertyGroup>
   <ItemGroup>
+    <Content Include="../assets/Bravura.otf" Link="Fonts/Bravura.otf" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <PackageReference Include="NLayer" Version="3.0.1" />
     <PackageReference Include="NAudio.Midi" Version="2.4.0" />
     <PackageReference Include="NAudio.WinMM" Version="2.4.0" />
   </ItemGroup>
 </Project>
+

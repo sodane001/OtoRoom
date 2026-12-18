@@ -9,11 +9,13 @@ $exe = Join-Path $dest 'OtoLoom.exe'
 $uninstaller = Join-Path $dest 'unins000.exe'
 if (!(Test-Path -LiteralPath $exe) -or !(Test-Path -LiteralPath $uninstaller)) { throw 'Missing installer payload' }
 try {
-    foreach ($file in 'OtoLoom.exe','OtoLoom.dll','coreclr.dll','PresentationFramework.dll','NAudio.WinMM.dll','NLayer.dll','licenses\NAudio.txt','licenses\NLayer.txt','README.md') {
+    foreach ($file in 'OtoLoom.exe','OtoLoom.dll','coreclr.dll','PresentationFramework.dll','NAudio.WinMM.dll','NLayer.dll','licenses\NAudio.txt','licenses\NLayer.txt','licenses\Bravura.txt','Fonts\Bravura.otf','README.md') {
         if ((Get-FileHash -LiteralPath (Join-Path $dest $file)).Hash -ne (Get-FileHash -LiteralPath (Join-Path 'build/app' $file)).Hash) { throw "Checksum mismatch $file" }
     }
     Write-Output 'OK   installer files and self-contained .NET'
     $profilePath = Join-Path (Resolve-Path checks).Path 'InstallProfile'
+    New-Item -ItemType Directory -Path $profilePath -Force | Out-Null
+    Copy-Item -LiteralPath 'checks/InstallWorkspace.json' -Destination (Join-Path $profilePath 'workspace.json')
     $p = Start-Process -FilePath $exe -Environment @{ OTOLOOM_PROFILE=$profilePath } -ArgumentList ('"' + (Resolve-Path checks/UIAudio.otoloom).Path + '"') -WorkingDirectory $dest -WindowStyle Hidden -PassThru
     if (!($p.WaitForInputIdle(15000))) { throw "Startup timed out" }
     try {
@@ -33,7 +35,9 @@ try {
         }
     }
     if (!(Test-Path -LiteralPath (Join-Path $profilePath 'workspace.json'))) { throw 'Missing isolated workspace settings' }
-    Write-Output 'OK   isolated profile and normal exit'
+    $restore = Get-Content -LiteralPath (Join-Path $profilePath 'workspace.json') -Raw | ConvertFrom-Json
+    if ($restore.Root.A.A.Active -ne 'view' -or $restore.Root.A.B.Active -ne 'score') { throw 'Visualization and staff layout did not survive restart' }
+    Write-Output 'OK   isolated profile, active viewer and staff, normal exit'
 } finally {
     $u = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -WindowStyle Hidden -Wait -PassThru
     if ($u.ExitCode -ne 0 -or (Test-Path -LiteralPath $exe)) { throw "Uninstall failed $($u.ExitCode)" }

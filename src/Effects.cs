@@ -58,14 +58,29 @@ public static class Effects
         new("swap","左右反転","定位","左と右のチャンネルを入れ替えます。","反転 ステレオ swap",100,Percent("反転量",100)),
         new("drive","オーバードライブ","歪み","柔らかい飽和で倍音を増やします。","ギター 歪み drive",56,Percent("歪み",53),Percent("出力",57)),
         new("crush","ビットクラッシャー","歪み","粗い解像度のレトロな質感に変えます。","ゲーム ローファイ bitcrusher",80,new("量子化",2,16,6," bit"),new("間引き",1,64,7," 倍")),
-        new("ring","リングモジュレーター","歪み","信号を変調して金属的な響きにします。","ロボット 電子 ring",64,new("周波数",12,2000,110," Hz"),Percent("深さ",100))
+        new("ring","リングモジュレーター","歪み","信号を変調して金属的な響きにします。","ロボット 電子 ring",64,new("周波数",12,2000,110," Hz"),Percent("深さ",100)),
+        new("notch","ノッチフィルター","フィルター","気になる共鳴音など、狭い帯域だけを抑えます。","共振 除去 notch",100,Freq(440),new("鋭さ",3,150,20,"",.1)),
+        new("tilt","チルト EQ","フィルター","低音と高音を逆方向に動かし、音色の傾きを変えます。","音質 明るさ 暗さ tilt",100,new("境界",100,5000,880," Hz"),new("傾き",-12,12,4," dB")),
+        new("radio","ラジオ","フィルター","低域と高域を削り、古いラジオのように鳴らします。","電話 放送 レトロ radio",88,new("低域カット",100,1200,350," Hz"),new("高域カット",1500,8000,3100," Hz")),
+        new("phaser","フェイザー","揺らぎ","位相をずらした音を重ね、滑らかなうねりを作ります。","位相 ギター phaser",55,Speed(6),Percent("深さ",70)),
+        new("wah","オートワウ","揺らぎ","強く弾くほど強調する周波数が上がります。","フィルター ファンク wah",65,Percent("感度",65),new("戻る時間",25,600,160," ms")),
+        new("tape","テープの揺れ","揺らぎ","緩やかな音程の揺れと細かい揺れを重ねます。","カセット ワウ フラッター tape",100,Speed(6),Percent("深さ",37)),
+        new("multi","マルチタップディレイ","空間","異なる位置と音量で 3 回の反射音を重ねます。","多重 反射 エコー multitap",40,new("間隔",15,340,145," ms"),Percent("減衰",45)),
+        new("haas","ステレオディレイ","定位","片側だけを少し遅らせ、音の方向や広がりを調整します。","時間差 ハース 広がり haas",85,new("左右差",-400,400,115," ms",.1),Percent("遅延側の音量",95)),
+        new("center","センター調整","定位","左右に共通する中央の音を抑えたり強めたりします。","中央 伴奏 センターカット mid",100,new("中央の音量",0,200,65," %")),
+        new("clip","ハードクリップ","歪み","大きな波形の先端を平らに切り、硬い歪みを作ります。","リード クリップ 歪み hard clip",65,new("入力",0,30,13," dB"),Percent("出力",42)),
+        new("fuzz","ファズ","歪み","強い非対称の歪みで毛羽立つような音にします。","ギター ざらつき fuzz",54,Percent("歪み",68),Percent("出力",44)),
+        new("excite","エキサイター","歪み","高域に倍音を加えて、音の輪郭を際立たせます。","倍音 存在感 明瞭 exciter",65,new("境界",350,12000,3100," Hz"),Percent("強さ",58)),
+        new("oct","オクターブファズ","歪み","波形を折り返し、1 オクターブ上の成分を重ねます。","倍音 オクターバー ギター octave",44,Percent("歪み",41),Percent("出力",59)),
+        new("rhythm","リズムゲート","音量","指定した速さと長さで音をリズミカルに刻みます。","刻み 断続 ゲート trance",90,Speed(42),new("開く割合",5,95,54," %")),
+        new("attack","アタック調整","音量","打音の出だしを強調したり、穏やかにしたりします。","立ち上がり ドラム transient",100,new("強さ",-100,100,48," %"),new("追従時間",10,280,86," ms"))
     ];
     public static readonly Dictionary<string,EffectInfo> ByKey=All.ToDictionary(e=>e.Key);
 }
 
 // A unit belongs to a single effect instance on a single channel. Stereo delay lines
 // and filter history survive live slider changes and are cleared on seek.
-internal sealed class EffectUnit
+internal sealed partial class EffectUnit
 {
     const int Rate=Synth.Rate;
     readonly string kind;
@@ -81,14 +96,14 @@ internal sealed class EffectUnit
         kind=e.Kind;
         ring=new float[kind switch{
             "room" or "hall"=>32768, "delay" or "ping"=>2*(Rate+1),
-            "slap"=>Rate/2, "chorus" or "flange" or "vibrato"=>4096, _=>0
+            "slap"=>Rate/2, "multi"=>Rate*3, "chorus" or "flange" or "vibrato" or "tape" or "haas"=>4096, _=>0
         }];
         Configure(e);
     }
 
     public void Clear()
     {
-        Array.Clear(ring);Array.Clear(comb);
+        Array.Clear(ring);Array.Clear(comb);Array.Clear(stages);
         zL=zR=z2L=z2R=holdL=holdR=level=phase=0;cursor=0;envelope=1;
     }
     public void Configure(Effect e)
@@ -101,13 +116,14 @@ internal sealed class EffectUnit
                 taps[0]=(int)(1117*mult);taps[1]=(int)(1367*mult);taps[2]=(int)(1583*mult);taps[3]=(int)(1867*mult);
                 coefficient=.37+.0053*a;
                 break;
-            case "low":case "high":case "band":case "peak":
+            case "low":case "high":case "band":case "peak":case "notch":
                 double w=Tau*a/Rate,cos=Cos(w),alpha=Sin(w)/(2*(kind=="peak"?1:b*.1)),amplitude=Pow(10,b/40);
                 double a0=1+alpha;
                 a1=-2*cos;a2=1-alpha;
                 if(kind=="low"){b0=b2=(1-cos)/2;b1=1-cos;}
                 if(kind=="high"){b0=b2=(1+cos)/2;b1=-1-cos;}
                 if(kind=="band"){b0=alpha;b1=0;b2=-alpha;}
+                if(kind=="notch"){b0=b2=1;b1=a1;}
                 if(kind=="peak"){b0=1+alpha*amplitude;b1=a1;b2=1-alpha*amplitude;a0=1+alpha/amplitude;a2=1-alpha/amplitude;}
                 b0/=a0;b1/=a0;b2/=a0;a1/=a0;a2/=a0;
                 break;
@@ -115,6 +131,11 @@ internal sealed class EffectUnit
                 coefficient=1-Exp(-Tau*a/Rate);threshold=Pow(10,b/20)-1;break;
             case "gain":case "comp":case "limit":case "gate":
                 threshold=Pow(10,a/20);coefficient=1-Exp(-1000.0/(Rate*Max(1,b)));break;
+            case "radio":coefficient=1-Exp(-Tau*a/Rate);threshold=1-Exp(-Tau*b/Rate);break;
+            case "tilt":coefficient=1-Exp(-Tau*a/Rate);threshold=Pow(10,b/20);break;
+            case "clip":coefficient=Pow(10,a/20);break;
+            case "attack":case "wah":coefficient=1-Exp(-1000/(b*Rate));break;
+            case "excite":coefficient=1-Exp(-Tau*a/Rate);break;
             case "crush":coefficient=Pow(2,a-1);break;
         }
     }
@@ -156,7 +177,7 @@ internal sealed class EffectUnit
                     ring[2*cursor+1]=(float)(kind=="ping"?dl*f:r+dr*f);
                     cursor=(cursor+1)%frames;
                     x=l*.67+dl;y=r*.67+dr;break;
-                case "low":case "high":case "band":case "peak":
+                case "low":case "high":case "band":case "peak":case "notch":
                     x=b0*l+zL;zL=b1*l-a1*x+z2L;z2L=b2*l-a2*x;
                     y=b0*r+zR;zR=b1*r-a1*y+z2R;z2R=b2*r-a2*y;break;
                 case "bass":case "treble":
@@ -199,6 +220,7 @@ internal sealed class EffectUnit
                 case "crush":
                     if(cursor==0){holdL=Round(l*coefficient)/coefficient;holdR=Round(r*coefficient)/coefficient;}
                     if(++cursor>=b)cursor=0;x=holdL;y=holdR;break;
+                default:Extra(l,r,out x,out y);break;
             }
             if(phase>Tau)phase-=Tau;
             data[i]=(float)Clamp(l+(x-l)*wet,-8,8);data[i+1]=(float)Clamp(r+(y-r)*wet,-8,8);

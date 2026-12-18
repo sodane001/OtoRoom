@@ -26,7 +26,7 @@ static class RouteChecks
     {
         var menu=Menu(studio,"ToolbarMenu");
         var sub=(MenuItem)menu.Items[0];
-        Verify((string)sub.Header=="ウィンドウ"&&sub.Items.OfType<MenuItem>().Count()==9,"Tools > Window entries");
+        Verify((string)sub.Header=="ウィンドウ"&&menu.Items.Count==1&&sub.Items.OfType<MenuItem>().Count()==studio.Workspace.All.Count()+2,"Tools > Window entries");
         var hide=(MenuItem)sub.Items[0];Invoke(hide);
         Verify(!studio.Workspace.Visible("arrange"),"menu hides the timeline");
         var toolPanel=studio.ToolManager();

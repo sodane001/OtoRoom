@@ -15,17 +15,8 @@ public partial class Studio
         window.SourceInitialized+=(_,_)=>{
             var source=HwndSource.FromHwnd(new WindowInteropHelper(window).Handle);
             source?.AddHook((IntPtr hwnd,int msg,IntPtr key,IntPtr data,ref bool handled)=>{
-                if(msg==0x100&&key==32 && window.IsActive&&window.IsEnabled&&
-                    (Keyboard.Modifiers is ModifierKeys.None or ModifierKeys.Shift)&&!WritingText()&&
-                    Mouse.Captured is not System.Windows.Controls.ContextMenu&&panelList?.IsOpen!=true)
-                {
-                    handled=true;
-                    if(((long)data&0x40000000)==0)
-                    {
-                        bool stop=Keyboard.Modifiers==ModifierKeys.Shift;
-                        Dispatcher.BeginInvoke(()=>{if(stop)Stop();else PlayPause();});
-                    }
-                }
+                if(msg==0x100 && window.IsActive && window.IsEnabled && !window.IsKeyboardFocusWithin &&
+                    RunGesture(KeyInterop.KeyFromVirtualKey((int)key),Keyboard.Modifiers,((long)data&0x40000000)!=0))handled=true;
                 return IntPtr.Zero;
             });
         };
@@ -46,7 +37,7 @@ public partial class Studio
     static bool WritingText()=>Keyboard.FocusedElement is TextBoxBase or PasswordBox;
     ContextMenu ToolbarMenu()
     {
-        var menu=Tools();
+        var menu=new ContextMenu();
         var windows=new MenuItem{Header="ウィンドウ",InputGestureText="▶"};
         foreach(var tool in Workspace.All)
         {
@@ -57,9 +48,10 @@ public partial class Studio
         windows.Items.Add(new Separator{Opacity=.3});
         var all=new MenuItem{Header="すべて表示"};all.Click+=(_,_)=>Workspace.ShowAll();windows.Items.Add(all);
         var layout=new MenuItem{Header="初期配置に戻す"};layout.Click+=(_,_)=>Workspace.Restore();windows.Items.Add(layout);
-        menu.Items.Insert(0,windows);menu.Items.Insert(1,new Separator{Opacity=.3});
+        menu.Items.Add(windows);
         return menu;
     }
+    string ShortcutForWindow(string id)=>ShortcutText(id switch{"arrange"=>"timeline","track"=>"props",_=>id});
     public void ShowTools()
     {
         if(panelList?.IsOpen==true){panelList.IsOpen=false;return;}
@@ -93,6 +85,8 @@ public partial class Studio
             var row=panel.Put(new DockPanel{Height=32,Background=B(Workspace.IsCurrent(id)?"#303B3D":Bg)});
             row.Put(UI.Icon(shown?"\uE73A":"\uE739",()=>Workspace.Toggle(id),shown?"非表示にする":"表示する",37,15,shown?Accent:Muted));
             row.Put(UI.Icon(floating?"\uE8A6":"\uE8A7",()=>Workspace.Float(id),floating?"本体に戻す":"別ウィンドウに分離",41,14,floating?Accent:Muted),Dock.Right);
+            string key=ShortcutForWindow(id);
+            if(key!="")row.Put(Label(key,10.5,Muted),Dock.Right,3);
             var jump=row.Put(Btn(Pair(t.Icon,t.Title,shown?Ink:Muted),()=>{
                 if(panelList!=null)panelList.IsOpen=false;
                 Workspace.Activate(id);
@@ -120,4 +114,3 @@ public partial class Studio
         mm.Items.Add(more);return mm;
     }
 }
-

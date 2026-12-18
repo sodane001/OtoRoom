@@ -14,8 +14,8 @@ public sealed class Partition
     public Partition? B {get;set;}
     public static Partition Leaf(params string[] ids)=>new(){Tabs=[..ids],Active=ids[0]};
     public static Partition Split(Partition a,Partition b,bool across,double ratio=.5)=>new(){A=a,B=b,Across=across,Ratio=ratio};
-    public static Partition Default()=>Split(Split(Leaf("arrange"),Leaf("roll","mix"),false,.46),
-        Split(Leaf("track","sounds"),Leaf("fx","media"),false,.42),true,.73);
+    public static Partition Default()=>Split(Split(Leaf("arrange","view"),Leaf("roll","score","mix","settings"),false,.46),
+        Split(Leaf("track","sounds","actions"),Leaf("fx","media"),false,.42),true,.73);
     public IEnumerable<string> Keys()=>A==null?Tabs:A.Keys().Concat(B!.Keys());
     public Partition? Find(string tab)=>A==null?(Tabs.Contains(tab)?this:null):A.Find(tab)??B!.Find(tab);
     public Partition? Remove(string id)
@@ -51,7 +51,7 @@ public sealed class FloatState
 public sealed class WorkspaceState
 {
     public Partition Root {get;set;}=Partition.Default();
-    public HashSet<string> Hidden {get;set;}=[];
+    public HashSet<string> Hidden {get;set;}=["settings"];
     public List<FloatState> Floating {get;set;}=[];
 }
 
@@ -171,7 +171,7 @@ public sealed class DockWorkspace:Grid
         }
         else
         {
-            var next=new FloatState{Tabs=[id],Active=id,Width=id is "roll" or "arrange" or "mix"?870:430,Height=520};
+            var next=new FloatState{Tabs=[id],Active=id,Width=id is "roll" or "arrange" or "mix" or "score" or "view"?930:id=="settings"?620:430,Height=520};
             state.Floating.Add(next);
             OpenFloat(next,false);
         }
@@ -373,6 +373,14 @@ public sealed class DockWorkspace:Grid
         if(read&&File.Exists(path))try
         {
             var data=JsonSerializer.Deserialize<WorkspaceState>(File.ReadAllText(path))!;
+            // Add tools introduced in 0.0.2 without disturbing existing splits or floating groups.
+            foreach(var (id,target) in new[]{("view","arrange"),("score","roll"),("actions","track"),("settings","roll")})
+            {
+                if(data.Root.Find(id)!=null||data.Root.Find(target) is not Partition group)continue;
+                if(id=="score")group.Tabs.Insert(group.Tabs.IndexOf(target)+1,id);
+                else group.Tabs.Add(id);
+                if(id=="settings")data.Hidden.Add(id);
+            }
             var away=data.Floating.SelectMany(f=>f.Tabs).Concat(data.Hidden).ToList();
             if(!data.Root.Valid()||!data.Root.Keys().Order().SequenceEqual(tools.Keys.Order())||
                 !away.All(tools.ContainsKey)||away.Distinct().Count()!=away.Count||

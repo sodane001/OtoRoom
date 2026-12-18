@@ -16,7 +16,7 @@ New-Item -ItemType Directory -Path build/app/licenses -Force | Out-Null
 Copy-Item -LiteralPath "$core\LICENSE.TXT" -Destination build/app/licenses/NET.txt
 Copy-Item -LiteralPath "$core\THIRD-PARTY-NOTICES.TXT" -Destination build/app/licenses/
 Copy-Item -LiteralPath "$desktop\LICENSE" -Destination build/app/licenses/WindowsDesktop.txt
-Copy-Item -LiteralPath installer/NAudio.txt,installer/NLayer.txt -Destination build/app/licenses/
+Copy-Item -LiteralPath installer/NAudio.txt,installer/NLayer.txt,installer/Bravura.txt -Destination build/app/licenses/
 Copy-Item -LiteralPath README.md -Destination build/app/
 & $Compiler /Q installer\OtoLoom.iss
 Confirm-BuildStep
@@ -30,3 +30,4 @@ foreach ($file in "OtoLoom-$version-Setup-x64.exe",$samples) {
     "$hash  $file" | Set-Content -LiteralPath "dist/$file.sha256" -Encoding ascii
     Write-Output "dist/$file  $hash"
 }
+

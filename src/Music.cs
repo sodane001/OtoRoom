@@ -16,6 +16,7 @@ public static class Music
     public static bool ValidMeter(int n,int d)=>n is >=1 and <=16 && d is 2 or 4 or 8 or 16;
     public static string[] Tags(string text)=>text.Split([' ', '　', ',', '、', '#', '\n','\t'],StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     public static readonly string[] Colors = ["#52DDC4","#A998FF","#64B5FF","#FFBE70","#F1829F","#7CD884","#F38D6A","#D993EF"];
+    public static readonly string[] StageColors=[..Colors,"#AAE2FF","#E6F287","#FF7470","#F9A4ED","#35D9F0","#A5F498","#FFDD6F","#FFFFFF"];
     public static string KeyName(int p, bool drums=false) => drums ? p switch
     {
         35 or 36 => "Kick", 38 or 40 => "Snare", 39 => "Clap", 42 => "Hi-Hat", 46 => "Open", 49 => "Crash", 51 => "Ride",
@@ -33,6 +34,7 @@ public sealed class Note
 {
     public int Tick {get;set;}
     public int Pitch {get;set;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public bool Flat {get;set;}
     public int Length {get;set;}
     public int Velocity {get;set;}=94;
     [JsonIgnore] public int End => Tick+Length;
@@ -43,6 +45,9 @@ public sealed class Track
     public string Name {get;set;}="ピアノ";
     public int Sound {get;set;}
     public int Color {get;set;}
+    public int ViewColor {get;set;}=-1;
+    public bool ViewLight {get;set;}=true;
+    [JsonIgnore] public string StageTint=>ViewColor<0?Tint:StageColors[ViewColor];
     public int Volume {get;set;}=75;
     public int Pan {get;set;}
     public bool Mute {get;set;}

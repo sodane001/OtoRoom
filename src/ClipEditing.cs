@@ -13,7 +13,7 @@ public partial class Studio
     {
         var body=new DockPanel();
         var bar=body.Put(new DockPanel{Height=34,Background=B(Header)},Dock.Top);
-        bar.Put(Btn(Pair("\uE710","MP3・WAV を追加",Ink,12),BrowseAudio,"Ctrl+I",148,25,Edge),margin:5);
+        bar.Put(HintFor(Btn(Pair("\uE710","MP3・WAV を追加",Ink,12),BrowseAudio,"音声を追加",148,25,Edge),"import"),margin:5);
         bar.Put(Label("音声を重ねて配置",11,Muted),margin:5);
         var filter=body.Put(new DockPanel{Margin=new(5,4,5,3),Height=26},Dock.Top);
         filter.Put(Label("名前・タグ",11,Muted),margin:4);
@@ -148,7 +148,7 @@ public partial class Studio
         Index=first;Selected.Clear();ClipSelection=clips[0];trackScope=false;
         Commit();Timeline.Reveal();Seek(clips[0].Tick);
         Workspace.Activate("arrange");Workspace.Activate("track");Workspace.Activate("media");
-        Status($"{clips.Count} 件の音声を追加しました　｜　両端をドラッグでトリミング　・　Ctrl+B で分割");
+        Status($"{clips.Count} 件の音声を追加しました　｜　両端をドラッグでトリミング　・　分割 {ShortcutText("split")}");
     }
     void InsertAudioCopy(AudioClip clip,int? position=null)
     {
@@ -185,9 +185,8 @@ public partial class Studio
             Current.Clips.Add(right);ClipSelection=right;
         });
     }
-    public ContextMenu ClipMenu()=>MenuOf(("再生位置で分割","Ctrl+B",SplitAudio),("位置を指定…","",MoveAudioTo),
-        ("複製","Ctrl+D",()=>Paste(true)),("コピー","Ctrl+C",()=>CopyNotes()),("削除","Del",DeleteNotes),
+    public ContextMenu ClipMenu()=>MenuOf(("再生位置で分割",ShortcutText("split"),SplitAudio),("位置を指定…","",MoveAudioTo),
+        ("複製",ShortcutText("duplicate"),()=>Paste(true)),("コピー",ShortcutText("copy"),()=>CopyNotes()),("削除",ShortcutText("delete"),DeleteNotes),
         ("タグを編集…","",()=>{if(ClipSelection!=null)EditClipTags(ClipSelection);}),
-        ("エフェクトを追加…","F5",BrowseEffects));
+        ("エフェクトを追加…",ShortcutText("fx"),BrowseEffects));
 }
-

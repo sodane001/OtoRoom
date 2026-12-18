@@ -144,7 +144,7 @@ public sealed class LibraryView:DockPanel
         foreach(var item in Matching(search.Text))
         {
             int idx=item.Index;
-            var row=new DockPanel{Height=46,LastChildFill=true,Margin=new(3,0,3,0)};
+            var row=new DockPanel{Height=sounds?46:64,LastChildFill=true,Margin=new(3,0,3,0)};
             var frame=Box(row,Bg);
             frame.BorderThickness=new(2,0,0,1);frame.BorderBrush=B(Edge);
             rows.Put(frame);rowById[idx]=frame;
@@ -162,8 +162,9 @@ public sealed class LibraryView:DockPanel
             name.Put(Label(item.Name,12.5,Ink,true));
             string custom=owner.Library.Labels.GetValueOrDefault(item.Id,"");
             string tags=string.Join("  ",Tags(custom+" "+item.Keywords).Select(t=>"#"+t));
+            if(!sounds)body.Put(Label(item.Description,11.5,"#D6DCE3")).ToolTip=item.Description;
             body.Put(Label(tags,10.5,Muted));
-            var choose=row.Put(Btn(body,()=>{if(sounds)owner.ApplySound(idx,false);else owner.InsertEffect(idx);},item.Name+"　"+item.Description+"\n"+tags,double.NaN,43));
+            var choose=row.Put(Btn(body,()=>{if(sounds)owner.ApplySound(idx,false);else owner.InsertEffect(idx);},item.Name+"　"+item.Description+"\n"+tags,double.NaN,sounds?43:61));
             choose.Padding=new(4,1,3,1);choose.HorizontalContentAlignment=HorizontalAlignment.Stretch;
         }
         OnTrack();lastPreview=int.MinValue;UpdatePreview();
@@ -203,7 +204,7 @@ public partial class Studio
         SoundBrowser=new(this,true);FxBrowser=new(this,false);
         Workspace.AddPanel("sounds","音源","\uE8D6",SoundBrowser,Row());
         var bar=rack.Put(new DockPanel{Height=34,Background=B(Header)},Dock.Top);
-        bar.Put(Btn(Pair("\uE710","追加",Ink,12),BrowseEffects,"エフェクトを追加   F5",67,24,"#465359"),Dock.Right,5);
+        bar.Put(HintFor(Btn(Pair("\uE710","追加",Ink,12),BrowseEffects,"エフェクトを追加",67,24,"#465359"),"fx"),Dock.Right,5);
         var presets=bar.Put(UI.Drop("セット ▾",PresetMenu,"エフェクトの組み合わせを保存・追加"),Dock.Right);
         presets.Padding=new(4,0,4,0);presets.Height=24;presets.FontSize=12;
         bar.Put(fxCount,Dock.Right,3);

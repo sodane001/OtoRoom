@@ -8,27 +8,19 @@ public partial class Studio
         row.Put(Label(label,11.5,Muted,true)).Margin=new(0,0,8,0);
         row.Put(new Border{Background=B("#4C4F52"),Height=1});
     }
-    void Parameter(StackPanel panel,Knob knob,int value,Action<int> update,string tint,Func<int,string>? format=null)
+    void Parameter(StackPanel panel,Knob knob,int value,Action<int> update,string tint,Func<int,string>? format=null,string? explanation=null)
     {
         format??=knob.Display;
         var row=panel.Put(new DockPanel{Height=26});
         var label=row.Put(Label(knob.Name,12,Ink));label.Width=81;label.ToolTip=knob.Name;
-        var number=row.Put(Btn(format(value),()=>{
-            int showScale=knob.Scale==1?1:10;
-            if(showScale==1)
-            {
-                if(Number(knob.Name,value,knob.Low,knob.High) is int n&&n!=value)Edit(()=>update(n));
-            }
-            else
-            {
-                string? raw=Prompt(knob.Name+"　"+knob.Display(knob.Low)+" 〜 "+knob.Display(knob.High),(value*knob.Scale).ToString("0.#"),8);
-                if(raw==null)return;
-                if(double.TryParse(raw,out double x)&&x>=knob.Low*knob.Scale&&x<=knob.High*knob.Scale)
-                    Edit(()=>update((int)Math.Round(x/knob.Scale)));
-                else Status("範囲内の数値を入力してください");
-            }
-        },"数値を入力　｜　右クリックで初期値",73,21,Field),Dock.Right);
+        var number=row.Put(Btn(format(value),()=>EditParameter(knob,value,update,explanation),
+            "クリックで調整パネル　｜　ホイールで微調整　｜　右クリックで初期値",75,21,Field),Dock.Right);
         number.FontSize=11.8;
+        number.PreviewMouseWheel+=(_,e)=>{
+            e.Handled=true;
+            int next=Math.Clamp(value+Math.Sign(e.Delta)*(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)?10:1),knob.Low,knob.High);
+            if(value!=next)Edit(()=>update(next));
+        };
         var slider=row.Put(new Fader(knob.Low,knob.High,value,tint){Margin=new(0,0,6,0)});
         bool edited=false;
         slider.Begin=()=>edited=false;
@@ -63,8 +55,8 @@ public partial class Studio
         var color=head.Put(UI.Drop("",()=>MenuOf(Music.Colors.Select<string,(string,string,Action?)>((c,i)=>("■   "+new[]{"ミント","ラベンダー","ブルー","オレンジ","ピンク","グリーン","コーラル","パープル"}[i],"",()=>Edit(()=>t.Color=i))).ToArray()),"トラックカラー"));
         color.Width=10;color.Height=18;color.Background=B(t.Tint);
         head.Put(UI.Drop("•••",TrackMenu),Dock.Right);
-        head.Put(UI.Icon("\uE70F",Rename,"名前を変更  F2",25,13,Muted),Dock.Right);
-        var name=head.Put(Btn(Label($"{Index+1:00}    {t.Name}",13.5,Ink,true),Rename,"名前を変更  F2"));
+        head.Put(UI.Icon("\uE70F",Rename,Hint("名前を変更","rename"),25,13,Muted),Dock.Right);
+        var name=head.Put(Btn(Label($"{Index+1:00}    {t.Name}",13.5,Ink,true),Rename,Hint("名前を変更","rename")));
         name.HorizontalContentAlignment=HorizontalAlignment.Stretch;
         if(ClipSelection is AudioClip selected)
         {
@@ -87,7 +79,7 @@ public partial class Studio
             var row=properties.Put(new DockPanel{Height=32});
             row.Put(Label("音源",12,Muted)).Width=56;
             row.Put(UI.Icon("\uE768",()=>PreviewPhrase(t.Sound),"この音色のサンプルを試聴",29,13,t.Tint),Dock.Right);
-            var pick=row.Put(Btn("",OpenSounds,"音源を選択・試聴   F3",double.NaN,25,Field));
+            var pick=row.Put(UI.Drop("",QuickSounds,"分類から直接選択"));pick.Height=25;pick.Background=B(Field);
             pick.HorizontalContentAlignment=HorizontalAlignment.Stretch;
             var titleBox=new DockPanel();titleBox.Put(Glyph("\uE70D",11),Dock.Right);
             titleBox.Put(Label("選択",11,Muted),Dock.Right,6);
@@ -102,8 +94,8 @@ public partial class Studio
         Parameter(properties,new("音量",0,100,75," %"),t.Volume,v=>t.Volume=v,t.Tint);
         Parameter(properties,new("パン",-100,100,0),t.Pan,v=>t.Pan=v,t.Tint,v=>v==0?"中央":(v<0?"L ":"R ")+Math.Abs(v));
         var commands=properties.Put(new UniformGrid{Columns=2,Rows=1,Margin=new(0,5,0,1)});
-        commands.Put(Btn("音源を選択…",OpenSounds,"試聴して選ぶ   F3",double.NaN,24,Edge),margin:2);
-        commands.Put(Btn("エフェクトを追加…",BrowseEffects,"エフェクトの一覧   F5",double.NaN,24,Edge),margin:2);
+        commands.Put(Btn("音源一覧・試聴…",OpenSounds,Hint("試聴して選ぶ","sounds"),double.NaN,24,Edge),margin:2);
+        commands.Put(Btn("エフェクトを追加…",BrowseEffects,Hint("エフェクトの一覧","fx"),double.NaN,24,Edge),margin:2);
     }
     public void MoveEffect(int from,int to)
     {
@@ -177,7 +169,7 @@ public partial class Studio
         fxCount.Text=list.Count+" 件";
         if(list.Count==0)
         {
-            var invite=fxRows.Put(Btn(Pair("\uE710","エフェクトを追加",Ink),BrowseEffects,"エフェクトの一覧   F5",double.NaN,33,Edge));
+            var invite=fxRows.Put(Btn(Pair("\uE710","エフェクトを追加",Ink),BrowseEffects,Hint("エフェクトの一覧","fx"),double.NaN,33,Edge));
             invite.Margin=new(8,9,8,4);
             fxRows.Put(Label("上から順番に音声に適用されます",12,Muted),margin:10);
         }
@@ -211,11 +203,12 @@ public partial class Studio
             };
             if(fx.Folded)continue;
             var details=unit.Put(new StackPanel{Margin=new(9,1,8,4),Opacity=fx.Enabled?1:.58});
+            var description=details.Put(Label(info.Description,11.7,Ink));description.TextWrapping=TextWrapping.Wrap;description.Margin=new(0,3,0,0);
             string tags=string.Join("  ",Tags(fx.Labels+" "+Library.Labels.GetValueOrDefault("f."+fx.Kind,"")+" "+info.Category+" "+info.Tags).Select(t=>"#"+t));
             var tag=details.Put(Label(tags,10.5,"#A1C5C1"));tag.Height=18;tag.ToolTip=info.Description+"\n"+tags;
-            Parameter(details,info.A,fx.A,v=>fx.A=v,Accent);
-            if(info.B is Knob b)Parameter(details,b,fx.B,v=>fx.B=v,Accent);
-            Parameter(details,new("適用量",0,100,info.Mix," %"),fx.Mix,v=>fx.Mix=v,Accent);
+            Parameter(details,info.A,fx.A,v=>fx.A=v,Accent,explanation:info.Description);
+            if(info.B is Knob b)Parameter(details,b,fx.B,v=>fx.B=v,Accent,explanation:info.Description);
+            Parameter(details,new("適用量",0,100,info.Mix," %"),fx.Mix,v=>fx.Mix=v,Accent,explanation:"0 % で元の音、100 % で処理後の音になります。");
         }
     }
 }

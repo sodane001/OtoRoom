@@ -46,13 +46,14 @@ static class Smoke
         {
             Directory.CreateDirectory("checks");
             if(args.Contains("media")){RouteChecks.Media("checks/formats");return 0;}
-            if(!args.Contains("ui"))CoreChecks.Run(args);
+            if(!args.Contains("ui")&&!args.Contains("preview"))CoreChecks.Run(args);
             if(args.Contains("core"))return 0;
             var app=new App();app.InitializeComponent();
             Art();
             var studio=new Studio(true){Width=1440,Height=900,ShowInTaskbar=false,ShowActivated=false,Opacity=0};
             studio.Show();studio.UpdateLayout();
             studio.Dispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);
+            if(args.Contains("preview")){PlaybackPreview.Render(studio);studio.Close();return 0;}
             var root=(FrameworkElement)studio.Content;
             studio.Roll.Center();studio.UpdateLayout();
             Png(root,(int)root.ActualWidth,(int)root.ActualHeight,"checks/Studio.png");
@@ -91,6 +92,8 @@ static class Smoke
             menu.Measure(new Size(300,700));menu.Arrange(new Rect(0,0,menu.DesiredSize.Width,menu.DesiredSize.Height));
             Png(menu,(int)menu.ActualWidth,(int)menu.ActualHeight,"checks/WindowTools.png");
             RouteChecks.Run(studio,menu);
+            PerformanceChecks.Run(studio,Layout);
+            InteractionChecks.Run(studio,Layout,Png);
             studio.SetMeter(6,8);
             Assert(studio.Song.Bar==288&&studio.Song.RequiredBars<=studio.Song.Bars,"6/8 application meter");
             studio.Undo();
@@ -106,9 +109,9 @@ static class Smoke
             dock.Toggle("roll");dock.Save("checks/Workspace.json");dock.Restore();dock.Restore(true,"checks/Workspace.json");Layout();
             Assert(!dock.Visible("roll")&&dock.Floating("sounds")&&dock.IsCurrent("media")&&dock.Grouped("track","fx"),"save and restore workspace");
             dock.Restore();Layout();
-            foreach(string id in dock.All.Select(t=>t.Id))dock.Toggle(id);
-            Layout();Assert(!studio.Timeline.IsVisible,"all tools hidden");dock.ShowAll();Layout();
-            Assert(studio.Timeline.IsVisible&&studio.Roll.IsVisible,"show all tools");
+            foreach(string id in dock.All.Select(t=>t.Id).Where(dock.Visible).ToArray())dock.Toggle(id);
+            Layout();Assert(!dock.All.Any(t=>dock.Visible(t.Id)),"all tools hidden");dock.ShowAll();Layout();
+            Assert(dock.All.All(t=>dock.Visible(t.Id))&&studio.Timeline.IsVisible&&studio.Roll.IsVisible,"show all tools");
             dock.Place("roll","mix","中央");studio.UpdateLayout();
             dock.Place("mix","arrange","左");studio.UpdateLayout();dock.Restore();studio.UpdateLayout();
             Assert(studio.Roll.ActualWidth>500,"side dock and restore");
@@ -130,6 +133,7 @@ static class Smoke
             studio.AddClips([a]);
             studio.Timeline.Zoom(8);Layout("AudioClip");
             Assert(studio.ClipSelection==a&&studio.Current.Clips.Count==1,"audio track and selection");
+            InteractionChecks.Audio(studio,a);
             studio.InsertEffect(0);
             Assert(studio.Chain.Count==1&&studio.Current.Effects.Count==0,"selected clip rack");
             studio.SetTrackScope(true);studio.InsertEffect(1);Assert(studio.Chain.Single().Kind=="hall","track rack");

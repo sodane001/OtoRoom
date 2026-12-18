@@ -42,19 +42,13 @@ public partial class Studio:Window
         WindowChrome.SetWindowChrome(this,new(){CaptionHeight=29,ResizeBorderThickness=new(5),GlassFrameThickness=new(0),CornerRadius=new(0),UseAeroCaptionButtons=false});
         if(!test&&SystemParameters.WorkArea.Height<=900)WindowState=WindowState.Maximized;
         Timeline=new(this);Roll=new(this);Workspace=new(this);
+        ConfigureShortcuts();
+        if(Prefs.StartBlank){Song=new();title="無題";}
         BuildUI();
         Workspace.Restore(!test);
         RefreshAll();
         Loaded+=(_,_)=>{Roll.Center();timer.Start();};
-        timer.Tick+=(_,_)=>{
-            if(Audio.Playing||wasPlaying)
-            {
-                int tick=PositionTick;Timeline.Follow(tick);Roll.Follow(tick);Transport();
-                wasPlaying=Audio.Playing;
-            }
-            SoundBrowser.UpdatePreview();
-            foreach(var m in meters)m.InvalidateVisual();
-        };
+        timer.Tick+=(_,_)=>RefreshPlayback();
         AttachCommands(this);
         Closing+=(_,e)=>{
             if(testing)return;
@@ -63,6 +57,19 @@ public partial class Studio:Window
         };
         Closed+=(_,_)=>{timer.Stop();Audio.Dispose();};
 
+    }
+    public void RefreshPlayback(bool exact=false)
+    {
+        if(Audio.Playing||wasPlaying||exact)
+        {
+            int tick=PositionTick;
+            if(Prefs.Follow){Timeline.Follow(tick);Roll.Follow(tick);}
+            else{Roll.InvalidateVisual();Timeline.InvalidateVisual();}
+            UpdatePerformance(tick,exact);Transport();
+            wasPlaying=Audio.Playing;
+        }
+        SoundBrowser.UpdatePreview();
+        foreach(var m in meters)m.InvalidateVisual();
     }
     public void Status(string text)=>status.Text=text;
     public void Checkpoint()
@@ -86,6 +93,7 @@ public partial class Studio:Window
     {
         if(ClipSelection!=null&&!Current.Clips.Contains(ClipSelection))ClipSelection=null;
         Audio.SetSong(Song);UpdateTitle();Transport();Inspector();Mixer();UpdateSelection();
+        RefreshPerformance();
         SoundBrowser.OnTrack();FxBrowser.OnTrack();EffectRack();RefreshMedia();
         lenBtn.Content=Unit(LengthTicks)+"  ▾";gridBtn.Content=Unit(GridTicks)+"  ▾";
         barsBtn.Content=Song.Bars+" 小節  ▾";
@@ -105,6 +113,7 @@ public partial class Studio:Window
     public void UpdateSelection()
     {
         Roll.InvalidateVisual();Timeline.InvalidateVisual();
+        Score.SyncSelection();View.InvalidateVisual();UpdateOperationState();
         selection.Text=Selected.Count==0?$"{Current.Name}   /   {Current.Notes.Count} ノート":$"{Selected.Count} ノート選択中";
         selection.Foreground=B(Current.Tint);
         if(ClipSelection is AudioClip c)selection.Text=c.Name+"　"+c.Seconds.ToString("0.00")+" 秒";
@@ -199,11 +208,11 @@ public partial class Studio:Window
         tick=Math.Clamp(tick,0,Song.Duration);Audio.Seek(tick);
         if(source!=Roll)Roll.Follow(tick);
         if(source!=Timeline)Timeline.Follow(tick);
-        Roll.InvalidateVisual();Timeline.InvalidateVisual();Transport();
+        Roll.InvalidateVisual();Timeline.InvalidateVisual();UpdatePerformance(tick,true);Transport();
     }
     public void Preview(int pitch,int? velocity=null)
     {
-        if(testing||Audio.Playing)return;
+        if(testing||Audio.Playing||!Prefs.Preview)return;
         try{Audio.Preview(Current,pitch,velocity??DefaultVel);}catch(Exception e){Status("試聴できません　"+e.Message);}
     }
     void PlayPause()
@@ -213,7 +222,7 @@ public partial class Studio:Window
             if(Audio.Playing)Audio.Pause();
             else if(testing){if(PositionTick>=Song.Duration)Seek(0);Audio.Playing=true;}
             else Audio.Play();
-            Status(Audio.Playing?"再生中　｜　Space で一時停止　・　Shift + Space で停止":"一時停止　｜　Space で再開");
+            Status(Audio.Playing?"再生中　｜　"+Hint("一時停止","play")+"　・　"+Hint("停止","stop"):"一時停止　｜　"+Hint("再開","play"));
             Transport();
         }
         catch(Exception e){Error(e);}
@@ -252,7 +261,7 @@ public partial class Studio:Window
     {
         Stop();ClipSelection=null;copiedClip=null;Song=song;Index=0;Selected.Clear();file=path;title=name;
         past.Clear();future.Clear();saved=revision=counter=0;CloseEffectsList();trackScope=false;
-        Timeline.Zoom(0);Roll.Zoom(0);Timeline.Reveal();RefreshAll();Roll.Center();Status("クリックで入力　・　右クリックで削除　・　Space で再生");
+        Timeline.Zoom(0);Roll.Zoom(0);Timeline.Reveal();RefreshAll();Roll.Center();Status(Hint("クリックで入力　・　右クリックで削除　・　再生","play"));
     }
     const string ProjectFilter="OtoLoom プロジェクト|*.otoloom";
     void Browse(bool midi=false)
