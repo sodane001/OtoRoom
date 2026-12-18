@@ -1,4 +1,4 @@
-namespace OtoLoom;
+namespace OtoRoom;
 
 public sealed partial class ScoreSurface
 {

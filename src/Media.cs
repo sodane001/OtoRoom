@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
 using NLayer;
-namespace OtoLoom;
+namespace OtoRoom;
 
 // The original file is embedded once per digest. All clips and undo snapshots
 // share the immutable decoded source, including its min/max waveform cache.

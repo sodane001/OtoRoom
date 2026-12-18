@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Windows.Threading;
-namespace OtoLoom;
+namespace OtoRoom;
 
 // Hidden and floating tabs keep their place in the main tree. Closing and
 // reopening a tool does not destroy the user's splits or tab order.
@@ -15,7 +15,7 @@ public sealed class Partition
     public static Partition Leaf(params string[] ids)=>new(){Tabs=[..ids],Active=ids[0]};
     public static Partition Split(Partition a,Partition b,bool across,double ratio=.5)=>new(){A=a,B=b,Across=across,Ratio=ratio};
     public static Partition Default()=>Split(Split(Leaf("arrange","view"),Leaf("roll","score","mix","settings"),false,.46),
-        Split(Leaf("track","sounds","actions"),Leaf("fx","media"),false,.42),true,.73);
+        Split(Leaf("track","sounds","actions"),Leaf("fx","media","vst"),false,.42),true,.73);
     public IEnumerable<string> Keys()=>A==null?Tabs:A.Keys().Concat(B!.Keys());
     public Partition? Find(string tab)=>A==null?(Tabs.Contains(tab)?this:null):A.Find(tab)??B!.Find(tab);
     public Partition? Remove(string id)
@@ -51,7 +51,7 @@ public sealed class FloatState
 public sealed class WorkspaceState
 {
     public Partition Root {get;set;}=Partition.Default();
-    public HashSet<string> Hidden {get;set;}=["settings"];
+    public HashSet<string> Hidden {get;set;}=["settings","vst"];
     public List<FloatState> Floating {get;set;}=[];
 }
 
@@ -62,7 +62,7 @@ public sealed class DockWorkspace:Grid
     readonly Dictionary<string,Tool> tools=[];
     readonly Dictionary<FloatState,Window> windows=[];
     WorkspaceState state=new();
-    const string DataKey="OtoLoom.Panel";
+    const string DataKey="OtoRoom.Panel";
     public static string Config=>Path.Combine(Studio.SettingsFolder,"workspace.json");
     public IEnumerable<Tool> All=>tools.Values;
     public bool Visible(string id)=>!state.Hidden.Contains(id);
@@ -171,7 +171,7 @@ public sealed class DockWorkspace:Grid
         }
         else
         {
-            var next=new FloatState{Tabs=[id],Active=id,Width=id is "roll" or "arrange" or "mix" or "score" or "view"?930:id=="settings"?620:430,Height=520};
+            var next=new FloatState{Tabs=[id],Active=id,Width=id is "roll" or "arrange" or "mix" or "score" or "view"?930:id=="settings"?620:id=="vst"?535:430,Height=520};
             state.Floating.Add(next);
             OpenFloat(next,false);
         }
@@ -216,14 +216,14 @@ public sealed class DockWorkspace:Grid
         {
             var box=new StackPanel{VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
             box.Put(Label("表示するウィンドウを選んでください",15,Ink));
-            box.Put(Btn("ツール  →  ウィンドウ",owner.ShowTools,null,205,32,Edge)).Margin=new(0,15,0,8);
+            box.Put(Btn("ツールを開く",owner.ShowTools,null,205,32,Edge)).Margin=new(0,15,0,8);
             box.Put(Btn("初期配置に戻す",()=>Restore()));
             main=box;
         }
         Children.Add(main);
         foreach(var (host,win) in windows)
         {
-            win.Title=tools[host.Active].Title+"   —   OtoLoom";
+            win.Title=tools[host.Active].Title+"   —   OtoRoom";
             win.Content=Group(host.Tabs,host.Active,true);
         }
         owner.WindowsChanged();
@@ -374,12 +374,12 @@ public sealed class DockWorkspace:Grid
         {
             var data=JsonSerializer.Deserialize<WorkspaceState>(File.ReadAllText(path))!;
             // Add tools introduced in 0.0.2 without disturbing existing splits or floating groups.
-            foreach(var (id,target) in new[]{("view","arrange"),("score","roll"),("actions","track"),("settings","roll")})
+            foreach(var (id,target) in new[]{("view","arrange"),("score","roll"),("actions","track"),("settings","roll"),("vst","fx")})
             {
                 if(data.Root.Find(id)!=null||data.Root.Find(target) is not Partition group)continue;
                 if(id=="score")group.Tabs.Insert(group.Tabs.IndexOf(target)+1,id);
                 else group.Tabs.Add(id);
-                if(id=="settings")data.Hidden.Add(id);
+                if(id is "settings" or "vst")data.Hidden.Add(id);
             }
             var away=data.Floating.SelectMany(f=>f.Tabs).Concat(data.Hidden).ToList();
             if(!data.Root.Valid()||!data.Root.Keys().Order().SequenceEqual(tools.Keys.Order())||

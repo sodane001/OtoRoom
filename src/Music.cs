@@ -1,10 +1,10 @@
 global using System.IO;
-global using static OtoLoom.Music;
+global using static OtoRoom.Music;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using NAudio.Midi;
 
-namespace OtoLoom;
+namespace OtoRoom;
 
 public static class Music
 {

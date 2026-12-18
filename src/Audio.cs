@@ -1,6 +1,6 @@
 using NAudio.Wave;
 
-namespace OtoLoom;
+namespace OtoRoom;
 
 // Transport positions and clip offsets are stereo frames, note positions are ticks.
 // The same block renderer powers the live output, sample phrases and WAV export.
@@ -14,6 +14,7 @@ public sealed partial class Synth:ISampleProvider,IDisposable
     readonly float[] temporary=new float[Block*2];
     readonly List<Channel> tracks=[];
     Dictionary<Effect,EffectUnit> units=[];
+    public readonly VstRack Plugins=new();
     Channel? preview;
     int previewTime,previewFrames,previewSound=-1;
     public readonly float[] Peaks=new float[66];
@@ -91,12 +92,12 @@ public sealed partial class Synth:ISampleProvider,IDisposable
                     int processed=(Math.Min(finish+tail,stop)-first)*2;
                     Array.Clear(clipBuffer,0,processed);
                     if(n>0)clip.Source.Mix(clip,clipBuffer,0,first-at,n);
-                    foreach(var fx in rack)fx.Process(clipBuffer,processed);
+                    foreach(var fx in rack)fx.Process(clipBuffer,processed,first);
                     for(int j=0,k=2*(first-position);j<processed;j++,k++)work[k]+=clipBuffer[j];
                 }
             }
             for(int i=0;i<count;i+=2){work[i]*=left;work[i+1]*=right;}
-            foreach(var fx in effects)fx.Process(work,count);
+            foreach(var fx in effects)fx.Process(work,count,position);
             float peak=0;
             for(int i=0;i<count;i+=2)
             {
@@ -108,8 +109,9 @@ public sealed partial class Synth:ISampleProvider,IDisposable
         }
     }
 
-    public void SetSong(Song song)
+    public void SetSong(Song song,CancellationToken token=default)
     {
+        Plugins.Prepare(song,token);
         lock(gate)
         {
             double tick=frame/samplesPerTick;
@@ -121,7 +123,7 @@ public sealed partial class Synth:ISampleProvider,IDisposable
             EffectUnit[] Rack(List<Effect> chain)=>chain.Where(e=>e.Enabled&&e.Mix!=0).Select(e=>{
                     if(units.TryGetValue(e,out var u))u.Configure(e);
                     else u=new EffectUnit(e);
-                    nextUnits[e]=u;return u;
+                    u.External=Plugins.Get(e);nextUnits[e]=u;return u;
                 }).ToArray();
             tracks.Clear();
             for(int i=0;i<song.Tracks.Count;i++)
@@ -133,6 +135,7 @@ public sealed partial class Synth:ISampleProvider,IDisposable
             units=nextUnits;
             Reset(Math.Min((int)Math.Round(tick*samplesPerTick),end),false);
         }
+        Plugins.Prune(song);
     }
     void Reset(int position,bool flush)
     {
@@ -167,7 +170,7 @@ public sealed partial class Synth:ISampleProvider,IDisposable
         if(live)Device();
         lock(gate)
         {
-            preview=new Channel(64,t,DemoClock,chain=>chain.Where(e=>e.Enabled).Select(e=>new EffectUnit(e)).ToArray());
+            preview=new Channel(64,t,DemoClock,chain=>chain.Where(e=>e.Enabled).Select(e=>new EffectUnit(e,Plugins.Get(e))).ToArray());
             previewTime=0;previewFrames=samples;previewSound=sound;
         }
     }
@@ -184,7 +187,7 @@ public sealed partial class Synth:ISampleProvider,IDisposable
     }
     public void AuditionClip(AudioClip clip,bool live=true)
     {
-        var c=clip.Copy();c.Tick=0;
+        var c=clip.Copy();c.Tick=0;c.Effects=clip.Effects;
         StartPreview(new Track{Clips=[c],Volume=86},Math.Min(Rate*10,c.Frames+(c.Effects.Count==0?0:Rate*2)),-2,live);
     }
     void Metronome(float[] buffer,int offset,int frames)
@@ -246,10 +249,15 @@ public sealed partial class Synth:ISampleProvider,IDisposable
             return count;
         }
     }
-    public static void Export(Song song,string path,IProgress<int>? progress=null,CancellationToken cancel=default)
+    public static void Export(Song song,string path,IProgress<int>? progress=null,CancellationToken cancel=default,VstCatalog? catalog=null)
     {
         using var synth=new Synth();
-        synth.SetSong(song);synth.Playing=true;
+        synth.Plugins.Offline=true;
+        synth.Plugins.Catalog=catalog??VstCatalog.Read(VstCatalog.Config);
+        synth.SetSong(song,cancel);
+        foreach(var fx in VstRack.Effects(song).Where(f=>f.Enabled&&f.Mix>0))
+            if(synth.Plugins.Problem(fx) is string problem)throw new InvalidOperationException(fx.Info.Name+"　"+problem+"　無効にすると処理を省いて書き出せます。");
+        synth.Playing=true;
         WriteWave(synth,synth.end+Rate*2,path,progress,cancel);
     }
     public static void SampleFile(int sound,string path)
@@ -273,5 +281,5 @@ public sealed partial class Synth:ISampleProvider,IDisposable
             }
         });
     }
-    public void Dispose(){output?.Dispose();output=null;}
+    public void Dispose(){output?.Dispose();output=null;Plugins.Dispose();}
 }

@@ -1,5 +1,5 @@
-using static OtoLoom.PerformanceTools;
-namespace OtoLoom;
+using static OtoRoom.PerformanceTools;
+namespace OtoRoom;
 
 public sealed partial class ScoreSurface:FrameworkElement
 {

@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Product>OtoRoom</Product>
+    <Authors>OtoRoom</Authors>
+    <DevelopmentStep>3</DevelopmentStep>
+    <Version>0.0.$(DevelopmentStep)</Version>
+    <InformationalVersion>$(Version)</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <ApplicationIcon Condition="Exists('../assets/OtoRoom.ico')">../assets/OtoRoom.ico</ApplicationIcon>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SatelliteResourceLanguages>ja</SatelliteResourceLanguages>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <NuGetAuditMode>all</NuGetAuditMode>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="../build/native/OtoRoom.VstHost.exe" Link="OtoRoom.VstHost.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../assets/Bravura.otf" Link="Fonts/Bravura.otf" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <PackageReference Include="NLayer" Version="3.0.1" />
+    <PackageReference Include="NAudio.Midi" Version="2.4.0" />
+    <PackageReference Include="NAudio.WinMM" Version="2.4.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <NativeSources Include="../native/Host.cpp;../native/Modern.cpp;../native/Legacy.cpp;../native/Host.h;../native/Legacy.h;../native/Api3.h;../native/Build.ps1;../vendor/pluginterfaces/**/*.h" />
+  </ItemGroup>
+  <Target Name="CompileVstHost" BeforeTargets="PrepareForBuild" Inputs="@(NativeSources)" Outputs="../build/native/OtoRoom.VstHost.exe">
+    <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildProjectDirectory)/../native/Build.ps1&quot;" />
+  </Target>
+</Project>

@@ -1,5 +1,5 @@
 using Microsoft.Win32;
-namespace OtoLoom;
+namespace OtoRoom;
 
 public partial class Studio
 {

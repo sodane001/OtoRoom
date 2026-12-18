@@ -3,12 +3,12 @@ global using System.Windows.Controls;
 global using System.Windows.Controls.Primitives;
 global using System.Windows.Input;
 global using System.Windows.Media;
-global using static OtoLoom.UI;
+global using static OtoRoom.UI;
 global using Button=System.Windows.Controls.Button;
 using System.Windows.Media.Imaging;
 using System.Globalization;
 using System.Reflection;
-namespace OtoLoom;
+namespace OtoRoom;
 
 public partial class App:Application
 {

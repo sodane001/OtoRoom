@@ -1,4 +1,4 @@
-namespace OtoLoom;
+namespace OtoRoom;
 
 public partial class Studio
 {
@@ -108,7 +108,7 @@ public partial class Studio
         var list=Chain;
         return MenuOf(("上へ移動","",i==0?null:()=>MoveEffect(i,i-1)),("下へ移動","",i+1==list.Count?null:()=>MoveEffect(i,i+1)),
             ("複製","",list.Count>=32?null:()=>Edit(()=>list.Insert(i+1,fx.Copy()))),
-            ("パラメーターを初期化","",()=>Edit(()=>{var init=OtoLoom.Effect.Create(fx.Kind);fx.Mix=init.Mix;fx.A=init.A;fx.B=init.B;})),
+            ("パラメーターを初期化","",()=>ResetEffect(fx)),
             ("タグを編集…","",()=>{var result=Prompt(fx.Info.Name+" のタグ",fx.Labels,100);if(result!=null)Edit(()=>fx.Labels=string.Join(" ",Tags(result)));}),
             ("削除","",()=>Edit(()=>list.RemoveAt(i))));
     }
@@ -121,11 +121,11 @@ public partial class Studio
             item.Click+=(_,_)=>action?.Invoke();menu.Items.Add(item);
         }
         void Factory(string name,params Effect[] effects)=>Add(name,effects.Length+" 件",()=>AppendEffects(effects));
-        Factory("ボーカルを整える",new Effect{Kind="high",A=95,B=7,Mix=100},OtoLoom.Effect.Create("comp"),OtoLoom.Effect.Create("room",17));
-        Factory("古いラジオ",OtoLoom.Effect.Create("band"),OtoLoom.Effect.Create("drive",37),OtoLoom.Effect.Create("crush",35));
-        Factory("広がるピアノ",OtoLoom.Effect.Create("chorus",22),OtoLoom.Effect.Create("hall",36),OtoLoom.Effect.Create("ping",14));
-        Factory("太い低音",OtoLoom.Effect.Create("bass"),OtoLoom.Effect.Create("drive",20),OtoLoom.Effect.Create("limit"));
-        Factory("水中",new Effect{Kind="low",A=650,B=14,Mix=100},OtoLoom.Effect.Create("vibrato",42),OtoLoom.Effect.Create("delay",25));
+        Factory("ボーカルを整える",new Effect{Kind="high",A=95,B=7,Mix=100},OtoRoom.Effect.Create("comp"),OtoRoom.Effect.Create("room",17));
+        Factory("古いラジオ",OtoRoom.Effect.Create("band"),OtoRoom.Effect.Create("drive",37),OtoRoom.Effect.Create("crush",35));
+        Factory("広がるピアノ",OtoRoom.Effect.Create("chorus",22),OtoRoom.Effect.Create("hall",36),OtoRoom.Effect.Create("ping",14));
+        Factory("太い低音",OtoRoom.Effect.Create("bass"),OtoRoom.Effect.Create("drive",20),OtoRoom.Effect.Create("limit"));
+        Factory("水中",new Effect{Kind="low",A=650,B=14,Mix=100},OtoRoom.Effect.Create("vibrato",42),OtoRoom.Effect.Create("delay",25));
         menu.Items.Add(new Separator{Opacity=.25});
         foreach(var (name,set) in Library.Presets)
             Add(name,set.Count+" 件",()=>AppendEffects(set));
@@ -133,7 +133,7 @@ public partial class Studio
             string? name=Prompt("エフェクトセット名","マイセット "+(Library.Presets.Count+1),32)?.Trim();
             if(string.IsNullOrWhiteSpace(name))return;
             if(Library.Presets.ContainsKey(name)&&MessageBox.Show(this,"同じ名前のセットを上書きしますか？","エフェクト",MessageBoxButton.OKCancel)!=MessageBoxResult.OK)return;
-            Library.Presets[name]=Chain.Select(f=>f.Copy()).ToList();SaveLibrary();
+            FlushVst();Library.Presets[name]=Chain.Select(f=>f.Copy()).ToList();SaveLibrary();
         });
         if(Library.Presets.Count!=0)
         {
@@ -161,6 +161,7 @@ public partial class Studio
     }
     void EffectRack()
     {
+        RefreshVstPanel();
         fxRows.Children.Clear();var list=Chain;
         fxName.Text=OnClip?FxTarget:$"{Index+1:00}   {FxTarget}";fxName.Foreground=B(Current.Tint);
         fxName.ToolTip=OnClip?"この音声だけに適用　"+FxTarget:"トラック全体に適用　"+FxTarget;
@@ -187,7 +188,7 @@ public partial class Studio
             head.Put(UI.Icon("\uE74A",()=>MoveEffect(i,i-1),"上へ移動",23,11,Muted),Dock.Right).IsEnabled=i>0;
             var grip=head.Put(Label(info.Name,12.5,fx.Enabled?Ink:Muted,true),margin:4);
             grip.Cursor=Cursors.SizeAll;grip.ToolTip=info.Description+"　｜　ドラッグで順序変更";
-            const string move="OtoLoom.Rack";
+            const string move="OtoRoom.Rack";
             Point? start=null;
             grip.MouseLeftButtonDown+=(_,e)=>{start=e.GetPosition(grip);grip.CaptureMouse();};
             grip.MouseLeftButtonUp+=(_,_)=>{grip.ReleaseMouseCapture();start=null;};
@@ -206,7 +207,8 @@ public partial class Studio
             var description=details.Put(Label(info.Description,11.7,Ink));description.TextWrapping=TextWrapping.Wrap;description.Margin=new(0,3,0,0);
             string tags=string.Join("  ",Tags(fx.Labels+" "+Library.Labels.GetValueOrDefault("f."+fx.Kind,"")+" "+info.Category+" "+info.Tags).Select(t=>"#"+t));
             var tag=details.Put(Label(tags,10.5,"#A1C5C1"));tag.Height=18;tag.ToolTip=info.Description+"\n"+tags;
-            Parameter(details,info.A,fx.A,v=>fx.A=v,Accent,explanation:info.Description);
+            if(fx.External!=null)AddVstEditorButton(details,fx);
+            else Parameter(details,info.A,fx.A,v=>fx.A=v,Accent,explanation:info.Description);
             if(info.B is Knob b)Parameter(details,b,fx.B,v=>fx.B=v,Accent,explanation:info.Description);
             Parameter(details,new("適用量",0,100,info.Mix," %"),fx.Mix,v=>fx.Mix=v,Accent,explanation:"0 % で元の音、100 % で処理後の音になります。");
         }

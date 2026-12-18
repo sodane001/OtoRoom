@@ -1,5 +1,5 @@
 using System.Text.Json;
-namespace OtoLoom;
+namespace OtoRoom;
 
 // Labels and favorites are library preferences, not part of a particular song.
 public sealed class LibraryPreferences
@@ -275,7 +275,7 @@ public partial class Studio
     public void InsertEffect(int index)
     {
         if(Chain.Count>=32){Status("エフェクトは各リスト 32 個までです。");return;}
-        var fx=OtoLoom.Effect.Create(Effects.All[index].Key);
+        var fx=OtoRoom.Effect.Create(Effects.All[index].Key);
         CloseEffectsList();Edit(()=>Chain.Add(fx));
         Dispatcher.BeginInvoke(()=>fxScroll.ScrollToEnd());
         Status(fx.Info.Name+" を追加しました。上から順に処理します。");

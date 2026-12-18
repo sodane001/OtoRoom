@@ -1,0 +1,365 @@
+#include "Api3.h"
+
+namespace room {
+using namespace api3;
+
+struct Channels {
+    struct Storage {
+        std::vector<std::array<float,Block>> buffers;
+        std::vector<float*> pointers;
+    };
+    std::vector<AudioBusBuffers> buses;
+    std::vector<Storage> memory;
+    int main=-1;
+    std::vector<SpeakerArrangement> layout;
+    void read(IComponent* comp,IAudioProcessor* proc,BusDirection dir){
+        int count=comp->getBusCount(kAudio,dir);
+        if(count<1||count>64)fail("An audio input and output are required");
+        layout.resize(count);buses.resize(count);memory.resize(count);
+        for(int i=0;i<count;i++){
+            BusInfo info{};
+            if(comp->getBusInfo(kAudio,dir,i,info)!=kResultOk)fail("Unknown VST3 bus");
+            if(main<0&&info.busType==kMain)main=i;
+            if(proc->getBusArrangement(dir,i,layout[i])!=kResultOk)
+                layout[i]=info.channelCount==1?SpeakerArr::kMono:SpeakerArr::kStereo;
+        }
+        if(main<0)main=0;
+        layout[main]=SpeakerArr::kStereo;
+    }
+    void prepare(IComponent* comp,BusDirection dir){
+        for(int i=0;i<(int)buses.size();i++){
+            BusInfo info{};
+            if(comp->getBusInfo(kAudio,dir,i,info)!=kResultOk||info.channelCount<0||info.channelCount>64)
+                fail("Unsupported VST3 channel configuration");
+            int count=info.channelCount;
+            if(i==main&&count<1)fail("Empty VST3 bus");
+            comp->activateBus(kAudio,dir,i,i==main);
+            auto& m=memory[i];m.buffers.resize(count);
+            for(auto& a:m.buffers)m.pointers.push_back(a.data());
+            auto& b=buses[i];b.numChannels=count;b.channelBuffers32=m.pointers.data();
+        }
+    }
+    float** clear(int n){
+        for(int i=0;i<(int)buses.size();i++){
+            buses[i].silenceFlags=i==main?0:~uint64(0);
+            for(float* p:memory[i].pointers)std::fill_n(p,n,0.f);
+        }
+        return memory[main].pointers.data();
+    }
+};
+static string keyFor(const TUID cid){
+    static constexpr char digits[]="0123456789ABCDEF";
+    string key="VST3:";
+    for(int i=0;i<16;i++){uint8_t b=(uint8_t)cid[i];key+=digits[b>>4];key+=digits[b&15];}
+    return key;
+}
+
+struct Modern final:Plugin,IHostApplication,IComponentHandler,IComponentHandler2,IPlugFrame {
+    using Term=bool(*)();
+    Term exitModule=nullptr;
+    IPluginFactory* factory=nullptr;
+    IPluginFactory2* f2=nullptr;
+    IPluginFactory3* f3=nullptr;
+    IComponent* comp=nullptr;
+    IAudioProcessor* proc=nullptr;
+    IEditController* ctrl=nullptr;
+    IConnectionPoint* left=nullptr;
+    IConnectionPoint* right=nullptr;
+    IPlugView* view=nullptr;
+    bool initialized=false,ownCtrl=false,active=false,playing=false,uiAttempted=false;
+    std::recursive_mutex processLock;
+    std::mutex valuesLock;
+    std::atomic<int> restart{0};
+    std::vector<ParameterInfo> infos;
+    std::unordered_map<ParamID,size_t> indices;
+    std::vector<double> pending,returned;
+    Changes incoming,outgoing;
+    EmptyEvents events;
+    Channels input,output;
+    FUnknown* context(){return static_cast<IHostApplication*>(this);}
+    uint32 PLUGIN_API addRef() override{return 2;}
+    uint32 PLUGIN_API release() override{return 1;}
+    tresult PLUGIN_API queryInterface(const TUID id,void** ptr) override{
+        if(!ptr)return kInvalidArgument;
+        *ptr=nullptr;
+        if(eq(id,FUnknown_iid)||eq(id,IHostApplication_iid))*ptr=static_cast<IHostApplication*>(this);
+        if(eq(id,IComponentHandler_iid))*ptr=static_cast<IComponentHandler*>(this);
+        if(eq(id,IComponentHandler2_iid))*ptr=static_cast<IComponentHandler2*>(this);
+        if(eq(id,IPlugFrame_iid))*ptr=static_cast<IPlugFrame*>(this);
+        if(!*ptr)return kNoInterface;
+        addRef();return kResultOk;
+    }
+    tresult PLUGIN_API getName(String128 name) override{copyText(name,L"OtoRoom");return kResultOk;}
+    tresult PLUGIN_API createInstance(TUID cid,TUID iid,void** obj) override{
+        if(!obj)return kInvalidArgument;
+        *obj=nullptr;
+        if(eq(cid,IMessage_iid)&&eq(iid,IMessage_iid))*obj=static_cast<IMessage*>(new Message());
+        if(eq(cid,IAttributeList_iid)&&eq(iid,IAttributeList_iid))*obj=static_cast<IAttributeList*>(new Attributes());
+        return *obj?kResultOk:kNoInterface;
+    }
+    tresult PLUGIN_API beginEdit(ParamID) override{return kResultOk;}
+    tresult PLUGIN_API performEdit(ParamID id,ParamValue v) override{
+        queue(id,v);dirty();return kResultOk;
+    }
+    tresult PLUGIN_API endEdit(ParamID) override{dirty();return kResultOk;}
+    tresult PLUGIN_API setDirty(TBool state) override{if(state)dirty();return kResultOk;}
+    tresult PLUGIN_API requestOpenEditor(FIDString) override{return kResultFalse;}
+    tresult PLUGIN_API startGroupEdit() override{return kResultOk;}
+    tresult PLUGIN_API finishGroupEdit() override{dirty();return kResultOk;}
+    tresult PLUGIN_API restartComponent(int32 flags) override{
+        restart.fetch_or(flags);dirty();return kResultOk;
+    }
+    tresult PLUGIN_API resizeView(IPlugView* editor,ViewRect* size) override{
+        if(editor!=view||!size||!window)return kInvalidArgument;
+        if(sizing)return kResultOk;
+        if(!fit(size->getWidth(),size->getHeight()))return kResultFalse;
+        sizing=true;auto value=editor->onSize(size);sizing=false;return value;
+    }
+    explicit Modern(HMODULE module){
+        auto init=(bool(*)())GetProcAddress(module,"InitDll");
+        if(init&&!init())fail("VST3 InitDll failed");
+        exitModule=(Term)GetProcAddress(module,"ExitDll");
+        auto entry=(IPluginFactory*(*)())GetProcAddress(module,"GetPluginFactory");
+        if(!entry||!(factory=entry()))fail("Missing VST3 factory");
+        f2=query<IPluginFactory2>(factory,IPluginFactory2_iid);
+        f3=query<IPluginFactory3>(factory,IPluginFactory3_iid);
+        if(f3)f3->setHostContext(context());
+    }
+    ~Modern(){
+        drop(view);
+        if(playing)proc->setProcessing(false);
+        if(active)comp->setActive(false);
+        if(left&&right){left->disconnect(right);right->disconnect(left);}
+        drop(left);drop(right);
+        if(ctrl){ctrl->setComponentHandler(nullptr);if(ownCtrl)ctrl->terminate();}
+        drop(ctrl);drop(proc);
+        if(initialized)comp->terminate();
+        drop(comp);drop(f3);drop(f2);drop(factory);
+        if(exitModule)exitModule();
+    }
+    std::vector<Description> list() override{
+        PFactoryInfo info{};factory->getFactoryInfo(&info);
+        std::vector<Description> items;
+        int count=factory->countClasses();
+        if(count<0||count>4096)fail("Unexpected VST3 class count");
+        for(int i=0;i<count;i++){
+            PClassInfo c{};
+            if(factory->getClassInfo(i,&c)!=kResultOk||text(c.category,sizeof(c.category))!=kVstAudioEffectClass)continue;
+            Description d{keyFor(c.cid),text(c.name,sizeof c.name),text(info.vendor,sizeof info.vendor)};
+            PClassInfo2 more{};
+            if(f2&&f2->getClassInfo2(i,&more)==kResultOk){
+                string category=text(more.subCategories,sizeof more.subCategories);
+                if(category.find("Instrument")!=string::npos||category.find("Generator")!=string::npos)continue;
+                if(more.vendor[0])d.vendor=text(more.vendor,sizeof more.vendor);
+            }
+            PClassInfoW unicode{};
+            if(f3&&f3->getClassInfoUnicode(i,&unicode)==kResultOk){
+                if(unicode.name[0])d.name=toString(unicode.name,std::size(unicode.name));
+                if(unicode.vendor[0])d.vendor=toString(unicode.vendor,std::size(unicode.vendor));
+            }
+            if(d.name.empty())d.name="VST3";
+            items.push_back(d);
+        }
+        return items;
+    }
+    void start(const string& key,const Bytes& state) override{
+        for(auto& d:list())if(d.key==key)meta=d;
+        if(meta.key.empty())fail("VST3 ID changed");
+        for(int i=0;i<factory->countClasses();i++){
+            PClassInfo c{};
+            if(factory->getClassInfo(i,&c)!=kResultOk||keyFor(c.cid)!=key)continue;
+            factory->createInstance(c.cid,IComponent_iid,(void**)&comp);break;
+        }
+        if(!comp)fail("Cannot create VST3 component");
+        comp->setIoMode(kSimple);
+        if(comp->initialize(context())!=kResultOk)fail("Cannot initialize VST3 component");
+        initialized=true;
+        proc=query<IAudioProcessor>(comp,IAudioProcessor_iid);
+        if(!proc||proc->canProcessSampleSize(kSample32)!=kResultOk)fail("Requires VST3 32-bit float audio");
+        ctrl=query<IEditController>(comp,IEditController_iid);
+        if(!ctrl){
+            TUID controllerID{};
+            if(comp->getControllerClassId(controllerID)==kResultOk)
+                factory->createInstance(controllerID,IEditController_iid,(void**)&ctrl);
+            if(ctrl){
+                if(ctrl->initialize(context())!=kResultOk)fail("Cannot initialize VST3 controller");
+                ownCtrl=true;
+            }
+        }
+        if(ctrl){
+            ctrl->setComponentHandler(this);
+            if(ownCtrl){
+                left=query<IConnectionPoint>(comp,IConnectionPoint_iid);
+                right=query<IConnectionPoint>(ctrl,IConnectionPoint_iid);
+                if(left&&right){left->connect(right);right->connect(left);}
+            }
+        }
+        input.read(comp,proc,kInput);output.read(comp,proc,kOutput);
+        proc->setBusArrangements(input.layout.data(),(int)input.layout.size(),output.layout.data(),(int)output.layout.size());
+        ProcessSetup setup{kRealtime,kSample32,Block,Rate};
+        if(proc->setupProcessing(setup)!=kResultOk)fail("VST3 rejected 44.1 kHz, float32");
+        input.prepare(comp,kInput);output.prepare(comp,kOutput);
+        Packet stored(state);
+        Stream component,controller;
+        if(!state.empty()){
+            if(stored.get<int>()!=3)fail("Incompatible VST3 state");
+            component.data=stored.bytes();controller.data=stored.bytes();
+            if(!component.data.empty())comp->setState(&component);
+        }else if(ctrl)comp->getState(&component);
+        if(ctrl){
+            component.cursor=0;if(!component.data.empty())ctrl->setComponentState(&component);
+            if(!controller.data.empty())ctrl->setState(&controller);
+            int count=ctrl->getParameterCount();
+            if(count<0||count>MaxParams)fail("Too many VST3 parameters");
+            for(int i=0;i<count;i++){
+                ParameterInfo p{};
+                if(ctrl->getParameterInfo(i,p)!=kResultOk)continue;
+                indices[p.id]=infos.size();infos.push_back(p);
+            }
+        }
+        pending.assign(infos.size(),-1);returned.assign(infos.size(),-1);
+        incoming.reserve((int)infos.size());outgoing.reserve((int)infos.size());
+        if(!state.empty()){
+            int n=stored.get<int>();
+            if(n<0||n>MaxParams)fail("Corrupt VST3 state");
+            for(int i=0;i<n;i++){
+                auto id=stored.get<unsigned>();double value=normal(stored.get<double>());
+                if(ctrl&&indices.count(id))set(id,value);
+            }
+        }
+        if(comp->setActive(true)!=kResultOk)fail("VST3 activation failed");
+        active=true;bus->latency=(int)proc->getLatencySamples();
+        proc->setProcessing(true);playing=true;
+    }
+    void queue(ParamID id,double value){
+        std::lock_guard guard(valuesLock);
+        auto it=indices.find(id);
+        if(it!=indices.end()&&it->second<pending.size())pending[it->second]=normal(value);
+    }
+    void sync(){
+        auto flags=restart.exchange(0);
+        if(flags&kLatencyChanged)bus->latency=(int)proc->getLatencySamples();
+        if((flags&kParamValuesChanged)&&ctrl)for(const auto& p:infos)
+            if(!(p.flags&ParameterInfo::kIsReadOnly))queue(p.id,ctrl->getParamNormalized(p.id));
+        for(size_t i=0;i<infos.size();i++){
+            double value;
+            {std::lock_guard guard(valuesLock);value=returned[i];returned[i]=-1;}
+            if(value>=0&&ctrl)ctrl->setParamNormalized(infos[i].id,value);
+        }
+    }
+    std::vector<Parameter> parameters() override{
+        sync();std::vector<Parameter> params;
+        for(auto& p:infos){
+            if(p.flags&(ParameterInfo::kIsReadOnly|ParameterInfo::kIsHidden))continue;
+            double v=normal(ctrl->getParamNormalized(p.id));
+            String128 display{};ctrl->getParamStringByValue(p.id,v,display);
+            params.push_back({p.id,std::max(0,(int)p.stepCount),v,p.defaultNormalizedValue,toString(p.title),toString(p.units),toString(display)});
+        }
+        return params;
+    }
+    void set(unsigned id,double value) override{
+        if(!ctrl||!indices.count(id))fail("Unknown VST3 parameter");
+        auto& p=infos[indices[id]];
+        if(p.flags&ParameterInfo::kIsReadOnly)return;
+        if(p.stepCount>0)value=std::round(value*p.stepCount)/p.stepCount;
+        ctrl->setParamNormalized(id,value);queue(id,value);
+    }
+    string display(unsigned id,double value) override{
+        String128 text{};
+        if(!ctrl||!indices.count(id)||ctrl->getParamStringByValue(id,value,text)!=kResultOk)return {};
+        return toString(text);
+    }
+    bool parse(unsigned id,const string& s,double& value) override{
+        if(!ctrl||!indices.count(id))return false;
+        auto data=wide(s);
+        if(data.size()>=128||data.empty())return false;
+        String128 text{};copyText(text,data.c_str());
+        return ctrl->getParamValueByString(id,text,value)==kResultOk;
+    }
+    Bytes save() override{
+        sync();
+        std::lock_guard guard(processLock);
+        Stream processor,controller;
+        comp->getState(&processor);if(ctrl)ctrl->getState(&controller);
+        Packet p;p.put(3);p.blob(processor.data);p.blob(controller.data);
+        int count=0;
+        for(auto& i:infos)if(!(i.flags&ParameterInfo::kIsReadOnly))count++;
+        p.put(count);
+        for(auto& i:infos)if(!(i.flags&ParameterInfo::kIsReadOnly)){
+            p.put(i.id);p.put(normal(ctrl->getParamNormalized(i.id)));
+        }
+        return p.data;
+    }
+    void process(int n,bool reset) override{
+        std::lock_guard guard(processLock);
+        if(reset){proc->setProcessing(false);proc->setProcessing(true);}
+        auto ins=input.clear(n);auto outs=output.clear(n);
+        bool mono=input.buses[input.main].numChannels==1;
+        for(int i=0;i<n;i++){
+            float l=bus->samples[2*i],r=bus->samples[2*i+1];
+            if(mono)ins[0][i]=(l+r)*.5f;
+            else{ins[0][i]=l;ins[1][i]=r;}
+        }
+        incoming.count=outgoing.count=0;
+        {
+            std::lock_guard lock(valuesLock);
+            for(size_t i=0;i<pending.size();i++)if(pending[i]>=0){
+                incoming.append(infos[i].id,pending[i]);pending[i]=-1;
+            }
+        }
+        ProcessContext clock{};
+        clock.state=ProcessContext::kPlaying|ProcessContext::kTempoValid|ProcessContext::kTimeSigValid|
+                    ProcessContext::kProjectTimeMusicValid|ProcessContext::kBarPositionValid;
+        clock.sampleRate=Rate;clock.projectTimeSamples=bus->frame;clock.tempo=bus->bpm;
+        clock.timeSigNumerator=bus->num;clock.timeSigDenominator=bus->den;
+        clock.projectTimeMusic=clock.projectTimeSamples*clock.tempo/(60.*Rate);
+        double beats=4.*bus->num/bus->den;
+        clock.barPositionMusic=std::floor(clock.projectTimeMusic/beats)*beats;
+        ProcessData block;
+        block.numSamples=n;block.processMode=kRealtime;block.symbolicSampleSize=kSample32;
+        block.numInputs=(int)input.buses.size();block.inputs=input.buses.data();
+        block.numOutputs=(int)output.buses.size();block.outputs=output.buses.data();
+        block.processContext=&clock;block.inputParameterChanges=&incoming;block.outputParameterChanges=&outgoing;
+        block.inputEvents=&events;block.outputEvents=&events;
+        if(proc->process(block)!=kResultOk)fail("VST3 processing failed");
+        if(outgoing.count){
+            std::lock_guard lock(valuesLock);
+            for(int i=0;i<outgoing.count;i++){
+                auto& q=outgoing.changes[i];
+                auto it=indices.find(q.id);
+                if(q.set&&it!=indices.end())returned[it->second]=q.value;
+            }
+        }
+        int rightIndex=output.buses[output.main].numChannels>1?1:0;
+        for(int i=0;i<n;i++){
+            bus->samples[2*i]=outs[0][i];bus->samples[2*i+1]=outs[rightIndex][i];
+        }
+    }
+    bool hasUI() override{
+        if(!uiAttempted&&ctrl){
+            uiAttempted=true;view=ctrl->createView(ViewType::kEditor);
+            if(view&&view->isPlatformTypeSupported(kPlatformTypeHWND)!=kResultOk)drop(view);
+        }
+        return view!=nullptr;
+    }
+    bool flexible() override{return view&&view->canResize()==kResultOk;}
+    bool attach() override{
+        ViewRect rect{};
+        view->setFrame(this);
+        if(view->getSize(&rect)==kResultOk)fit(rect.getWidth(),rect.getHeight());
+        if(view->attached(window,kPlatformTypeHWND)!=kResultOk){
+            view->setFrame(nullptr);drop(view);return false;
+        }
+        if(view->getSize(&rect)==kResultOk&&fit(rect.getWidth(),rect.getHeight()))view->onSize(&rect);
+        return true;
+    }
+    void resized(int w,int h) override{
+        ViewRect rect{0,0,w,h};view->checkSizeConstraint(&rect);
+        if(w!=rect.getWidth()||h!=rect.getHeight())fit(rect.getWidth(),rect.getHeight());
+        sizing=true;view->onSize(&rect);sizing=false;
+    }
+    void idle() override{sync();}
+    void detach() override{view->removed();view->setFrame(nullptr);drop(view);uiAttempted=false;}
+};
+std::unique_ptr<Plugin> make3(HMODULE module){return std::make_unique<Modern>(module);}
+}

@@ -1,4 +1,4 @@
-namespace OtoLoom;
+namespace OtoRoom;
 
 public partial class Studio
 {

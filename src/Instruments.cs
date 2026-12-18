@@ -1,4 +1,4 @@
-namespace OtoLoom;
+namespace OtoRoom;
 
 public sealed record Instrument(string Name, int Program, string Category, string Keywords, int BaseNote=60, int Attack=110, int Tail=5500)
 {

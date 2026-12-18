@@ -1,4 +1,4 @@
-namespace OtoLoom;
+namespace OtoRoom;
 public partial class Studio
 {
     public ContextMenu TrackMenu()=>MenuOf(
@@ -14,7 +14,7 @@ public partial class Studio
         ("音声を分割",ShortcutText("split"),ClipSelection==null?null:SplitAudio),("削除",ShortcutText("delete"),Selected.Count>0||ClipSelection!=null?DeleteNotes:null),("すべてのノートを選択",ShortcutText("all"),All),
         ("グリッドに揃える",ShortcutText("quantize"),Selected.Count>0?Quantize:null),("ベロシティを設定",ShortcutText("velocity"),Velocity));
     ContextMenu Files()=>MenuOf(("新規プロジェクト",ShortcutText("new"),()=>New()),("開く…",ShortcutText("open"),()=>Browse()),
-        ("MP3・WAV を追加…",ShortcutText("import"),BrowseAudio),("デモ曲を開く","",()=>New(true)),("-","",null),("保存",ShortcutText("save"),()=>Save()),("名前を付けて保存…",ShortcutText("saveAs"),()=>Save(true)),
+        ("MP3・WAV を追加…",ShortcutText("import"),BrowseAudio),("VSTエフェクトを読み込む…",ShortcutText("vstImport"),BrowseVst),("VST3フォルダーを読み込む…",ShortcutText("vstFolder"),BrowseVstFolder),("デモ曲を開く","",()=>New(true)),("-","",null),("保存",ShortcutText("save"),()=>Save()),("名前を付けて保存…",ShortcutText("saveAs"),()=>Save(true)),
         ("-","",null),("MIDI を読み込む…",ShortcutText("midiIn"),()=>Browse(true)),("MIDI を書き出す…",ShortcutText("midiOut"),()=>Export(true)),("WAV を書き出す…",ShortcutText("export"),()=>Export(false)),
         ("-","",null),("終了","Alt+F4",Close));
     ContextMenu WindowsMenu()=>MenuOf(("ウィンドウ一覧",ShortcutText("tools"),ShowTools),("すべて表示","",Workspace.ShowAll),("レイアウトを初期化","",()=>Workspace.Restore()),

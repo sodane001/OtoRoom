@@ -1,4 +1,4 @@
-<Application x:Class="OtoLoom.App" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+<Application x:Class="OtoRoom.App" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 <Application.Resources>
  <Style TargetType="Button">
   <Setter Property="FontFamily" Value="Segoe UI, Yu Gothic UI"/>

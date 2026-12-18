@@ -1,5 +1,5 @@
 using static System.Math;
-namespace OtoLoom;
+namespace OtoRoom;
 
 internal sealed partial class EffectUnit
 {

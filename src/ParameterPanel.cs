@@ -1,19 +1,22 @@
 using System.Globalization;
 
-namespace OtoLoom;
+namespace OtoRoom;
 
+public sealed record ParameterText(Func<int,string> Format,Func<string,int?> Parse,string Unit,string Range);
 public sealed class ParameterPanel:StackPanel
 {
     readonly Knob spec;
+    readonly ParameterText? custom;
+    int? setting;
     readonly TextBox input;
     readonly TextBlock notice;
     readonly Action<int> preview;
     public int Value {get;private set;}
     public bool InputOk {get;private set;}
     public event Action<bool>? ValidityChanged;
-    public ParameterPanel(Knob knob,int value,Action<int> previewValue,string? help)
+    public ParameterPanel(Knob knob,int value,Action<int> previewValue,string? help,ParameterText? text=null)
     {
-        spec=knob;Value=value;preview=previewValue;
+        custom=text;spec=knob;Value=value;preview=previewValue;
         this.Put(Label(spec.Name,16,Ink,true));
         if(!string.IsNullOrEmpty(help))
         {
@@ -24,7 +27,7 @@ public sealed class ParameterPanel:StackPanel
         var less=row.Put(Btn("−",()=>Step(-1),"1 段階下げる",43,38,Edge));
         var more=row.Put(Btn("＋",()=>Step(1),"1 段階上げる",43,38,Edge),Dock.Right);
         less.FontSize=20;more.FontSize=20;
-        input=row.Put(new TextBox{FontFamily=Mono,FontSize=21,TextAlignment=TextAlignment.Center,MaxLength=10,Height=38},margin:5);
+        input=row.Put(new TextBox{FontFamily=Mono,FontSize=21,TextAlignment=TextAlignment.Center,MaxLength=custom==null?10:32,Height=38},margin:5);
         var actions=this.Put(new UniformGrid{Columns=4,Rows=1,Margin=new(0,1,0,7)});
         actions.Put(Btn("最小",()=>Set(spec.Low),null,double.NaN,27,Edge),margin:1);
         actions.Put(Btn("初期値",()=>Set(spec.Initial),null,double.NaN,27,Edge),margin:1);
@@ -42,19 +45,32 @@ public sealed class ParameterPanel:StackPanel
         Loaded+=(_,_)=>{input.Focus();input.SelectAll();};
     }
     void Step(int count)=>Set(Math.Clamp(Value+count*(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)?10:1),spec.Low,spec.High));
-    public void Set(int value){input.Text=(value*spec.Scale).ToString("0.##");input.SelectAll();}
+    public void Set(int value)
+    {
+        setting=value;
+        try{
+            string next=custom?.Format(value)??(value*spec.Scale).ToString("0.##");
+            if(input.Text==next)Parse();else input.Text=next;
+            input.SelectAll();
+        }finally{setting=null;}
+    }
     void Parse()
     {
-        string range=spec.Display(spec.Low)+" 〜 "+spec.Display(spec.High);
-        InputOk=TryParse(spec,input.Text,out int number);
+        string range=custom?.Range??spec.Display(spec.Low)+" 〜 "+spec.Display(spec.High);
+        int number;
+        if(setting is int exact){number=exact;InputOk=true;}
+        else if(custom!=null){
+            int? result=custom.Parse(input.Text);
+            number=result??Value;InputOk=result!=null;
+        }else InputOk=TryParse(spec,input.Text,out number);
         if(InputOk)
         {
             if(number!=Value){Value=number;preview(number);}
-            notice.Text=spec.Display(Value)+"　｜　"+range;notice.Foreground=B(Accent);
+            notice.Text=(custom==null?spec.Display(Value):input.Text.Trim()+" "+custom.Unit)+"　｜　"+range;notice.Foreground=B(Accent);
         }
         else
         {
-            notice.Text=range+" の範囲で "+spec.Display(1)+" 刻みの値を入力してください。";
+            notice.Text=custom!=null?range+" の範囲で数値を入力してください。":range+" の範囲で "+spec.Display(1)+" 刻みの値を入力してください。";
             notice.Foreground=B(Hot);
         }
         ValidityChanged?.Invoke(InputOk);

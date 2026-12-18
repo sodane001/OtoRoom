@@ -1,6 +1,6 @@
 using System.Diagnostics;
-using static OtoLoom.PerformanceTools;
-namespace OtoLoom;
+using static OtoRoom.PerformanceTools;
+namespace OtoRoom;
 
 public sealed class FallingView:FrameworkElement
 {

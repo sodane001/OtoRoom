@@ -1,38 +1,54 @@
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
-$version = (Get-Item build/app/OtoLoom.exe).VersionInfo.ProductVersion
-$setup = (Resolve-Path -LiteralPath "dist/OtoLoom-$version-Setup-x64.exe").Path
+$version = (Get-Item build/OtoRoom/OtoRoom.exe).VersionInfo.ProductVersion
+$setup = (Resolve-Path -LiteralPath "dist/OtoRoom-$version-Setup-x64.exe").Path
 $dest = Join-Path (Resolve-Path checks).Path ("Install-" + [Guid]::NewGuid().ToString('N'))
-$p = Start-Process -FilePath $setup -ArgumentList @('/OtoLoomSmoke=1','/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOCANCEL',('/DIR="' + $dest + '"')) -WindowStyle Hidden -Wait -PassThru
+$p = Start-Process -FilePath $setup -ArgumentList @('/OtoRoomSmoke=1','/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOCANCEL',('/DIR="' + $dest + '"')) -WindowStyle Hidden -Wait -PassThru
 if ($p.ExitCode -ne 0) { throw "Setup failed $($p.ExitCode)" }
-$exe = Join-Path $dest 'OtoLoom.exe'
+$exe = Join-Path $dest 'OtoRoom.exe'
 $uninstaller = Join-Path $dest 'unins000.exe'
 if (!(Test-Path -LiteralPath $exe) -or !(Test-Path -LiteralPath $uninstaller)) { throw 'Missing installer payload' }
 try {
-    foreach ($file in 'OtoLoom.exe','OtoLoom.dll','coreclr.dll','PresentationFramework.dll','NAudio.WinMM.dll','NLayer.dll','licenses\NAudio.txt','licenses\NLayer.txt','licenses\Bravura.txt','Fonts\Bravura.otf','README.md') {
-        if ((Get-FileHash -LiteralPath (Join-Path $dest $file)).Hash -ne (Get-FileHash -LiteralPath (Join-Path 'build/app' $file)).Hash) { throw "Checksum mismatch $file" }
+    foreach ($file in 'OtoRoom.exe','OtoRoom.dll','OtoRoom.VstHost.exe','VST サンプル\RoomDrive.dll','VST サンプル\RoomTrim.vst3\Contents\x86_64-win\RoomTrim.vst3','licenses\VST3.txt','coreclr.dll','PresentationFramework.dll','NAudio.WinMM.dll','NLayer.dll','licenses\NAudio.txt','licenses\NLayer.txt','licenses\Bravura.txt','Fonts\Bravura.otf','README.md') {
+        if ((Get-FileHash -LiteralPath (Join-Path $dest $file)).Hash -ne (Get-FileHash -LiteralPath (Join-Path 'build/OtoRoom' $file)).Hash) { throw "Checksum mismatch $file" }
     }
     Write-Output 'OK   installer files and self-contained .NET'
     $profilePath = Join-Path (Resolve-Path checks).Path 'InstallProfile'
     New-Item -ItemType Directory -Path $profilePath -Force | Out-Null
     Copy-Item -LiteralPath 'checks/InstallWorkspace.json' -Destination (Join-Path $profilePath 'workspace.json')
-    $p = Start-Process -FilePath $exe -Environment @{ OTOLOOM_PROFILE=$profilePath } -ArgumentList ('"' + (Resolve-Path checks/UIAudio.otoloom).Path + '"') -WorkingDirectory $dest -WindowStyle Hidden -PassThru
-    if (!($p.WaitForInputIdle(15000))) { throw "Startup timed out" }
-    try {
-        $end = (Get-Date).AddSeconds(20)
-        do {
-            Start-Sleep -Milliseconds 200
-            $p.Refresh()
-        } while (!$p.HasExited -and $p.MainWindowTitle -notlike '*UIAudio*' -and (Get-Date) -lt $end)
-        if ($p.HasExited -or !$p.Responding -or $p.MainWindowTitle -notlike '*UIAudio*') { throw 'Startup or embedded MP3 failed' }
-        if ((Get-Item $exe).VersionInfo.ProductVersion -ne $version) { throw 'Wrong installed version' }
-        Write-Output "OK   installed $version launched and loaded $($p.MainWindowTitle)"
-    } finally {
-        if (!$p.HasExited -and (!$p.CloseMainWindow() -or !$p.WaitForExit(5000))) {
-            Stop-Process -InputObject $p -Force
-            $p.WaitForExit()
-            throw 'Test app did not exit normally'
+    $vst = Get-Content -Raw -LiteralPath checks/catalog.json | ConvertFrom-Json
+    foreach($entry in $vst) {
+        $binary = if($entry.Format -eq 'VST3') {'RoomTrim.vst3\Contents\x86_64-win\RoomTrim.vst3'} else {'RoomDrive.dll'}
+        $entry.Path = Join-Path $dest ('VST サンプル\' + $binary)
+        if ((Get-FileHash -LiteralPath $entry.Path).Hash -ne $entry.Hash){throw 'Invalid bundled plug-in'}
+    }
+    ConvertTo-Json -InputObject $vst | Set-Content -LiteralPath (Join-Path $profilePath 'vst-effects.json') -Encoding utf8
+    foreach($songName in 'UIAudio','VstClip') {
+        $song = (Resolve-Path -LiteralPath "checks/$songName.otoroom").Path
+        $p = Start-Process -FilePath $exe -Environment @{ OTOROOM_PROFILE=$profilePath } -ArgumentList ('"' + $song + '"') -WorkingDirectory $dest -WindowStyle Hidden -PassThru
+        if (!($p.WaitForInputIdle(15000))) { throw "Startup timed out" }
+        try {
+            $end = (Get-Date).AddSeconds(20)
+            do {
+                Start-Sleep -Milliseconds 200
+                $p.Refresh()
+            } while (!$p.HasExited -and $p.MainWindowTitle -notlike "*$songName*" -and (Get-Date) -lt $end)
+            if ($p.HasExited -or !$p.Responding -or $p.MainWindowTitle -notlike "*$songName*") { throw 'Startup or embedded MP3 failed' }
+            if ((Get-Item $exe).VersionInfo.ProductVersion -ne $version) { throw 'Wrong installed version' }
+            Write-Output "OK   installed $version launched and loaded $($p.MainWindowTitle)"
+            if($songName -eq 'VstClip') {
+                $helper = @(Get-Process -Name 'OtoRoom.VstHost' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Join-Path $dest 'OtoRoom.VstHost.exe') })
+                if($helper.Count -ne 1 -or $helper[0].HasExited){throw 'Installed VST host not running'}
+                Write-Output "OK   bundled VST3 in a project, private host started"
+            }
+        } finally {
+            if (!$p.HasExited -and (!$p.CloseMainWindow() -or !$p.WaitForExit(5000))) {
+                Stop-Process -InputObject $p -Force
+                $p.WaitForExit()
+                throw 'Test app did not exit normally'
+            }
         }
+        if ($songName -eq 'VstClip' -and !$helper[0].WaitForExit(5000)) {throw 'VST host left running after exit'}
     }
     if (!(Test-Path -LiteralPath (Join-Path $profilePath 'workspace.json'))) { throw 'Missing isolated workspace settings' }
     $restore = Get-Content -LiteralPath (Join-Path $profilePath 'workspace.json') -Raw | ConvertFrom-Json

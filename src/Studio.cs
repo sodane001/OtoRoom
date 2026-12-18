@@ -1,11 +1,33 @@
 using Microsoft.Win32;
 using System.Windows.Shell;
 using System.Windows.Threading;
-namespace OtoLoom;
+namespace OtoRoom;
 
 public partial class Studio:Window
 {
-    public static string SettingsFolder=>Environment.GetEnvironmentVariable("OTOLOOM_PROFILE")??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OtoLoom");
+    public static string SettingsFolder=>Environment.GetEnvironmentVariable("OTOROOM_PROFILE")??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OtoRoom");
+    static void MigrateProfile()
+    {
+        if(Environment.GetEnvironmentVariable("OTOROOM_PROFILE")!=null)return;
+        string old=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OtoLoom");
+        ImportProfile(old,SettingsFolder);
+    }
+    static void ImportProfile(string old,string folder)
+    {
+        if(!Directory.Exists(old)||File.Exists(Path.Combine(folder,".migrated")))return;
+        try
+        {
+            Directory.CreateDirectory(folder);
+            foreach(var name in new[]{"workspace.json","library.json","preferences.json"})
+            {
+                string file=Path.Combine(old,name),target=Path.Combine(folder,name);
+                if(!File.Exists(file)||File.Exists(target))continue;
+                if(name=="preferences.json"){var p=Preferences.Load(file);p.Wheel=0;p.Save(target);}
+                else File.Copy(file,target);
+            }
+            File.WriteAllText(Path.Combine(folder,".migrated"),UI.Version);
+        }catch(Exception ex)when(ex is IOException or UnauthorizedAccessException){}
+    }
     public Song Song=Song.Demo();
     public int Index;
     int Bar=>Song.Bar;
@@ -23,7 +45,7 @@ public partial class Studio:Window
     public static readonly int[] Units=[384,192,96,48,32,24,16,12];
     public static string Unit(int n)=>n switch{32=>"1/8 T",16=>"1/16 T",_=>"1/"+(Whole/n)};
     record State(Song Song,int Track,long Id,int Clip,bool WholeTrack);
-    State Snapshot(bool copy)=>new(copy?Song.Copy():Song,Index,revision,ClipSelection==null?-1:Current.Clips.IndexOf(ClipSelection),trackScope);
+    State Snapshot(bool copy)=>new(copy?VstRack.HistoryCopy(Song):Song,Index,revision,ClipSelection==null?-1:Current.Clips.IndexOf(ClipSelection),trackScope);
     readonly List<State> past=[],future=[];
     long revision,counter,saved;
     string? file;
@@ -35,13 +57,14 @@ public partial class Studio:Window
     public Studio(bool test=false)
     {
         testing=test;
-        Title="OtoLoom";Icon=Logo();FontFamily=Face;FontSize=13;Background=B(Base);Foreground=B(Ink);
+        Title="OtoRoom";Icon=Logo();FontFamily=Face;FontSize=13;Background=B(Base);Foreground=B(Ink);
         UseLayoutRounding=true;SnapsToDevicePixels=true;
         Width=Math.Min(1490,SystemParameters.WorkArea.Width*.94);Height=Math.Min(925,SystemParameters.WorkArea.Height*.94);
         MinWidth=960;MinHeight=620;WindowStartupLocation=WindowStartupLocation.CenterScreen;
         WindowChrome.SetWindowChrome(this,new(){CaptionHeight=29,ResizeBorderThickness=new(5),GlassFrameThickness=new(0),CornerRadius=new(0),UseAeroCaptionButtons=false});
         if(!test&&SystemParameters.WorkArea.Height<=900)WindowState=WindowState.Maximized;
         Timeline=new(this);Roll=new(this);Workspace=new(this);
+        if(!testing)MigrateProfile();
         ConfigureShortcuts();
         if(Prefs.StartBlank){Song=new();title="無題";}
         BuildUI();
@@ -53,7 +76,7 @@ public partial class Studio:Window
         Closing+=(_,e)=>{
             if(testing)return;
             if(loading!=null||rendering!=null){Status("処理の完了を待つか、キャンセルしてください。");e.Cancel=true;return;}
-            e.Cancel=!Confirm();if(!e.Cancel)Workspace.Save();
+            FlushVst();e.Cancel=!Confirm();if(!e.Cancel)Workspace.Save();
         };
         Closed+=(_,_)=>{timer.Stop();Audio.Dispose();};
 
@@ -68,6 +91,8 @@ public partial class Studio:Window
             UpdatePerformance(tick,exact);Transport();
             wasPlaying=Audio.Playing;
         }
+        if(Roll.IsMouseCaptured)Roll.ScrollSelection();
+        WatchVst();
         SoundBrowser.UpdatePreview();
         foreach(var m in meters)m.InvalidateVisual();
     }
@@ -81,11 +106,13 @@ public partial class Studio:Window
     }
     public void Undo(bool redo=false)
     {
+        FlushVst();
         var src=redo?future:past;var dest=redo?past:future;
         if(src.Count==0)return;
         dest.Add(Snapshot(false));
         int clip;(Song,Index,revision,clip,trackScope)=src[^1];src.RemoveAt(src.Count-1);
         ClipSelection=clip>=0&&clip<Current.Clips.Count?Current.Clips[clip]:null;
+        Audio.Plugins.RestoreUnchanged(Song);
         Selected.Clear();RefreshAll();Roll.Center();Timeline.Reveal();
         Status(redo?"やり直しました":"元に戻しました");
     }
@@ -100,7 +127,7 @@ public partial class Studio:Window
     }
     void UpdateTitle()
     {
-        Title=(saved==revision?"":"* ")+title+"   —   OtoLoom";
+        Title=(saved==revision?"":"* ")+title+"   —   OtoRoom";
         project.Text=(saved==revision?"":"●  ")+title;
         undoBtn.IsEnabled=past.Count>0;redoBtn.IsEnabled=future.Count>0;
     }
@@ -206,6 +233,7 @@ public partial class Studio:Window
     public void Seek(int tick,Board? source=null)
     {
         tick=Math.Clamp(tick,0,Song.Duration);Audio.Seek(tick);
+        Roll.ResumeFollow();Timeline.ResumeFollow();
         if(source!=Roll)Roll.Follow(tick);
         if(source!=Timeline)Timeline.Follow(tick);
         Roll.InvalidateVisual();Timeline.InvalidateVisual();UpdatePerformance(tick,true);Transport();
@@ -249,8 +277,9 @@ public partial class Studio:Window
     }
     bool Confirm()
     {
+        FlushVst();
         if(revision==saved)return true;
-        var answer=MessageBox.Show(this,"「"+title+"」の変更を保存しますか？","OtoLoom",MessageBoxButton.YesNoCancel,MessageBoxImage.Question);
+        var answer=MessageBox.Show(this,"「"+title+"」の変更を保存しますか？","OtoRoom",MessageBoxButton.YesNoCancel,MessageBoxImage.Question);
         return answer==MessageBoxResult.No||answer==MessageBoxResult.Yes&&Save();
     }
     public void New(bool demo=false)
@@ -261,12 +290,12 @@ public partial class Studio:Window
     {
         Stop();ClipSelection=null;copiedClip=null;Song=song;Index=0;Selected.Clear();file=path;title=name;
         past.Clear();future.Clear();saved=revision=counter=0;CloseEffectsList();trackScope=false;
-        Timeline.Zoom(0);Roll.Zoom(0);Timeline.Reveal();RefreshAll();Roll.Center();Status(Hint("クリックで入力　・　右クリックで削除　・　再生","play"));
+        Timeline.Zoom(0);Roll.Zoom(0);Timeline.Reveal();RefreshAll();Roll.Center();RollHint();
     }
-    const string ProjectFilter="OtoLoom プロジェクト|*.otoloom";
+    const string ProjectFilter="OtoRoom プロジェクト|*.otoroom";
     void Browse(bool midi=false)
     {
-        var dlg=new OpenFileDialog{Filter=ProjectFilter+"|MIDI ファイル|*.mid;*.midi|音声を追加|*.wav;*.mp3",FilterIndex=midi?2:1};
+        var dlg=new OpenFileDialog{Filter=ProjectFilter+";*.otoloom|MIDI ファイル|*.mid;*.midi|音声を追加|*.wav;*.mp3",FilterIndex=midi?2:1};
         if(dlg.ShowDialog(this)==true)Open(dlg.FileName);
     }
     public async void Open(string path)
@@ -281,19 +310,29 @@ public partial class Studio:Window
             bool midi=Path.GetExtension(path).ToLowerInvariant() is ".mid" or ".midi";
             var song=await Task.Run(()=>midi?MidiIO.Read(path):Song.Load(path,cts.Token),cts.Token);
             cts.Token.ThrowIfCancellationRequested();
-            Reset(song,Path.GetFileNameWithoutExtension(path),midi?null:path);
+            if(VstRack.Effects(song).Any())
+            {
+                Status("VST エフェクトを起動中　"+Path.GetFileName(path));
+                using var prepared=new VstRack{Catalog=Audio.Plugins.Catalog.Copy()};
+                await Task.Run(()=>prepared.Prepare(song,cts.Token),cts.Token);
+                cts.Token.ThrowIfCancellationRequested();
+                Audio.Plugins.Adopt(prepared);
+            }
+            Reset(song,Path.GetFileNameWithoutExtension(path),midi||Path.GetExtension(path).Equals(".otoloom",StringComparison.OrdinalIgnoreCase)?null:path);
+            if(VstRack.Effects(Song).Any(f=>Audio.Plugins.Problem(f)!=null))Status("未登録または停止中の VST があります。該当する処理をバイパスしました。");
             if(midi){revision=++counter;UpdateTitle();Status($"MIDI 読み込み完了　・　{Song.Bpm} BPM　{Song.Numerator}/{Song.Denominator} 拍子");}
         }catch(OperationCanceledException){Status("読み込みを中止しました");}
         catch(Exception ex){Status("読み込みに失敗しました");Error(ex);}
         finally{loading=null;Busy(false);}
     }
-    void Error(Exception e)=>MessageBox.Show(this,e.Message,"OtoLoom",MessageBoxButton.OK,MessageBoxImage.Warning);
+    void Error(Exception e)=>MessageBox.Show(this,e.Message,"OtoRoom",MessageBoxButton.OK,MessageBoxImage.Warning);
     bool Save(bool force=false)
     {
+        FlushVst();
         string? path=file;
         if(path==null||force)
         {
-            var dlg=new SaveFileDialog{Filter=ProjectFilter,FileName=title,DefaultExt=".otoloom"};
+            var dlg=new SaveFileDialog{Filter=ProjectFilter,FileName=title,DefaultExt=".otoroom"};
             if(dlg.ShowDialog(this)!=true)return false;
             path=dlg.FileName;
         }
@@ -305,6 +344,8 @@ public partial class Studio:Window
         if(rendering!=null||loading!=null)return;
         var dlg=new SaveFileDialog{FileName=title,Filter=midi?"標準 MIDI ファイル|*.mid":"WAV オーディオ (44.1 kHz / 16 bit ステレオ)|*.wav",DefaultExt=midi?".mid":".wav"};
         if(dlg.ShowDialog(this)!=true)return;
+        FlushVst();
+        var catalog=Audio.Plugins.Catalog.Copy();
         var song=Song.Copy();string path=dlg.FileName;
         if(midi&&song.Tracks.Any(t=>t.Clips.Count>0)&&MessageBox.Show(this,"MIDI に音声クリップやエフェクトは含まれません。ノートを書き出しますか？","MIDI 書き出し",MessageBoxButton.OKCancel,MessageBoxImage.Information)!=MessageBoxResult.OK)return;
         if(midi)
@@ -316,7 +357,7 @@ public partial class Studio:Window
         try
         {
             var progress=new Progress<int>(n=>Status($"WAV 書き出し中    {n}%"));
-            await Task.Run(()=>Synth.Export(song,path,progress,cts.Token));
+            await Task.Run(()=>Synth.Export(song,path,progress,cts.Token,catalog));
             Status("WAV を保存しました　"+path);
         }catch(OperationCanceledException){Status("書き出しを中止しました");}
         catch(Exception ex){Error(ex);}

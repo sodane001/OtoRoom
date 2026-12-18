@@ -1,5 +1,5 @@
 using System.Windows.Shell;
-namespace OtoLoom;
+namespace OtoRoom;
 public partial class Studio
 {
     readonly TextBlock project=Label("",13,Muted),status=Label("クリックで入力　・　右クリックで削除",12,Muted),
@@ -16,12 +16,12 @@ public partial class Studio
         Content=root;
         var top=root.Put(new DockPanel{Height=34,Background=B("#1E1F21")},Dock.Top);
         top.Put(new Image{Source=Logo(),Width=21,Height=21,Margin=new(9,3,7,0)});
-        top.Put(Label("OtoLoom",15,Ink,true)).Margin=new(0,2,15,0);
+        top.Put(Label("OtoRoom",15,Ink,true)).Margin=new(0,2,15,0);
         var menus=top.Put(Row());
         menusBar=menus;WindowChrome.SetIsHitTestVisibleInChrome(menus,true);
         menus.Put(UI.Drop("ファイル",Files));menus.Put(UI.Drop("編集",NoteMenu));menus.Put(UI.Drop("トラック",TrackMenu));
         menus.Put(UI.Drop("ツール",ToolbarMenu));menus.Put(UI.Drop("表示",WindowsMenu));menus.Put(HintFor(Btn("設定",()=>OpenSettings(),"設定を開く"),"settings"));menus.Put(UI.Drop("ヘルプ",()=>MenuOf(
-            ("操作ガイド",ShortcutText("help"),Help),("OtoLoom について","",()=>MessageBox.Show(this,"OtoLoom   "+UI.Version+"   開発版\n\nWindows x64  •  内蔵シンセサイザー\nNAudio ・ NLayer   /   MIT License\nBravura   /   SIL Open Font License","OtoLoom")))));
+            ("操作ガイド",ShortcutText("help"),Help),("OtoRoom について","",()=>MessageBox.Show(this,"OtoRoom   "+UI.Version+"   開発版\n\nWindows x64  •  内蔵シンセサイザー\nNAudio ・ NLayer ・ VST 3 Interfaces   /   MIT License\nBravura   /   SIL Open Font License","OtoRoom")))));
         var buttons=top.Put(Row(),Dock.Right);WindowChrome.SetIsHitTestVisibleInChrome(buttons,true);
         toolsTab=buttons.Put(HintFor(Btn(Pair("\uE8B9","ツール  ▾",Ink,12.5),ShowTools,"ウィンドウの表示・非表示を管理",94,27,Header),"tools"),margin:6);
         buttons.Put(UI.Icon("\uE921",()=>WindowState=WindowState.Minimized,"最小化",45,11));
@@ -58,7 +58,7 @@ public partial class Studio
         strip.SizeChanged+=(_,_)=>{stereo.Visibility=strip.ActualWidth<1060?Visibility.Collapsed:Visibility.Visible;clock.Visibility=strip.ActualWidth<1010?Visibility.Collapsed:Visibility.Visible;};
         var foot=root.Put(new DockPanel{Height=24,Background=B("#1E1F21")},Dock.Bottom);
         foot.Put(Glyph("\uE946",13,Muted),margin:9);
-        foot.Put(Label("OtoLoom   "+UI.Version+"   DEV",11,Muted,true),Dock.Right,12);
+        foot.Put(Label("OtoRoom   "+UI.Version+"   DEV",11,Muted,true),Dock.Right,12);
         foot.Put(Divider(),Dock.Right);
         foot.Put(Label("44.1 kHz   /   Stereo",11,Muted),Dock.Right,7);
         foot.Put(selection,Dock.Right,15).MaxWidth=240;
@@ -78,10 +78,8 @@ public partial class Studio
         ZoomButtons(a,Timeline);
         Workspace.AddPanel("arrange","タイムライン","\uE8EF",Timeline,a);
         var r=Row();
-        Button pointer=null!,draw=null!,ghost=null!;
-        void Mode(bool select){Roll.Pointer=select;Mark(pointer,select);Mark(draw,!select);}
-        draw=r.Put(UI.Icon("\uE70F",()=>Mode(false),"ノートを描く",29,14));
-        pointer=r.Put(UI.Icon("\uE762",()=>Mode(true),"範囲選択",29,14));Mode(false);
+        RollButtons(r);
+        Button ghost=null!;
         ghost=r.Put(UI.Icon("\uE7B3",()=>{Roll.Ghost=!Roll.Ghost;Mark(ghost,Roll.Ghost);Roll.InvalidateVisual();},"他のトラックを透かして表示",30,15,Muted));
         r.Put(Divider());
         r.Put(Label("グリッド",11.5,Muted),margin:6);
@@ -91,13 +89,49 @@ public partial class Studio
         foreach(var btn in new[]{gridBtn,lenBtn}){btn.Width=72;btn.Height=23;btn.Background=B(Field);}
         r.Put(HintFor(Btn("＋ コード",Chord,"コードを挿入"),"chord"),margin:5);
         ZoomButtons(r,Roll);
-        Workspace.AddPanel("roll","ピアノロール","\uE8F1",Roll,r);
+        Workspace.AddPanel("roll","ピアノロール","\uE8F1",WithTools(Roll,r),Row());
         var inspect=new ScrollViewer{Content=properties,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false};
         Workspace.AddPanel("track","プロパティ","\uE9E9",inspect,Row());
         var mix=new ScrollViewer{Content=channels,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled,Focusable=false};
         Workspace.AddPanel("mix","ミキサー","\uE9D9",mix,Row());
-        BuildLibraries();BuildSettings();BuildPerformance();
-        Status(Hint("クリックで入力　・　右クリックで削除　・　再生","play"));
+        BuildLibraries();BuildSettings();BuildPerformance();BuildVstPanel();
+        RollHint();
+    }
+    readonly Dictionary<RollTool,(Button button,TextBlock text,System.Windows.Shapes.Path icon)> rollButtons=[];
+    void RollButtons(StackPanel row)
+    {
+        foreach(RollTool tool in Enum.GetValues<RollTool>())
+        {
+            string geometry=tool switch
+            {
+                RollTool.Draw=>"M2,14 L3,10 L11,2 L14,5 L6,13 Z M9,4 L12,7",
+                RollTool.Select=>"M3,1 L3,13 L6,10 L9,15 L11,14 L8,9 L13,9 Z",
+                RollTool.Box=>"M2,6 V2 H6 M10,2 H14 V6 M14,10 V14 H10 M6,14 H2 V10 M5,7 H11 V9 H5 Z",
+                RollTool.Time=>"M2,2 V14 M14,2 V14 M4,8 H12 M7,5 L4,8 L7,11 M9,5 L12,8 L9,11",
+                _=>"M5,13 L1,9 L9,1 L14,6 L7,13 Z M4,6 L9,11 M6,13 H15"
+            };
+            var rowText=Row();
+            var icon=rowText.Put(new System.Windows.Shapes.Path{Data=Geometry.Parse(geometry),Width=16,Height=16,StrokeThickness=1.35,StrokeLineJoin=PenLineJoin.Round});
+            var text=rowText.Put(Label(PianoRoll.ToolTitle(tool),12.1,Ink,true));text.Margin=new(4,0,0,0);
+            var button=row.Put(HintFor(Btn(rowText,()=>SetRollTool(tool),PianoRoll.ToolInfo(tool),double.NaN,27),"roll."+tool));
+            button.Padding=new(6,1,6,1);
+            rollButtons.Add(tool,(button,text,icon));
+        }
+        SetRollTool((RollTool)Prefs.NoteTool,false);
+        row.Put(Divider());
+    }
+    void RollHint()=>Status(Roll.Tool==RollTool.Draw?Hint("クリックで入力　・　右クリックで削除　・　再生","play"):PianoRoll.ToolTitle(Roll.Tool)+"　｜　"+PianoRoll.ToolInfo(Roll.Tool));
+    public void SetRollTool(RollTool selected,bool save=true)
+    {
+        Roll.Tool=selected;Prefs.NoteTool=(int)selected;
+        foreach(var (kind,(button,text,icon)) in rollButtons)
+        {
+            string c=kind==RollTool.Erase?Hot:Accent;
+            bool on=selected==kind;
+            Mark(button,on,c);
+            text.Foreground=icon.Stroke=B(on?c:Ink);
+        }
+        if(save){SavePreferences();Status(PianoRoll.ToolTitle(selected)+"　｜　"+PianoRoll.ToolInfo(selected));}
     }
     static void ZoomButtons(StackPanel row,Board b)
     {

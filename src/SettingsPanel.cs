@@ -1,9 +1,10 @@
-namespace OtoLoom;
+namespace OtoRoom;
 
 public partial class Studio
 {
     readonly StackPanel keyList=new();
     readonly StackPanel operations=new();
+    readonly ScrollViewer operationScroll=new(){VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false};
     readonly List<(Button command,string id)> operationRows=[];
     readonly TextBlock operationInfo=Label("",12,Accent,true);
     readonly TextBlock settingsNote=Label("",11.8,Muted);
@@ -29,9 +30,12 @@ public partial class Studio
         SetPreferencesTab(false);
         Workspace.AddPanel("settings","設定","\uE713",panel,Row());
         var actions=new DockPanel();
-        var heading=actions.Put(new DockPanel{Height=27,Background=B(Header)},Dock.Top);
-        heading.Put(operationInfo,margin:8);
-        actions.Put(new ScrollViewer{Content=operations,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false});
+        var heading=actions.Put(new DockPanel{Height=29,Background=B("#242628")},Dock.Top);
+        heading.Put(Glyph("\uE8D6",13,Muted),margin:8);
+        heading.Put(operationInfo,margin:2);
+        operationScroll.Content=operations;
+        actions.Put(operationScroll);
+        operationScroll.SizeChanged+=(_,_)=>FitOperations();
         Workspace.AddPanel("actions","操作","\uE90F",actions,Row());
         RefreshOperations();
     }
@@ -51,13 +55,13 @@ public partial class Studio
             settingsNote.Text="設定はこのパソコンに保存されます。";
             var stack=new StackPanel{Margin=new(12,6,12,8)};
             preferenceHost.Put(new ScrollViewer{Content=stack,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false});
-            Heading(stack,"タイムライン");
+            Heading(stack,"タイムライン・ピアノロール");
             var wheel=stack.Put(new DockPanel{Height=36});
-            wheel.Put(Label("ホイール",12.5)).Width=98;
+            wheel.Put(Label("横スクロール",12.5)).Width=98;
             var select=wheel.Put(UI.Drop(WheelNames[Prefs.Wheel]+"  ▾",()=>MenuOf(WheelNames.Select<string,(string,string,Action?)>((name,i)=>
                 (name,i==Prefs.Wheel?"✓":"",()=>{Prefs.Wheel=i;SavePreferences();SetPreferencesTab(false);})).ToArray())));
             select.Background=B(Field);select.HorizontalContentAlignment=HorizontalAlignment.Left;
-            stack.Put(Label("Shift で左右に移動　・　Alt でトラック移動　・　Ctrl でズーム",11.5,Muted)).TextWrapping=TextWrapping.Wrap;
+            stack.Put(Label("ホイールで横移動　・　Shift で半画面　・　Alt で縦移動　・　Ctrl でズーム",11.5,Muted)).TextWrapping=TextWrapping.Wrap;
             void Check(string name,Func<bool> read,Action<bool> set)
             {
                 var row=Row();
@@ -152,31 +156,61 @@ public partial class Studio
     void RefreshOperations()
     {
         operations.Children.Clear();operationRows.Clear();
-        void Group(string title,params string[] ids)
+        void Group(string title,string color,params (string id,string label,string icon)[] actions)
         {
-            Heading(operations,title);
-            foreach(string id in ids)
+            var head=operations.Put(new DockPanel{Height=20,Margin=new(1,1,1,0)});
+            head.Put(new Border{Width=3,Height=11,Background=B(color)});
+            head.Put(Label(title,11.6,Ink,true),margin:6);
+            head.Put(new Border{Height=1,Background=B(Edge)});
+            var grid=operations.Put(new UniformGrid{Columns=2});
+            foreach(var (id,label,icon) in actions)
             {
                 var cmd=Shortcuts.Single(c=>c.Id==id);
                 var content=new DockPanel();
                 content.Put(Label(ShortcutText(id),11,Muted),Dock.Right,6);
-                content.Put(Label(cmd.Title,12.5),margin:8);
-                var button=operations.Put(Btn(content,cmd.Execute,cmd.Title,double.NaN,25,"#303235"));
-                button.HorizontalContentAlignment=HorizontalAlignment.Stretch;button.Padding=new(0);button.Margin=new(0,0,0,1);
+                content.Put(Glyph(icon,14,color),margin:7);
+                content.Put(Label(label,12.4,Ink,true));
+                var button=grid.Put(Btn(content,cmd.Execute,Hint(cmd.Title,id),double.NaN,30,"#36393C"));
+                button.HorizontalContentAlignment=HorizontalAlignment.Stretch;button.Padding=new(0);
+                button.Margin=new(1);
                 operationRows.Add((button,id));
             }
         }
-        operations.Margin=new(7,2,7,7);
-        Group("音源・素材","sounds","fx","media");
-        Group("入力","chord","pattern");
-        Group("選択したノート","octaveUp","octaveDown","variation","velocity","quantize");
-        Group("曲","length","bpm");
-        UpdateOperationState();
+        operations.Margin=new(6,1,6,6);
+        Group("音源・素材",Accent,("sounds","音源を選択","\uE8D6"),("fx","エフェクト追加","\uE9D9"),
+            ("media","音声素材","\uE8B7"),("vst","VSTエフェクト","\uE83E"));
+        Group("作曲","#80BDFF",("chord","コードを挿入","\uE8F1"),("pattern","ドラムを挿入","\uE80A"),
+            ("bpm","テンポを変更","\uE916"),("length","曲の長さ","\uE823"));
+        Group("ノート編集","#FFC27D",("octaveUp","1オクターブ上げる","\uE74A"),("octaveDown","1オクターブ下げる","\uE74B"),
+            ("variation","ベロシティの揺らぎ","\uE8B1"),("velocity","ベロシティ設定","\uE9D9"),
+            ("quantize","グリッドに揃える","\uE80A"),("all","すべて選択","\uE8B3"));
+        FitOperations();UpdateOperationState();
+    }
+    void FitOperations()
+    {
+        // Use the outer size so that the scrollbar appearing cannot oscillate the column count.
+        double width=operationScroll.ActualWidth-29;
+        int columns=width<241?1:width>=600?4:2;
+        var grids=operations.Children.OfType<UniformGrid>().ToArray();
+        int rows=grids.Sum(g=>(g.Children.Count+columns-1)/columns);
+        double available=operationScroll.ActualHeight-21*grids.Length-8;
+        double height=Math.Clamp(Math.Floor(available/Math.Max(1,rows))-2,25,39);
+        foreach(var grid in grids)
+        {
+            grid.Columns=columns;
+            foreach(Button b in grid.Children)
+            {
+                b.Height=height;
+                var cell=(DockPanel)b.Content;
+                var shortcut=(TextBlock)cell.Children[0];
+                shortcut.Visibility=width/columns>=(shortcut.Text.Length>4?173:149)?Visibility.Visible:Visibility.Collapsed;
+            }
+        }
     }
     void UpdateOperationState()
     {
-        operationInfo.Text=$"{Current.Name}　｜　{Selected.Count} ノート選択";
-        operationInfo.Foreground=B(Current.Tint);
+        operationInfo.Text=$"{Index+1:00}　{Current.Name}　｜　"+(Selected.Count==0?"ノート未選択":$"{Selected.Count} 音を選択中");
+        operationInfo.Foreground=B(Current.Tint);operationInfo.ToolTip=operationInfo.Text;
         foreach(var (cmd,id) in operationRows)
             cmd.IsEnabled=id switch{"octaveUp" or "octaveDown" or "variation" or "quantize"=>Selected.Count>0,"chord"=>!Current.Drums,_=>true};
     }

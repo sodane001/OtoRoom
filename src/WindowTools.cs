@@ -1,6 +1,6 @@
 using System.Windows.Interop;
 using System.Windows.Media.Media3D;
-namespace OtoLoom;
+namespace OtoRoom;
 
 public partial class Studio
 {
@@ -38,17 +38,21 @@ public partial class Studio
     ContextMenu ToolbarMenu()
     {
         var menu=new ContextMenu();
-        var windows=new MenuItem{Header="ウィンドウ",InputGestureText="▶"};
+        // A name opens a hidden or background tab. Clicking the active tab hides it.
         foreach(var tool in Workspace.All)
         {
-            var row=new MenuItem{Header=Pair(tool.Icon,tool.Title),InputGestureText=Workspace.Visible(tool.Id)?"✓":""};
-            row.Click+=(_,_)=>Workspace.Toggle(tool.Id);
-            windows.Items.Add(row);
+            if(tool.Id=="vst")continue;
+            string key=ShortcutForWindow(tool.Id);
+            var row=new MenuItem{Header=Pair(tool.Icon,tool.Title,Workspace.IsCurrent(tool.Id)?Accent:Ink),
+                InputGestureText=(Workspace.Visible(tool.Id)?"✓   ":"")+(key==""?"\u2007\u2007":key),
+                ToolTip=Workspace.IsCurrent(tool.Id)?"非表示にする":"このウィンドウを表示"};
+            row.Click+=(_,_)=>{if(Workspace.IsCurrent(tool.Id))Workspace.Toggle(tool.Id);else Workspace.Activate(tool.Id);};
+            menu.Items.Add(row);
         }
-        windows.Items.Add(new Separator{Opacity=.3});
-        var all=new MenuItem{Header="すべて表示"};all.Click+=(_,_)=>Workspace.ShowAll();windows.Items.Add(all);
-        var layout=new MenuItem{Header="初期配置に戻す"};layout.Click+=(_,_)=>Workspace.Restore();windows.Items.Add(layout);
-        menu.Items.Add(windows);
+        menu.Items.Add(VstMenu());
+        menu.Items.Add(new Separator{Opacity=.3});
+        var all=new MenuItem{Header="すべて表示"};all.Click+=(_,_)=>Workspace.ShowAll();menu.Items.Add(all);
+        var layout=new MenuItem{Header="初期配置に戻す"};layout.Click+=(_,_)=>Workspace.Restore();menu.Items.Add(layout);
         return menu;
     }
     string ShortcutForWindow(string id)=>ShortcutText(id switch{"arrange"=>"timeline","track"=>"props",_=>id});

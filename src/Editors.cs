@@ -1,4 +1,4 @@
-namespace OtoLoom;
+namespace OtoRoom;
 
 public abstract class Board(Studio studio):FrameworkElement
 {
@@ -24,8 +24,13 @@ public abstract class Board(Studio studio):FrameworkElement
     protected abstract void Paint(DrawingContext d);
     protected abstract void Scroll(int steps);
     public abstract void Zoom(int steps);
+    long manualUntil;
+    public void ResumeFollow()=>manualUntil=0;
+    protected void ManualScroll(){if(S.Audio.Playing)manualUntil=Environment.TickCount64+3000;}
+    protected virtual void ViewportChanged(){}
     public void Follow(int tick)
     {
+        if(S.Audio.Playing&&(IsMouseCaptured||Panning||bar||Environment.TickCount64<manualUntil)){InvalidateVisual();return;}
         if(tick<Start||tick>=Last)Start=Math.Clamp(tick/Bar*Bar,0,MaxStart);
         InvalidateVisual();
     }
@@ -115,21 +120,17 @@ public abstract class Board(Studio studio):FrameworkElement
         {
             int at=Time(p.X);Zoom(n);Start=Math.Clamp(Start+at-Time(p.X),0,MaxStart);
         }
-        else if(mod.HasFlag(ModifierKeys.Shift))Start=Math.Clamp(Start-n*Pulse*2,0,MaxStart);
-        else if(this is Arrangement && !mod.HasFlag(ModifierKeys.Alt))
+        else if(mod.HasFlag(ModifierKeys.Alt))Scroll(n);
+        else
         {
-            switch(S.Prefs.Wheel)
+            int visible=Math.Max(1,(int)((W-Gutter)/Pixels));
+            int unit=mod.HasFlag(ModifierKeys.Shift)?Math.Max(1,visible/2):S.Prefs.Wheel switch
             {
-                case 3:Start=Math.Clamp(Start-n*Bar,0,MaxStart);break;
-                case 4:Scroll(n);break;
-                default:
-                    int unit=S.Prefs.Wheel switch{1=>S.GridTicks,2=>Bar,_=>Pulse};
-                    S.Seek(S.PositionTick-n*unit);
-                    break;
-            }
+                1=>S.GridTicks,2=>Pulse,3=>Bar,4=>Math.Max(1,visible/2),_=>Math.Max(1,visible/8)
+            };
+            Start=(int)Math.Clamp((long)Start-(long)n*unit,0,MaxStart);
         }
-        else Scroll(n);
-        InvalidateVisual();
+        ManualScroll();ViewportChanged();InvalidateVisual();
     }
     protected virtual void Finish(){}
     protected abstract void Down(Point p,MouseButtonEventArgs e);
@@ -248,7 +249,7 @@ public sealed class Arrangement(Studio s):Board(s)
         S.Status($"音声　{Song.Position(ghost.Tick)}　{ghost.Seconds:0.00} 秒　｜　Alt でグリッドを無視");
     }
     public double ZoomFactor=1;
-    protected override double Scale=>Math.Max(28,(W-Gutter)/Math.Min(16,Song.Bars))*ZoomFactor;
+    protected override double Scale=>Math.Max(28,(W-Gutter)/Math.Min(8,Song.Bars))*ZoomFactor;
     int first;
     double RowSize=>Math.Clamp((H-Ruler)/Song.Tracks.Count,32,61);
     int VisibleRows=>Math.Max(1,(int)((H-Ruler)/RowSize));

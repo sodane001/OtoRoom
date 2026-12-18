@@ -6,28 +6,53 @@ function Confirm-BuildStep {
 }
 dotnet run --project tests -c Release -- samples
 Confirm-BuildStep
-dotnet publish src/OtoLoom.csproj -c Release -r win-x64 --self-contained true -o build/app -p:DebugType=None
+dotnet publish src/OtoRoom.csproj -c Release -r win-x64 --self-contained true -o build/OtoRoom -p:DebugType=None
 Confirm-BuildStep
-$framework = (Get-Content build/app/OtoLoom.runtimeconfig.json -Raw | ConvertFrom-Json).runtimeOptions.includedFrameworks
+$framework = (Get-Content build/OtoRoom/OtoRoom.runtimeconfig.json -Raw | ConvertFrom-Json).runtimeOptions.includedFrameworks
 $repo = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { "$HOME\.nuget\packages" }
 $core = "$repo\microsoft.netcore.app.runtime.win-x64\$(($framework | Where-Object name -eq 'Microsoft.NETCore.App').version)"
 $desktop = "$repo\microsoft.windowsdesktop.app.runtime.win-x64\$(($framework | Where-Object name -eq 'Microsoft.WindowsDesktop.App').version)"
-New-Item -ItemType Directory -Path build/app/licenses -Force | Out-Null
-Copy-Item -LiteralPath "$core\LICENSE.TXT" -Destination build/app/licenses/NET.txt
-Copy-Item -LiteralPath "$core\THIRD-PARTY-NOTICES.TXT" -Destination build/app/licenses/
-Copy-Item -LiteralPath "$desktop\LICENSE" -Destination build/app/licenses/WindowsDesktop.txt
-Copy-Item -LiteralPath installer/NAudio.txt,installer/NLayer.txt,installer/Bravura.txt -Destination build/app/licenses/
-Copy-Item -LiteralPath README.md -Destination build/app/
-& $Compiler /Q installer\OtoLoom.iss
+New-Item -ItemType Directory -Path build/OtoRoom/licenses -Force | Out-Null
+Copy-Item -LiteralPath "$core\LICENSE.TXT" -Destination build/OtoRoom/licenses/NET.txt
+Copy-Item -LiteralPath "$core\THIRD-PARTY-NOTICES.TXT" -Destination build/OtoRoom/licenses/
+Copy-Item -LiteralPath "$desktop\LICENSE" -Destination build/OtoRoom/licenses/WindowsDesktop.txt
+Copy-Item -LiteralPath installer/NAudio.txt,installer/NLayer.txt,installer/Bravura.txt -Destination build/OtoRoom/licenses/
+Copy-Item -LiteralPath vendor/pluginterfaces/LICENSE.txt -Destination build/OtoRoom/licenses/VST3.txt
+$exampleDir = 'build/OtoRoom/VST サンプル'
+New-Item -ItemType Directory -Path $exampleDir -Force | Out-Null
+$bundle = Join-Path $exampleDir 'RoomTrim.vst3/Contents/x86_64-win'
+New-Item -ItemType Directory -Path $bundle -Force | Out-Null
+Copy-Item -LiteralPath build/native/RoomTrim.vst3 -Destination $bundle
+Copy-Item -LiteralPath build/native/RoomDrive.dll,build/OtoRoom/licenses/VST3.txt -Destination $exampleDir
+Copy-Item -LiteralPath 'native/Examples.txt' -Destination (Join-Path $exampleDir '使い方.txt')
+Copy-Item -LiteralPath README.md -Destination build/OtoRoom/
+& $Compiler /Q installer\OtoRoom.iss
 Confirm-BuildStep
-$version = (Get-Item build/app/OtoLoom.exe).VersionInfo.ProductVersion
-$samples = "OtoLoom-$version-Samples.zip"
+$version = (Get-Item build/OtoRoom/OtoRoom.exe).VersionInfo.ProductVersion
+$samples = "OtoRoom-$version-Samples.zip"
 $names = Get-Content -LiteralPath 'checks/Samples/全音色を再生.m3u8' | Where-Object { $_.EndsWith('.wav') }
 $files = @('checks/Samples/全音色を再生.m3u8','checks/Samples/音色一覧.txt') + @($names | ForEach-Object {Join-Path 'checks/Samples' $_})
 Compress-Archive -LiteralPath $files -DestinationPath "dist/$samples" -Force
-foreach ($file in "OtoLoom-$version-Setup-x64.exe",$samples) {
+$examples = "OtoRoom-$version-VST-Examples.zip"
+$files = @('RoomTrim.vst3','RoomDrive.dll','使い方.txt','VST3.txt') | ForEach-Object {Join-Path $exampleDir $_}
+Compress-Archive -LiteralPath $files -DestinationPath "dist/$examples" -Force
+$source = "OtoRoom-$version-Source.zip"
+$zipPath = Join-Path $PSScriptRoot "dist/$source"
+$inputs = @(Get-Item -LiteralPath '.gitignore','README.md','build.ps1' -Force)
+$inputs += @(Get-ChildItem -LiteralPath 'assets','installer','native','src','tests','tests/fixtures' -File)
+$inputs += @(Get-ChildItem -LiteralPath vendor/pluginterfaces -Recurse -File)
+$handle = [System.IO.File]::Create($zipPath)
+try {
+    $archive = [System.IO.Compression.ZipArchive]::new($handle,[System.IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($inputFile in $inputs | Sort-Object FullName) {
+            $relative = [System.IO.Path]::GetRelativePath($PSScriptRoot,$inputFile.FullName).Replace('\','/')
+            [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,$inputFile.FullName,$relative)
+        }
+    } finally { $archive.Dispose() }
+} finally { $handle.Dispose() }
+foreach ($file in "OtoRoom-$version-Setup-x64.exe",$samples,$examples,$source) {
     $hash = (Get-FileHash -LiteralPath "dist/$file" -Algorithm SHA256).Hash
     "$hash  $file" | Set-Content -LiteralPath "dist/$file.sha256" -Encoding ascii
     Write-Output "dist/$file  $hash"
 }
-

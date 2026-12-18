@@ -1,4 +1,4 @@
-using OtoLoom;
+using OtoRoom;
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
@@ -12,7 +12,7 @@ using System.Windows.Controls.Primitives;
 static class Smoke
 {
     static void Assert(bool valid,string msg){if(!valid)throw new Exception(msg);Console.WriteLine("OK   "+msg);}
-    static void Png(Visual v,int w,int h,string name)
+    public static void Png(Visual v,int w,int h,string name)
     {
         var target=new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);target.Render(v);
         var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(target));
@@ -22,9 +22,9 @@ static class Smoke
     {
         var v=new DrawingVisual();
         using(var dc=v.RenderOpen())dc.DrawImage(UI.Logo(),new Rect(0,0,512,512));
-        Png(v,512,512,"assets/OtoLoom.png");
+        Png(v,512,512,"assets/OtoRoom.png");
         int[] sizes=[16,24,32,48,64,128,256];
-        using var ico=new BinaryWriter(File.Create("assets/OtoLoom.ico"));
+        using var ico=new BinaryWriter(File.Create("assets/OtoRoom.ico"));
         ico.Write((short)0);ico.Write((short)1);ico.Write((short)sizes.Length);
         int offset=6+sizes.Length*16;
         var images=new List<byte[]>();
@@ -45,8 +45,10 @@ static class Smoke
         try
         {
             Directory.CreateDirectory("checks");
+            if(args.Contains("sdk")){VstChecks.Sdk(args[1]);return 0;}
+            if(args.Contains("vst")){VstChecks.Core();return 0;}
             if(args.Contains("media")){RouteChecks.Media("checks/formats");return 0;}
-            if(!args.Contains("ui")&&!args.Contains("preview"))CoreChecks.Run(args);
+            if(!args.Contains("ui")&&!args.Contains("preview")){VstChecks.Core();CoreChecks.Run(args);}
             if(args.Contains("core"))return 0;
             var app=new App();app.InitializeComponent();
             Art();
@@ -74,6 +76,8 @@ static class Smoke
                 target.RaiseEvent(ev);Assert(ev.Handled,"key "+key);
             }
             Layout();
+            VstChecks.UI(studio,Layout);
+            RollChecks.Run(studio,Layout,KeyPress);
             KeyPress(studio.Roll,Key.Space);Assert(studio.Audio.Playing,"main Space starts playback");
             KeyPress(studio.Timeline,Key.Space);Assert(!studio.Audio.Playing,"Space pauses");
             studio.OpenSounds();studio.BrowseEffects();Layout("Libraries");
@@ -117,8 +121,8 @@ static class Smoke
             Assert(studio.Roll.ActualWidth>500,"side dock and restore");
             dock.Float("mix");studio.UpdateLayout();Assert(studio.OwnedWindows.Count==1,"floating mixer");dock.Place("mix","track","下");studio.UpdateLayout();Assert(studio.OwnedWindows.Count==0,"reattach");
             var s=studio.Song;
-            s.Save("checks/Demo.otoloom");
-            Assert(JsonSerializer.Serialize(s)==JsonSerializer.Serialize(Song.Load("checks/Demo.otoloom")),"project roundtrip");
+            s.Save("checks/Demo.otoroom");
+            Assert(JsonSerializer.Serialize(s)==JsonSerializer.Serialize(Song.Load("checks/Demo.otoroom")),"project roundtrip");
             int total=s.Tracks.Sum(t=>t.Notes.Count);
             MidiIO.Save(s,"checks/Demo.mid");var mid=MidiIO.Read("checks/Demo.mid");
             Assert(mid.Tracks.Count==5&&mid.Bpm==s.Bpm&&mid.Tracks.Sum(t=>t.Notes.Count)==total,"MIDI "+total+" notes");
@@ -144,7 +148,7 @@ static class Smoke
             studio.Undo();studio.Undo();Assert(studio.ClipSelection.Effects.Count==0,"undo effect");
             studio.SelectAudio(studio.Current.Clips[0]);studio.DeleteNotes();
             Assert(studio.Current.Clips.Count==0,"delete clip");
-            studio.Undo();studio.Song.Save("checks/UIAudio.otoloom");
+            studio.Undo();studio.Song.Save("checks/UIAudio.otoroom");
             dock.Float("fx");Layout();studio.Close();
             if(args.Contains("ui"))return 0;
             using var audio=new Synth();audio.SetSong(song);audio.Playing=true;

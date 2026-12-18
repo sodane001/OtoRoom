@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 using static System.Math;
-namespace OtoLoom;
+namespace OtoRoom;
 
 public sealed record Knob(string Name,int Low,int High,int Initial,string Unit="",double Scale=1)
 {
@@ -17,10 +17,13 @@ public sealed class Effect
     public int B {get;set;}
     public string Labels {get;set;}="";
     public bool Folded {get;set;}
-    [JsonIgnore] public EffectInfo Info=>Effects.ByKey[Kind];
-    public Effect Copy()=>(Effect)MemberwiseClone();
-    public bool Valid()=>Kind!=null && Effects.ByKey.TryGetValue(Kind,out var spec) && Labels is {Length:<=100}
-        && Mix is >=0 and <=100 && A>=spec.A.Low && A<=spec.A.High && (spec.B==null||B>=spec.B.Low&&B<=spec.B.High);
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public VstPatch? External {get;set;}
+    [JsonIgnore] public EffectInfo Info=>External is {} ext?new("vst",ext.Name,ext.Format,
+        ext.Format+"　"+ext.Vendor,"外部エフェクト",100,new("適用量",0,100,100," %")):Effects.ByKey[Kind];
+    public Effect Copy(){var fx=(Effect)MemberwiseClone();fx.External=External?.Copy();return fx;}
+    public bool Valid()=>Kind!=null&&Labels is {Length:<=100}&&Mix is >=0 and <=100&&
+        (Kind=="vst"?External?.Valid()==true:External==null&&Effects.ByKey.TryGetValue(Kind,out var spec)&&
+        A>=spec.A.Low&&A<=spec.A.High&&(spec.B==null||B>=spec.B.Low&&B<=spec.B.High));
     public static Effect Create(string key,int? mix=null)
     {
         var info=Effects.ByKey[key];
@@ -91,8 +94,10 @@ internal sealed partial class EffectUnit
     double a,b,wet,coefficient,threshold;
     readonly int[] taps=new int[4];
     readonly double[] comb=new double[4];
-    public EffectUnit(Effect e)
+    public VstSession? External;
+    public EffectUnit(Effect e,VstSession? external=null)
     {
+        External=external;
         kind=e.Kind;
         ring=new float[kind switch{
             "room" or "hall"=>32768, "delay" or "ping"=>2*(Rate+1),
@@ -103,7 +108,7 @@ internal sealed partial class EffectUnit
 
     public void Clear()
     {
-        Array.Clear(ring);Array.Clear(comb);Array.Clear(stages);
+        External?.Reset();Array.Clear(ring);Array.Clear(comb);Array.Clear(stages);
         zL=zR=z2L=z2R=holdL=holdR=level=phase=0;cursor=0;envelope=1;
     }
     public void Configure(Effect e)
@@ -148,9 +153,10 @@ internal sealed partial class EffectUnit
         double f=point-k;
         return ring[i]*(1-f)+ring[(i+2)%ring.Length]*f;
     }
-    public void Process(float[] data,int count)
+    public void Process(float[] data,int count,int frame)
     {
         if(wet==0)return;
+        if(kind=="vst"){External?.ProcessBlock(data,count,frame,wet);return;}
         for(int i=0;i<count;i+=2)
         {
             double l=data[i],r=data[i+1],x=l,y=r;

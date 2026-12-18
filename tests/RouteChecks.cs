@@ -4,7 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Reflection;
-using OtoLoom;
+using OtoRoom;
 
 static class RouteChecks
 {
@@ -25,9 +25,9 @@ static class RouteChecks
     public static void Run(Studio studio,FrameworkElement manager)
     {
         var menu=Menu(studio,"ToolbarMenu");
-        var sub=(MenuItem)menu.Items[0];
-        Verify((string)sub.Header=="ウィンドウ"&&menu.Items.Count==1&&sub.Items.OfType<MenuItem>().Count()==studio.Workspace.All.Count()+2,"Tools > Window entries");
-        var hide=(MenuItem)sub.Items[0];Invoke(hide);
+        var direct=menu.Items.OfType<MenuItem>().ToArray();
+        Verify(direct.Length==studio.Workspace.All.Count()+2&&direct.Count(i=>i.HasItems)==1&&direct.All(i=>i.Header as string!="ウィンドウ"),"Tools directly lists windows, only VST is nested");
+        var hide=direct[0];Invoke(hide);
         Verify(!studio.Workspace.Visible("arrange"),"menu hides the timeline");
         var toolPanel=studio.ToolManager();
         toolPanel.Measure(new Size(300,600));toolPanel.Arrange(new Rect(toolPanel.DesiredSize));

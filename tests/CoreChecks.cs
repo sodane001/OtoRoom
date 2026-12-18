@@ -2,8 +2,8 @@ using System.IO;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
-using OtoLoom;
-using static OtoLoom.Music;
+using OtoRoom;
+using static OtoRoom.Music;
 
 static class CoreChecks
 {
@@ -82,7 +82,7 @@ static class CoreChecks
         {
             var tracks=Instruments.All.Select((inst,id)=>(Name:$"{id+1:00} {inst.Name}.wav",Info:inst)).ToList();
             var index=tracks.Select(row=>$"{row.Name}　｜　{row.Info.Category}　｜　{row.Info.Keywords}");
-            File.WriteAllLines(Path.Combine(bank,"音色一覧.txt"),["OtoLoom "+UI.Version+"　内蔵音源の試聴サンプル","各 2.5 秒、44.1 kHz、16 bit ステレオ。再生リストで連続して試聴できます。","",..index],new System.Text.UTF8Encoding(true));
+            File.WriteAllLines(Path.Combine(bank,"音色一覧.txt"),["OtoRoom "+UI.Version+"　内蔵音源の試聴サンプル","各 2.5 秒、44.1 kHz、16 bit ステレオ。再生リストで連続して試聴できます。","",..index],new System.Text.UTF8Encoding(true));
             File.WriteAllLines(Path.Combine(bank,"全音色を再生.m3u8"),["#EXTM3U",..tracks.Select(row=>row.Name)]);
         }
         Ok(hashes.Count+" distinct audition phrases");

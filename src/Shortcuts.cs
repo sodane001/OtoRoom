@@ -1,10 +1,11 @@
 using System.Text.Json;
-namespace OtoLoom;
+namespace OtoRoom;
 
 public sealed class Preferences
 {
     public Dictionary<string,string> Bindings {get;set;}=[];
     public int Wheel {get;set;}
+    public int NoteTool {get;set;}
     public bool Follow {get;set;}=true;
     public bool Preview {get;set;}=true;
     public bool StartBlank {get;set;}
@@ -29,7 +30,7 @@ public sealed class Preferences
             if(p!=null)
             {
                 p.Bindings??=[];
-                p.Wheel=Math.Clamp(p.Wheel,0,4);
+                p.Wheel=Math.Clamp(p.Wheel,0,4);p.NoteTool=Math.Clamp(p.NoteTool,0,4);
                 p.ViewBeats=Math.Clamp(p.ViewBeats,2,24);
                 p.ViewRange=Math.Clamp(p.ViewRange,0,2);
                 p.ViewBrightness=Math.Clamp(p.ViewBrightness,0,100);
@@ -49,7 +50,7 @@ public partial class Studio
     public readonly List<Shortcut> Shortcuts=[];
     readonly Dictionary<string,Shortcut> byGesture=new(StringComparer.OrdinalIgnoreCase);
     readonly List<(FrameworkElement target,string title,string id)> keyHints=[];
-    internal static readonly string[] WheelNames=["再生位置を 1 拍移動","再生位置をグリッド単位で移動","再生位置を 1 小節移動","タイムラインを横スクロール","トラックを上下に移動"];
+    internal static readonly string[] WheelNames=["標準（表示幅の 1/8）","グリッド単位","1 拍ずつ","1 小節ずつ","半画面ずつ"];
     public void SavePreferences()
     {
         if(testing)return;
@@ -76,6 +77,8 @@ public partial class Studio
         Add("save","保存","Ctrl+S",()=>Save());
         Add("saveAs","名前を付けて保存","Ctrl+Shift+S",()=>Save(true));
         Add("import","MP3・WAV を追加","Ctrl+I",BrowseAudio);
+        Add("vstImport","VSTエフェクトを読み込む","",BrowseVst);
+        Add("vstFolder","VST3フォルダーを読み込む","",BrowseVstFolder);
         Add("midiIn","MIDI を読み込む","",()=>Browse(true));
         Add("midiOut","MIDI を書き出す","",()=>Export(true));
         Add("export","WAV を書き出す","Ctrl+E",()=>Export(false));
@@ -109,7 +112,14 @@ public partial class Studio
         Add("pattern","ドラムパターンを挿入","",BeatPattern);
         Add("length","曲の長さを変更","",SetBars);
         Add("bpm","テンポを変更","",ChangeBpm);
+        section="ピアノロール";
+        foreach(RollTool tool in Enum.GetValues<RollTool>())
+        {
+            var captured=tool;
+            Add("roll."+tool,"モード　"+PianoRoll.ToolTitle(tool),"D"+((int)tool+1),()=>{if(!Workspace.IsCurrent("roll"))Workspace.Activate("roll");SetRollTool(captured);});
+        }
         section="ウィンドウ";
+        Add("vst","VSTエフェクト","",()=>OpenVstPanel());
         Add("help","操作ガイド","F1",Help);
         Add("center","音域を中央に表示","F",Roll.Center);
         Add("sounds","音源を選択","F3",OpenSounds);
@@ -149,12 +159,14 @@ public partial class Studio
     {
         var command=Shortcuts.First(c=>c.Id==id);
         var key=Prefs.Bindings.GetValueOrDefault(id,command.Default);
+        if(key.Length>=2&&key[^2]=='D'&&char.IsAsciiDigit(key[^1])&&(key.Length==2||key[^3]=='+'))key=key[..^2]+key[^1];
         return key.Replace("Left","←").Replace("Right","→").Replace("Up","↑").Replace("Down","↓").Replace("Escape","Esc").Replace("OemComma",",").Replace("OemPeriod",".");
     }
     void Reindex()
     {
         byGesture.Clear();
-        foreach(var item in Shortcuts)
+        // Keep existing user assignments when new default shortcuts are introduced.
+        foreach(var item in Shortcuts.OrderByDescending(x=>Prefs.Bindings.ContainsKey(x.Id)))
         {
             string chord=Prefs.Bindings.GetValueOrDefault(item.Id,item.Default);
             if(!ValidBinding(chord)||chord!=""&&!byGesture.TryAdd(chord,item))Prefs.Bindings[item.Id]="";
@@ -196,12 +208,13 @@ public partial class Studio
     {
         string Line(string id)=>Hint(Shortcuts.First(c=>c.Id==id).Title,id);
         string body=string.Join("\n",new[]{"play","stop","settings","actions","view","score","tools","import"}.Select(Line));
-        MessageBox.Show(this,body+"\n\nタイムラインは目盛りと空白部分をクリック・ドラッグして再生位置を移動します。\nホイールの動作とキー割り当ては「設定」で変更できます。\n\nピアノロールと五線譜はノートを共有します。クリックで入力、ドラッグで移動、右クリックで削除します。\n上のタブを中央に重ねてタブ化、端に置いて分割、ダブルクリックで分離します。",
-            "OtoLoom  "+UI.Version+"   ｜   操作ガイド");
+        MessageBox.Show(this,body+"\n\nタイムラインは目盛りと空白部分をクリック・ドラッグして再生位置を移動します。\nホイールで横移動、Alt で縦移動、Ctrl でズーム。変更は「設定」から行えます。\n\nピアノロールの上部で入力・選択・範囲・区間・消去を切り替えます。範囲選択では Ctrl で追加、Alt で除外できます。五線譜と音符を共有します。\n\nVST は「ファイル」で読み込み、「ツール」→「VSTエフェクト」から名前を選んで開きます。\n上のタブを中央に重ねてタブ化、端に置いて分割、ダブルクリックで分離します。",
+            "OtoRoom  "+UI.Version+"   ｜   操作ガイド");
     }
     public bool RunGesture(Key key,ModifierKeys mods,bool repeated=false)
     {
         if(loading!=null||WritingText()||panelList?.IsOpen==true||Mouse.Captured is System.Windows.Controls.ContextMenu)return false;
+        if(key==Key.Escape&&mods==ModifierKeys.None&&Roll.CancelSelection())return true;
         if(!byGesture.TryGetValue(Gesture(key,mods),out var cmd))return false;
         if(Mouse.Captured!=null&&cmd.Id is not ("play" or "stop"))return false;
         if(!repeated||cmd.Repeat)cmd.Execute();

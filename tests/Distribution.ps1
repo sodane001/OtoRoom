@@ -1,15 +1,39 @@
-param([switch] $Upgrade)
+param([switch] $Upgrade,[switch] $Rebuild)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
-$version = (Get-Item -LiteralPath 'build/app/OtoLoom.exe').VersionInfo.ProductVersion
-$setup = (Resolve-Path -LiteralPath "dist/OtoLoom-$version-Setup-x64.exe").Path
-$samples = (Resolve-Path -LiteralPath "dist/OtoLoom-$version-Samples.zip").Path
-function Confirm-OtoLoomPackage([string] $path) {
+$version = (Get-Item -LiteralPath 'build/OtoRoom/OtoRoom.exe').VersionInfo.ProductVersion
+$setup = (Resolve-Path -LiteralPath "dist/OtoRoom-$version-Setup-x64.exe").Path
+$examples = (Resolve-Path -LiteralPath "dist/OtoRoom-$version-VST-Examples.zip").Path
+$source = (Resolve-Path -LiteralPath "dist/OtoRoom-$version-Source.zip").Path
+$samples = (Resolve-Path -LiteralPath "dist/OtoRoom-$version-Samples.zip").Path
+function Confirm-OtoRoomPackage([string] $path) {
     $expected = (Get-Content -LiteralPath "$path.sha256" -Raw).Trim().Split(' ')[0]
     if ($expected -ne (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash) { throw "Invalid package hash $path" }
 }
-Confirm-OtoLoomPackage $setup
-Confirm-OtoLoomPackage $samples
+Confirm-OtoRoomPackage $setup
+Confirm-OtoRoomPackage $samples
+Confirm-OtoRoomPackage $examples
+Confirm-OtoRoomPackage $source
+if($Rebuild) {
+    $fresh = Join-Path (Resolve-Path 'build').Path "SourceCheck-$version"
+    if(Test-Path -LiteralPath $fresh) { $fresh = "$fresh-" + [Guid]::NewGuid().ToString('N') }
+    [System.IO.Compression.ZipFile]::ExtractToDirectory($source,$fresh)
+    Push-Location -LiteralPath $fresh
+    try {
+        dotnet run --project tests -c Release -- vst
+        if ($LASTEXITCODE -ne 0) {throw 'Rebuilding the source archive failed'}
+        Write-Output "OK   clean source rebuild and isolated VST tests ($fresh)"
+    } finally { Pop-Location }
+}
+$plugins = [System.IO.Compression.ZipFile]::OpenRead($examples)
+try {
+    foreach ($name in 'RoomDrive.dll','RoomTrim.vst3/Contents/x86_64-win/RoomTrim.vst3','使い方.txt','VST3.txt') {
+        $stream = $plugins.GetEntry($name).Open()
+        try { $hash = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash } finally { $stream.Dispose() }
+        if ($hash -ne (Get-FileHash -LiteralPath (Join-Path 'build/OtoRoom/VST サンプル' $name)).Hash) { throw "Invalid VST example $name" }
+    }
+    Write-Output 'OK   checked example effects, usage notes and license'
+} finally { $plugins.Dispose() }
 Write-Output "OK   $version installer and sample archive checksums"
 $zip = [System.IO.Compression.ZipFile]::OpenRead($samples)
 try {
@@ -28,28 +52,36 @@ try {
     Write-Output "OK   $($names.Count) individually verified, unique stereo WAV samples and matching playlist"
 } finally { $zip.Dispose() }
 if (!$Upgrade) { return }
-$previous = (Resolve-Path -LiteralPath "dist/OtoLoom-0.0.1-Setup-x64.exe").Path
-Confirm-OtoLoomPackage $previous
+$previous = (Resolve-Path -LiteralPath "dist/OtoLoom-0.0.2-Setup-x64.exe").Path
+Confirm-OtoRoomPackage $previous
 $dest = Join-Path (Resolve-Path -LiteralPath 'checks').Path ("Upgrade-" + [Guid]::NewGuid().ToString('N'))
-function Install-OtoLoomTestBuild([string] $path, [string] $expected) {
-    $arguments = @('/OtoLoomSmoke=1','/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOCANCEL',('/DIR="' + $dest + '"'))
+function Install-OtoRoomTestBuild([string] $path, [string] $expected) {
+    $brand = if ($path -eq $previous) {'OtoLoom'} else {'OtoRoom'}
+    $arguments = @(('/'+$brand+'Smoke=1'),'/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOCANCEL',('/DIR="' + $dest + '"'))
     $proc = Start-Process -FilePath $path -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
-    if ($proc.ExitCode -ne 0 -or (Get-Item -LiteralPath (Join-Path $dest 'OtoLoom.exe')).VersionInfo.ProductVersion -ne $expected) {
+    if ($proc.ExitCode -ne 0 -or (Get-Item -LiteralPath (Join-Path $dest ($brand+'.exe'))).VersionInfo.ProductVersion -ne $expected) {
         throw "Installation of $expected failed"
     }
 }
 $uninstaller = Join-Path $dest 'unins000.exe'
 try {
-    Install-OtoLoomTestBuild $previous '0.0.1'
-    Install-OtoLoomTestBuild $setup $version
-    foreach ($file in @('OtoLoom.exe','OtoLoom.dll','Fonts\Bravura.otf','licenses\Bravura.txt','README.md')) {
-        if ((Get-FileHash -LiteralPath (Join-Path $dest $file)).Hash -ne (Get-FileHash -LiteralPath (Join-Path 'build/app' $file)).Hash) { throw "Upgrade did not replace $file" }
+    Install-OtoRoomTestBuild $previous '0.0.2'
+    $userSong = Join-Path $dest 'MySong.otoloom'
+    Copy-Item -LiteralPath 'tests/fixtures/Legacy-0.0.2.otoloom' -Destination $userSong
+    Install-OtoRoomTestBuild $setup $version
+    if ((Get-FileHash -LiteralPath $userSong).Hash -ne (Get-FileHash -LiteralPath 'tests/fixtures/Legacy-0.0.2.otoloom').Hash) { throw 'User project unexpectedly changed' }
+    Remove-Item -LiteralPath $userSong
+    foreach ($file in 'OtoLoom.exe','OtoLoom.dll','OtoLoom.runtimeconfig.json','OtoLoom.deps.json'){
+        if(Test-Path -LiteralPath (Join-Path $dest $file)){throw "Stale file $file"}
     }
-    Write-Output "OK   isolated upgrade from 0.0.1 to $version"
+    foreach ($file in @('OtoRoom.exe','OtoRoom.dll','OtoRoom.VstHost.exe','VST サンプル\RoomTrim.vst3\Contents\x86_64-win\RoomTrim.vst3','licenses\VST3.txt','Fonts\Bravura.otf','licenses\Bravura.txt','README.md')) {
+        if ((Get-FileHash -LiteralPath (Join-Path $dest $file)).Hash -ne (Get-FileHash -LiteralPath (Join-Path 'build/OtoRoom' $file)).Hash) { throw "Upgrade did not replace $file" }
+    }
+    Write-Output "OK   isolated upgrade from OtoLoom 0.0.2 to OtoRoom $version"
 } finally {
     if (Test-Path -LiteralPath $uninstaller) {
         $uninstall = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -WindowStyle Hidden -Wait -PassThru
-        if ($uninstall.ExitCode -ne 0 -or (Test-Path -LiteralPath (Join-Path $dest 'OtoLoom.exe'))) { throw 'Upgrade cleanup failed' }
+        if ($uninstall.ExitCode -ne 0 -or (Test-Path -LiteralPath (Join-Path $dest 'OtoRoom.exe'))) { throw 'Upgrade cleanup failed' }
         Write-Output 'OK   isolated upgrade uninstall'
     }
 }
