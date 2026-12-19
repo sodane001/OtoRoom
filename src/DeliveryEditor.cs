@@ -74,8 +74,8 @@ internal sealed partial class DeliveryEditor
         header.Put(Label($"{notes.Length} 音",13,Accent,true)).Width=82;
         header.Put(Label(owner.Song.Position(notes[0].Tick)+"   –   "+owner.Song.Position(notes.Max(n=>n.End)),12,Muted),Dock.Right);
         header.Put(Label("選択した歌声",13,Ink,true));
-        var styles=this.Put(new UniformGrid{Columns=5,Height=32,Margin=new(0,6,0,1)});
-        choices=new VocalDelivery?[]{null,VocalDelivery.Soft,VocalDelivery.Natural,VocalDelivery.Strong,VocalDelivery.Straight}
+        var styles=this.Put(new UniformGrid{Columns=7,Height=32,Margin=new(0,6,0,1)});
+        choices=new VocalDelivery?[]{null,VocalDelivery.Soft,VocalDelivery.Natural,VocalDelivery.Strong,VocalDelivery.Whisper,VocalDelivery.Emotional,VocalDelivery.Straight}
             .Select(d=>(d,styles.Put(Btn(Label(d?.Label??"元の歌い方",12,Ink,true),()=>Choose(d),
                 d?.Hint??"元の歌い方と自動調声の強さを保ちます。",double.NaN,30,Edge),margin:1))).ToArray();
         var guide=this.Put(new DockPanel{Height=28,Margin=new(1,3,1,0)});
@@ -168,7 +168,10 @@ internal sealed partial class DeliveryEditor
         if(listening==null){
             info.Text=!Valid?"自動調声は 0 ～ 150%、声量は 20 ～ 150% で指定してください。":
                 lane.Count>0?$"手描きの {lane.Count} 音は下の声量設定より優先します。右ドラッグで個別に解除できます。":
-                changes?"適用する前に歌声だけを聴き比べられます。":"歌い方を選ぶか、グラフをドラッグして声量を調整してください。";
+                changes?selected?.Style switch{
+                    VoiceStyle.Whisper=>"母音に息を混ぜます。自動調声の強さで息の量を調整できます。",
+                    VoiceStyle.Emotional=>"声を膨らませ、長く伸ばす音にビブラートを添えます。",
+                    _=>"適用する前に歌声だけを聴き比べられます。"}:"歌い方を選ぶか、グラフをドラッグして声量を調整してください。";
             info.Foreground=B(Valid?Muted:Hot);
         }
     }

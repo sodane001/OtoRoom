@@ -82,6 +82,7 @@ public partial class Studio
         }
     }
     static string StyleName(VoiceStyle style)=>style switch{
+        VoiceStyle.Whisper=>"ささやく",VoiceStyle.Emotional=>"感情を込めて",
         VoiceStyle.Soft=>"やわらか",VoiceStyle.Strong=>"はっきり",VoiceStyle.Manual=>"オフ",_=>"自然"
     };
     // Long imports and voice switches can involve hundreds of WAV files.
@@ -150,7 +151,8 @@ public partial class Studio
         }
         foreach(var (style,detail) in new[]{
             (VoiceStyle.Natural,"なめらかな音のつながり"),(VoiceStyle.Soft,"やさしい歌い出し"),
-            (VoiceStyle.Strong,"くっきりしたアクセント"),(VoiceStyle.Manual,"手動の調整だけを使う")})
+            (VoiceStyle.Strong,"くっきりしたアクセント"),(VoiceStyle.Whisper,"息を含んだやさしい声"),
+            (VoiceStyle.Emotional,"声の膨らみと余韻"),(VoiceStyle.Manual,"手動の調整だけを使う")})
             Option(StyleName(style),detail,Item.VoiceStyle==style,()=>
                 SetVoiceStyle(style,style!=VoiceStyle.Manual&&Item.Expression==0?100:Item.Expression));
         m.Items.Add(new Separator());

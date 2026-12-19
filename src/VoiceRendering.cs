@@ -62,8 +62,8 @@ internal sealed partial class VocalTake
     static extern int AnalyzeVoice([In]float[] pcm,int count,[Out]float[] packed,int capacity,int fft);
     [DllImport(Native,CallingConvention=CallingConvention.Cdecl,ExactSpelling=true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory|DllImportSearchPath.System32)]
-    static extern int RenderVoice([In]float[] packed,int sourceCount,int fft,[In]double[] positions,
-        [In]double[] hz,int frames,[Out]float[] pcm,int count);
+    static extern int RenderExpressiveVoice([In]float[] packed,int sourceCount,int fft,[In]double[] positions,
+        [In]double[] hz,int frames,[Out]float[] pcm,int count,[In]double[]? air);
 
     static readonly VoiceCache<TakeKey,VocalTake> takes=new(144*1024*1024,t=>4*(t.wave.Length+t.packed.Length));
     static readonly VoiceCache<RenderKey,(float[] Wave,VocalOnset Onset)> clips=new(72*1024*1024,t=>4*t.Wave.Length);
@@ -147,6 +147,7 @@ internal sealed partial class VocalTake
         }else{
             int rows=(int)Ceiling(count/Step)+1;
             double[] source=new double[rows],hz=new double[rows];
+            var air=curve.HasAir?new double[rows]:null;
             double body=Max(1,total-lead);
             double fixedLength=Max(0,fixedAt-Pre);
             double transition=Min(fixedLength,body*.68);
@@ -168,10 +169,12 @@ internal sealed partial class VocalTake
                 if(key.Sustain||key.Take.InitialLead>=0&&curve.OpenVowel)
                     position=heldFrom+(tail-heldFrom)*Clamp(age/total,0,1);
                 source[j]=position/Step;
-                hz[j]=curve.Hertz((age-key.Early)/Rate,key.Joined);
+                double time=(age-key.Early)/Rate;
+                hz[j]=curve.Hertz(time,key.Joined);
+                if(air!=null)air[j]=curve.Air(time);
             }
-            if(!(key.Outgoing is {} previous&&Bridge(previous,source,hz,output,key.Early))&&
-                !Synthesize(packed,frames,source,hz,output))
+            if(!(key.Outgoing is {} previous&&Bridge(previous,source,hz,output,key.Early,air))&&
+                !Synthesize(packed,frames,source,hz,output,air))
                 throw new InvalidDataException("歌声を合成できませんでした。");
         }
         // Normalize the source before expression. Otherwise an intentionally

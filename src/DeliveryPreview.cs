@@ -15,7 +15,7 @@ public partial class Studio
         if(chosen.Length==0||loading!=null||rendering!=null||VstBusy)return;
         long initial=revision;
         var editor=new DeliveryEditor(this,chosen,testing);
-        var dialog=Dialog("選択調声　｜　歌い方を聴き比べる",editor,588);
+        var dialog=Dialog("選択調声　｜　歌い方を聴き比べる",editor,686);
         var ok=(Button)((StackPanel)((StackPanel)dialog.Content).Children[1]).Children[1];
         ok.Content=Label("適用",13,Dark,true);ok.IsEnabled=false;
         editor.CanApply=valid=>ok.IsEnabled=valid;

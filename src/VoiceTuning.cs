@@ -1,7 +1,7 @@
 using static System.Math;
 namespace OtoRoom;
 
-public enum VoiceStyle { Natural, Soft, Strong, Manual }
+public enum VoiceStyle { Natural, Soft, Strong, Manual, Whisper, Emotional }
 
 public sealed partial class MusicItem
 {
@@ -69,8 +69,8 @@ internal readonly partial record struct VoiceCurve(int Pitch,int Detune,int Slid
     double VowelStart=>LeadFrames/Rate;
     double Body=>Max(.001,Length-VowelStart);
     double TimeWeight(int frames)=>frames<=0?1:.49+.51*Ease((frames/Rate-.07)/.23);
-    internal double Speed=>Tune.RateTenths*.1??(Style switch{VoiceStyle.Soft=>4.85,VoiceStyle.Strong=>5.8,_=>5.3});
-    double Color=>Style==VoiceStyle.Soft?.79:Style==VoiceStyle.Strong?1.18:1;
+    internal double Speed=>Tune.RateTenths*.1??(Style switch{VoiceStyle.Whisper=>4.6,VoiceStyle.Emotional=>5.48,VoiceStyle.Soft=>4.85,VoiceStyle.Strong=>5.8,_=>5.3});
+    double Color=>Style switch{VoiceStyle.Whisper=>.43,VoiceStyle.Emotional=>1.23,VoiceStyle.Soft=>.79,VoiceStyle.Strong=>1.18,_=>1};
     internal double Scoop{
         get{
             if(Slide!=0)return Slide;
@@ -92,12 +92,12 @@ internal readonly partial record struct VoiceCurve(int Pitch,int Detune,int Slid
     }
     internal double Release=>Tune.Fall??(Breath?0:EndsPhrase||Stops?(Stops?-4:Phrased?-(17+13*Ease(Body/.56)):-12)*Auto*Ease((Body-.14)/.24):
         Clamp(Next*(HoldNext?.043:.028),-11,11)*Auto*Ease(Body/.215)*TimeWeight(ToFrames));
-    internal double SlideSeconds=>Tune.AttackMs*.001??Min(Body*(Held?.19:.285),Style==VoiceStyle.Soft?.113:Style==VoiceStyle.Strong?.069:.092);
+    internal double SlideSeconds=>Tune.AttackMs*.001??Min(Body*(Held?.19:.285),Style switch{VoiceStyle.Whisper=>.121,VoiceStyle.Emotional=>.119,VoiceStyle.Soft=>.113,VoiceStyle.Strong=>.069,_=>.092});
     internal double GlideSeconds{
         get{
             if(Previous==int.MinValue)return 0;
             double room=JoinFrames>0?JoinFrames/Rate:.08;
-            double speed=Style==VoiceStyle.Soft?1.13:Style==VoiceStyle.Strong?.83:1;
+            double speed=Style switch{VoiceStyle.Whisper=>1.17,VoiceStyle.Emotional=>1.12,VoiceStyle.Soft=>1.13,VoiceStyle.Strong=>.83,_=>1};
             double glide=(.022+Min(1,Abs(Previous-Detune)/540.0)*.034)*speed;
             double limit=Min(room,Min(.077,Length*.33));
             if(Auto>0&&Slide==0){

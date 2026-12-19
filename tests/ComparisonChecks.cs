@@ -23,6 +23,15 @@ static partial class Studio14Checks
                     Press(Named(dialog,"元のまま"));
                     Require(!ok.IsEnabled&&!s.DeliverySelection().Any(editor.Pronounce),"keep original vowel settings");
                     Press(Named(dialog,"つなぐ　くう → くー"));
+                    foreach(var style in new[]{VocalDelivery.Whisper,VocalDelivery.Emotional}){
+                        Press(Named(dialog,style.Label));dialog.UpdateLayout();
+                        Require(ok.IsEnabled&&editor.Plan.Values.All(v=>v==style),"draft "+style.Style);
+                        Require(prior.All(p=>p.Key.Delivery==p.Value),"no early change to "+style.Style);
+                        if(!commit){
+                            var image=(FrameworkElement)System.Windows.Media.VisualTreeHelper.GetChild(dialog,0);
+                            Smoke.Png(image,(int)image.ActualWidth,(int)image.ActualHeight,Folder+style.Style+".png");
+                        }
+                    }
                     Press(Named(dialog,"力強く"));
                     Require(ok.IsEnabled&&editor.Plan.Values.All(v=>v==VocalDelivery.Strong),"strong draft");
                     Press(Named(dialog,"だんだん弱く"));

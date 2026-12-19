@@ -311,7 +311,7 @@ static class VoiceEngine14Checks
         }
         Check(worst<1.18,$"opposing power and velocity changes avoid a swell ({worst:F2}x)");
         a.Velocity=b.Velocity=94;a.Delivery=b.Delivery=null;
-        foreach(var style in new[]{VocalDelivery.Soft,VocalDelivery.Natural,VocalDelivery.Strong}){
+        foreach(var style in new[]{VocalDelivery.Soft,VocalDelivery.Natural,VocalDelivery.Strong,VocalDelivery.Whisper,VocalDelivery.Emotional}){
             b.Delivery=style;
             var wave=Play(new VocalLine(item,song.Frame));
             Check(wave.Take((at-VocalTake.Ms(120))*2).SequenceEqual(data.Take((at-VocalTake.Ms(120))*2)),
@@ -321,6 +321,22 @@ static class VoiceEngine14Checks
             b.Delivery=delivery;var x=Play(new VocalLine(item,song.Frame));
             return x.Skip((at+VocalTake.Ms(70))*2).Take(Fs/2).Average(v=>v*v);
         }
+        b.Delivery=VocalDelivery.Whisper;
+        var whisper=new VocalLine(item,song.Frame);var wc=whisper.Curves[b].Curve;
+        var whispered=Play(whisper);
+        Check(wc.Air(-.2)==0&&wc.Air(.1)>.75&&whispered.All(float.IsFinite)&&
+            whispered.SequenceEqual(Play(new VocalLine(item,song.Frame))),"whisper starts at the incoming vowel and is repeatable");
+        Check((wc with{Strength=0}).Air(.1)==0&&(wc with{Strength=50}).Air(.1)<wc.Air(.1),
+            "whisper amount follows local strength");
+        a.Delivery=VocalDelivery.Whisper;b.Delivery=VocalDelivery.Natural;
+        var resumed=new VocalLine(item,song.Frame).Curves[b].Curve;
+        Check(resumed.Air(-.2)>.75&&resumed.Air(0)==0&&resumed.Air(.15)==0,
+            "a whispered VCV tail returns to voiced singing by the next beat");
+        a.Delivery=null;
+        var ec=wc with{Duration=Fs,Style=VoiceStyle.Emotional,Phrase=new(0,Fs,true,0,0,1,false,false),LocalPower=100};
+        var nc=ec with{Style=VoiceStyle.Natural};
+        Check(ec.Depth>nc.Depth&&ec.Level(.45)>nc.Level(.45)&&ec.Level(.92)<nc.Level(.92)&&!ec.HasAir,
+            "emotional long note swells, releases and grows vibrato");
         var quiet=Energy(VocalDelivery.Soft);var normal=Energy(VocalDelivery.Natural);var strong=Energy(VocalDelivery.Strong);
         Check(quiet<normal*.86&&normal<strong*.9,"selected strong and soft directions change the actual sung vowel");
         b.Delivery=VocalDelivery.Straight;

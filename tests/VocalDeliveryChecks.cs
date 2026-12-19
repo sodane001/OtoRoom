@@ -39,7 +39,18 @@ static partial class Studio14Checks
         Pick(A()[1],A()[3],A()[8],B()[0]);
         Check(button.IsEnabled&&s.NoteMenu().Items[0] is MenuItem {Header:"選択調声　3 音"}&&
             s.VoiceStyleMenu().Items[0] is MenuItem {Header:"選択調声　3 音"},"the roll context menu and automatic tuning both expose the selected voices");
-        var hand=A()[1].Tune;Direction("力強く");
+        var hand=A()[1].Tune;
+        foreach(var style in new[]{VocalDelivery.Whisper,VocalDelivery.Emotional}){
+            Direction(style.Label);
+            Check(A()[1].Delivery==style&&A()[3].Delivery==style&&B()[0].Delivery==style&&
+                A().Concat(B()).Count(n=>n.Delivery!=null)==3&&A()[1].Tune==hand&&A()[1].Vibrato==21,
+                "selection and manual edits preserved for "+style.Style);
+            Check(s.DeliveryMenu().Items.OfType<MenuItem>().Single(v=>v.IsChecked).Header.ToString()==style.Label,
+                "menu reflects "+style.Style);
+            s.Undo();
+            Check(A().Concat(B()).All(n=>n.Delivery==null)&&s.DeliverySelection().Length==3,"undo "+style.Style);
+        }
+        Direction("力強く");
         Check(A()[1].Delivery==VocalDelivery.Strong&&A()[3].Delivery==B()[0].Delivery&&
              A().Concat(B()).Count(n=>n.Delivery!=null)==3,"a selection across two items changes exactly three sung notes");
         Check(s.Item.VoiceStyle==VoiceStyle.Manual&&Curve(A()[1]).Auto>1&&Curve(A()[1]).Phrase.Active&&Curve(A()[2]).Auto==0,

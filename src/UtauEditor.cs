@@ -42,7 +42,7 @@ public partial class Studio
         var files=Row();
         files.Put(Btn("全選択",()=>SelectAllVocals(false),"この歌声アイテムの全ノートを選択",64,25,Edge),margin:2);
         files.Put(HintFor(Btn("歌詞一括",OpenBatchLyrics,"選択範囲・アイテム・同じトラックの歌声を一括変更",74,25,"#593E54"),"lyricBatch"),margin:2);
-        deliveryButton=HintFor(Btn("選択調声 ▾",OpenDeliveryMenu,"選択した歌声だけを力強く、弱く、または少しずつ変化させます",96,25,"#28514D"),"delivery");
+        deliveryButton=HintFor(Btn("選択調声 ▾",OpenDeliveryMenu,"選択した音符だけを「ささやく」「感情を込めて」などの歌い方に変更します",96,25,"#28514D"),"delivery");
         files.Put(deliveryButton,margin:2);
         files.Put(Divider());
         files.Put(HintFor(Btn(Pair("\uE8E5","音源を読み込む…",Accent,12),RegisterVoice,

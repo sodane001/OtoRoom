@@ -104,7 +104,7 @@ internal readonly partial record struct VoiceCurve
             if(!Continuous)return VowelStart+Min(.49,Body*(Held?.40:EndsPhrase?.52:.59));
             if(VibratoAnchor is {} held)return held.Onset;
             double lead=Phrase.Lead/(double)Synth.Rate;
-            double delay=Style switch{VoiceStyle.Soft=>.58,VoiceStyle.Strong=>.39,_=>.49};
+            double delay=Style switch{VoiceStyle.Emotional=>.405,VoiceStyle.Whisper=>.69,VoiceStyle.Soft=>.58,VoiceStyle.Strong=>.39,_=>.49};
             return lead+Min(delay,Max(.001,Phrase.Duration-lead)*(Phrase.Cadence?.47:.56));
         }
     }
@@ -116,7 +116,8 @@ internal readonly partial record struct VoiceCurve
             double body=Continuous?GestureSpan-Phrase.Lead/(double)Synth.Rate:Body;
             double amount=Continuous?(Phrase.Cadence?23:18)*(1+.2*Phrase.Accent):
                 EndsPhrase?21:Held?17:15;
-            return Auto*Color*amount*Ease((body-.34)/.38)*
+            double growth=Style==VoiceStyle.Emotional?Ease((body-.26)/.34):Ease((body-.34)/.38);
+            return Auto*Color*amount*growth*
                 (Tune.StartPercent.HasValue?1:Ease((GestureSpan-Onset)*Speed/1.26));
         }
     }
@@ -135,6 +136,10 @@ internal readonly partial record struct VoiceCurve
             // Integrate the change in rate. Modulating frequency by multiplying
             // it by elapsed time would accelerate out of control on long notes.
             angle+=.16*Sin(Tau*.71*dt+Phrase.Index*.6)-.59*(1-Exp(-dt/.24));
+            // Grow the vibrato after a sustained vowel has settled. Keep
+            // explicit vibrato controls independent of this automatic curve.
+            if(Style==VoiceStyle.Emotional)depth*=.70+.44*Ease(dt/Min(.46,span*.62));
+            else if(Style==VoiceStyle.Natural)depth*=.83+.17*Ease(dt/Min(.36,span*.53));
             depth*=.91+.085*Sin(Tau*.83*dt+.8)+.055*Sin(Tau*1.27*dt+.31*Phrase.Index);
         }
         return depth*attack*release*Sin(angle);
@@ -174,7 +179,13 @@ internal readonly partial record struct VoiceCurve
             trend*(5.6+2*Phrase.Accent)*Ease(age/Min(.115,duration*.3))*(1-Ease((age-.095)/.19));
         double contour=Slide!=0||Tune.NoScoop||Tune.Fall.HasValue?0:
             Min(1.2,Auto)*BreathShape(sustain,true);
-        return scale*(drift+arch*Ease((1-s)*5))+contour;
+        double lift=0;
+        if(Style==VoiceStyle.Emotional&&Slide==0&&!Tune.NoScoop&&!Tune.Fall.HasValue){
+            double phase=Clamp(sustain/Phrase.Duration,0,1);
+            lift=(10+3*Phrase.Accent)*Sin(PI*phase)*Ease((Phrase.Duration-.17)/.34);
+            if(Phrase.Cadence)lift-=13*Ease((phase-.72)/.28);
+        }
+        return scale*(drift+arch*Ease((1-s)*5)+lift)+contour;
     }
     // Keep the outgoing vowel at the written velocity until the new
     // articulation. Very short notes never borrow more than their pre-roll.
@@ -190,15 +201,16 @@ internal readonly partial record struct VoiceCurve
         if(!Phrased)return power;
         double t=Clamp(seconds,0,Length),age=Phrase.Age+t;
         double body=Max(.001,Phrase.Duration),u=age/body;
-        double attack=Style switch{VoiceStyle.Soft=>.10,VoiceStyle.Strong=>.038,_=>.064};
-        double stress=Style switch{VoiceStyle.Soft=>.13,VoiceStyle.Strong=>.285,_=>.203};
-        double opening=Style switch{VoiceStyle.Soft=>-.19,VoiceStyle.Strong=>.064,_=>-.064};
+        double attack=Style switch{VoiceStyle.Whisper=>.126,VoiceStyle.Emotional=>.096,VoiceStyle.Soft=>.10,VoiceStyle.Strong=>.038,_=>.064};
+        double stress=Style switch{VoiceStyle.Whisper=>.104,VoiceStyle.Emotional=>.296,VoiceStyle.Soft=>.13,VoiceStyle.Strong=>.285,_=>.203};
+        double opening=Style switch{VoiceStyle.Whisper=>-.165,VoiceStyle.Emotional=>-.118,VoiceStyle.Soft=>-.19,VoiceStyle.Strong=>.064,_=>-.064};
         double accent=Phrase.Accent;
         double shape=accent*stress+opening*(1-Ease(age/Min(body*.32,attack)))+BreathShape(age,false);
         if(Phrase.Rearticulate)
             shape-=.26*Ease(body/.19)*(1-Ease(age/Min(body*.30,.064)));
         if(Phrase.RepeatedVowel)
             shape-=(Style==VoiceStyle.Strong?.31:Style==VoiceStyle.Soft?.12:.21)*Ease(body/.136)*(1-Ease(age/Min(body*.17,.036)));
+        shape+=Swell(age,body);
         shape+=(.051+accent*.078)*Sin(PI*Clamp(u,0,1));
         shape+=.015*Sin(Tau*1.29*age+.25*Phrase.Index)*Ease(age/.19);
         if(Phrase.Cadence)shape-=(.12+.14*Ease(body/.56))*Ease((u-.64)/.36);
@@ -214,13 +226,13 @@ internal readonly partial record struct VoiceCurve
             double color=tail.Prior.Brightness(before);
             return color+(Brightness(ShapedLevel(0))-color)*Ease(1+seconds/JoinLevelSeconds);
         }
-        double shade=Style switch{VoiceStyle.Soft=>-.22,VoiceStyle.Strong=>.025,_=>-.092};
+        double shade=Style switch{VoiceStyle.Whisper=>-.045,VoiceStyle.Emotional=>-.078,VoiceStyle.Soft=>-.22,VoiceStyle.Strong=>.025,_=>-.092};
         return Clamp(shade*Auto+1.05*(effort-1),-.42,.068);
     }
     internal int ReleaseFrames(int baseline)
     {
         if(!Phrased||!EndsPhrase)return baseline;
-        double time=Style switch{VoiceStyle.Strong=>.054,VoiceStyle.Soft=>.116,_=>.083};
+        double time=Style switch{VoiceStyle.Whisper=>.144,VoiceStyle.Emotional=>.112,VoiceStyle.Strong=>.054,VoiceStyle.Soft=>.116,_=>.083};
         return Max(baseline,(int)Round(Synth.Rate*Min(time,Body*.225)*Ease(Auto)));
     }
 }

@@ -313,8 +313,8 @@ extern "C" __declspec(dllexport) int AnalyzeVoice(const float* pcm,int count,
     }catch(...){return 0;}
 }
 
-extern "C" __declspec(dllexport) int RenderVoice(const float* packed,int sourceCount,int fft,
-    const double* positions,const double* hz,int frames,float* pcm,int count) noexcept {
+extern "C" __declspec(dllexport) int RenderExpressiveVoice(const float* packed,int sourceCount,int fft,
+    const double* positions,const double* hz,int frames,float* pcm,int count,const double* air) noexcept {
     if(!packed||!positions||!hz||!pcm||!fftValid(fft)||sourceCount<2||sourceCount>3010||
        count<1||count>Rate*16||frames<2||frames>3210||frames*FrameMs*Rate<count*1000)return 0;
     try{
@@ -329,14 +329,33 @@ extern "C" __declspec(dllexport) int RenderVoice(const float* packed,int sourceC
             const float* b=a+stride;
             if((mix<.5?a:b)[0]>0)
                 f0[i]=std::clamp(hz[i],std::max(40.,double(Rate)/fft+2.),1900.);
+            // Redistribute periodic energy within the original voice envelope.
+            // The lowest partials retain the sung melody. Unvoiced consonants
+            // and silence already have their own excitation and stay untouched.
+            double amount=air&&f0[i]>0?std::clamp(air[i],0.,1.):0.;
             for(int k=0;k<bins;k++){
                 int s=1+k,r=1+bins+k;
                 power.rows[i][k]=a[s]+mix*(b[s]-a[s]);
-                ap.rows[i][k]=a[r]+mix*(b[r]-a[r]);
+                double q=a[r]+mix*(b[r]-a[r]);
+                if(amount>0){
+                    double f=double(k)*Rate/fft;
+                    double upper=f*f/(f*f+670.*670.);
+                    double share=amount*(.83+.167*upper);
+                    // A whisper has less chest resonance. Roll off the low
+                    // band progressively without brightening sibilants.
+                    power.rows[i][k]*=1.-amount*.64*(1.-upper);
+                    q=std::sqrt(q*q+(1.-q*q)*share);
+                }
+                ap.rows[i][k]=q;
             }
         }
         Synthesis(f0.data(),frames,power.rows.data(),ap.rows.data(),fft,FrameMs,Rate,count,wave.data());
         for(int i=0;i<count;i++)pcm[i]=std::isfinite(wave[i])?float(std::clamp(wave[i],-4.,4.)):0.f;
         return 1;
     }catch(...){return 0;}
+}
+
+extern "C" __declspec(dllexport) int RenderVoice(const float* packed,int sourceCount,int fft,
+    const double* positions,const double* hz,int frames,float* pcm,int count) noexcept {
+    return RenderExpressiveVoice(packed,sourceCount,fft,positions,hz,frames,pcm,count,nullptr);
 }

@@ -8,10 +8,10 @@ internal sealed partial class VocalTake
     const int Window=12*Rate;
     internal const int Capacity=3*Window;
     internal static double Age(double sample,int extra)=>sample<Capacity/2?sample:sample+extra;
-    bool Synthesize(float[] parameters,int rows,double[] source,double[] pitch,float[] output)
+    bool Synthesize(float[] parameters,int rows,double[] source,double[] pitch,float[] output,double[]? air)
     {
         int count=output.Length;
-        if(count<=Window)return RenderVoice(parameters,rows,fft,source,pitch,source.Length,output,count)==1;
+        if(count<=Window)return RenderExpressiveVoice(parameters,rows,fft,source,pitch,source.Length,output,count,air)==1;
         // The final window must have enough room to settle. Align block
         // boundaries to analysis frames and include the previous overlap.
         int parts=(int)Ceiling(count/(11.0*Rate));
@@ -22,7 +22,7 @@ internal sealed partial class VocalTake
             int length=j==parts-1?count-offset:stride+overlap;
             int at=(int)(offset/Step),n=1+(int)Ceiling(length/Step);
             var wave=new float[length];
-            if(RenderVoice(parameters,rows,fft,source[at..(at+n)],pitch[at..(at+n)],n,wave,length)!=1)return false;
+            if(RenderExpressiveVoice(parameters,rows,fft,source[at..(at+n)],pitch[at..(at+n)],n,wave,length,air?[at..(at+n)])!=1)return false;
             if(j==0){wave.CopyTo(output,0);continue;}
             int aligned=VocalSustain.Stitch(output,offset,wave,0,pitch[at+5]);
             Array.Copy(wave,aligned,output,offset+aligned,length-aligned);

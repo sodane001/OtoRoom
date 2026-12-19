@@ -54,7 +54,8 @@ internal sealed class DynamicsLane:FrameworkElement
     {
         if(focus>=0){
             var note=notes[focus];
-            Hint?.Invoke($"{focus+1} / {notes.Length}　{Level(focus)}%　{note.Lyric??"あ"}");
+            var style=plan.GetValueOrDefault(note)?.Label;
+            Hint?.Invoke($"{focus+1} / {notes.Length}　{Level(focus)}%　{note.Lyric??"あ"}"+(style==null?"":"　"+style));
         }else Hint?.Invoke(notes.Length>Visible?$"{first+1} ～ {first+Visible} / {notes.Length} 音　ホイールで移動":
             drawing.Count==0?"棒をドラッグで声量を調整":$"手描き {drawing.Count} 音を優先");
     }
@@ -163,7 +164,9 @@ internal sealed class DynamicsLane:FrameworkElement
             var n=notes[i];
             int value=Level(i);
             double at=X(i),width=Max(1,Step-2),top=Y(value);
-            string color=value>102?"#F7AA72":value<98?"#80B8FF":Accent;
+            string color=plan.GetValueOrDefault(n)?.Style switch{
+                VoiceStyle.Whisper=>"#69D6E5",VoiceStyle.Emotional=>"#FF91B7",
+                _=>value>102?"#F7AA72":value<98?"#80B8FF":Accent};
             if(focus==i)d.Rect("#33434A",at,0,width,h);
             d.Rect(Alpha(color,focus==i?"94":"65"),at,top,width,h-Bottom-top);
             d.Rect(color,at,top,width,2);

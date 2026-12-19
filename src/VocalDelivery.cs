@@ -7,13 +7,15 @@ public sealed record VocalDelivery(VoiceStyle? Style=null,int? Strength=null,int
 {
     internal bool Valid()=>(Style==null||Enum.IsDefined(Style.Value))&&Strength is null or >=0 and <=150&&Power is >=20 and <=150;
     internal static readonly VocalDelivery Strong=new(VoiceStyle.Strong,118,120),
+        Whisper=new(VoiceStyle.Whisper,100,78),Emotional=new(VoiceStyle.Emotional,108,104),
         Soft=new(VoiceStyle.Soft,85,72),Natural=new(VoiceStyle.Natural,100),Straight=new(VoiceStyle.Manual);
     internal string Label=>Style switch{
+        VoiceStyle.Whisper=>"ささやく",VoiceStyle.Emotional=>"感情を込めて",
         VoiceStyle.Strong=>"力強く",VoiceStyle.Soft=>"弱く",VoiceStyle.Natural=>"自然に",VoiceStyle.Manual=>"自動調声オフ",_=>"アイテムの歌い方"};
     internal string Hint=>Label+(Style!=VoiceStyle.Manual&&Strength!=null?$"　調声 {Strength}%":"")+$"　声量 {Power}%";
-    internal string Color=>Power>100?"#D1530F":Power<100?"#2657C9":Style switch{
+    internal string Color=>Style==VoiceStyle.Whisper?"#167482":Style==VoiceStyle.Emotional?"#B53969":Power>100?"#D1530F":Power<100?"#2657C9":Style switch{
         VoiceStyle.Strong=>"#D1530F",VoiceStyle.Soft=>"#2657C9",VoiceStyle.Manual=>"#665780",_=>"#087451"};
-    internal string Mark=>Power>100?"強":Power<100?"弱":Style switch{
+    internal string Mark=>Style==VoiceStyle.Whisper?"囁":Style==VoiceStyle.Emotional?"情":Power>100?"強":Power<100?"弱":Style switch{
         VoiceStyle.Strong=>"強",VoiceStyle.Soft=>"弱",VoiceStyle.Manual=>"切",_=>"自"};
 }
 
@@ -124,6 +126,8 @@ public partial class Studio
             ("力強く","強い発音・声量 120%",()=>_=ApplyDelivery(_=>VocalDelivery.Strong)),
             ("弱く","柔らかな発音・声量 72%",()=>_=ApplyDelivery(_=>VocalDelivery.Soft)),
             ("自然に","標準の発音・声量 100%",()=>_=ApplyDelivery(_=>VocalDelivery.Natural)),
+            ("ささやく","息を含んだ声・声量 78%",()=>_=ApplyDelivery(_=>VocalDelivery.Whisper)),
+            ("感情を込めて","抑揚と余韻・声量 104%",()=>_=ApplyDelivery(_=>VocalDelivery.Emotional)),
             ("自動調声オフ","手動の値で歌う",()=>_=ApplyDelivery(_=>VocalDelivery.Straight)),
             ("-","",null),
             ("だんだん強く","声量 75 → 125%",ramp?()=>_=RampDelivery(true):null),
@@ -133,7 +137,7 @@ public partial class Studio
             ("-","",null),("調整して聴き比べ…","変更前・変更後",OpenDeliveryEditor),
             ("歌声だけを試聴",ShortcutText("voiceSolo"),PlayVoiceSelection));
         int i=1;
-        foreach(var d in new[]{VocalDelivery.Strong,VocalDelivery.Soft,VocalDelivery.Natural,VocalDelivery.Straight}){
+        foreach(var d in new[]{VocalDelivery.Strong,VocalDelivery.Soft,VocalDelivery.Natural,VocalDelivery.Whisper,VocalDelivery.Emotional,VocalDelivery.Straight}){
             var option=(MenuItem)menu.Items[i++];
             option.IsChecked=selection.All(n=>n.Delivery==d);
         }
