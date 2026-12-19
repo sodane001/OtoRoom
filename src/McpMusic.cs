@@ -116,8 +116,26 @@ public partial class Studio
         int at=a.Int("tick",original==null?-1:n.Tick,0,Limit-1);
         n.Tick=at;n.Pitch=a.Int("pitch",original==null?-1:n.Pitch,0,127);n.Length=a.Int("length",n.Length,1,Limit-at);
         n.Velocity=a.Int("velocity",n.Velocity,1,127);n.Flat=a.Flag("flat",n.Flat);
+        if(a.Flag("resetTuning"))n.ClearTuning();
         n.Detune=a.Int("detune",n.Detune,-1200,1200);n.Slide=a.Int("slide",n.Slide,-1200,1200);
         n.Vibrato=a.Int("vibrato",n.Vibrato,0,200);if(a.ContainsKey("lyric"))n.Lyric=a.Str("lyric");
+        var tune=n.Tune;
+        if(a.ContainsKey("vibrato"))tune=tune with{Straight=n.Vibrato==0};
+        if(a.ContainsKey("slide"))tune=tune with{NoScoop=n.Slide==0};
+        if(a.ContainsKey("fall"))tune=tune with{Fall=a.Int("fall",0,-1200,1200)};
+        if(a.ContainsKey("rateTenths"))tune=tune with{RateTenths=a.Int("rateTenths",53,20,120)};
+        if(a.ContainsKey("vibratoStart"))tune=tune with{StartPercent=a.Int("vibratoStart",35,0,100)};
+        if(a.ContainsKey("attackMs"))tune=tune with{AttackMs=a.Int("attackMs",100,10,500)};
+        if(a.ContainsKey("pitchPoints")){
+            var path=a["pitchPoints"]?.AsArray()??throw new ArgumentException("pitchPoints is required");
+            Require(path.Count<=PitchEnvelope.MaxPoints,"Too many pitch points");
+            var points=path.Select(entry=>{
+                var pt=entry?.AsObject()??throw new ArgumentException("Expected pitch point");
+                return new PitchPoint(pt.Int("at",-1,0,1000),pt.Int("cents",-1201,-1200,1200));
+            }).ToArray();
+            tune=tune with{Pitch=points.Length==0?null:new PitchEnvelope(points)};
+        }
+        n.ApplyTuning(tune);
         return n;
     }
     void McpNotes(string op,JsonObject a)
@@ -146,7 +164,7 @@ public partial class Studio
         }else if(op=="select"||a.ContainsKey("from")||a.ContainsKey("to")){
             int from=a.Int("from",0,0,Limit),until=a.Int("to",Limit,from,Limit);
             list.UnionWith(notes.Where(n=>n.Tick>=from&&n.Tick<until));
-        }else list.UnionWith(Selected);
+        }else list.UnionWith(notes.Where(Selected.Contains));
         if(op=="select"){Selected=list;ItemFocus=false;UpdateSelection();return;}
         Require(list.Count>0,"Select notes or specify indices first");
         int delta=a.Int("delta",0,-Limit,Limit),value=a.Int("value",DefaultVel,1,127);

@@ -88,6 +88,7 @@ public partial class Studio
     ContextMenu ItemPicker()
     {
         var menu=new ContextMenu();
+        if(Current.Items.Count>1)AddRollScope(menu);
         foreach(var (part,i) in Current.Items.Select((p,i)=>(p,i))){
             var row=new MenuItem{Header=$"{i+1:00}  {part.Title}",InputGestureText=ClipSelection==null&&Item==part?"✓":Position(part.From)};
             row.Click+=(_,_)=>SelectPart(Index,i);menu.Items.Add(row);

@@ -15,7 +15,7 @@ public sealed class Partition
     public static Partition Leaf(params string[] ids)=>new(){Tabs=[..ids],Active=ids[0]};
     public static Partition Split(Partition a,Partition b,bool across,double ratio=.5)=>new(){A=a,B=b,Across=across,Ratio=ratio};
     public static Partition Default()=>Split(Split(Leaf("arrange","view"),Leaf("roll","score","mix","settings","utau","mcp","vocaloid"),false,.46),
-        Split(Leaf("track","sounds","actions","fxpanel"),Leaf("fx","media","vst"),false,.42),true,.73);
+        Split(Leaf("track","sounds","actions","fxpanel"),Leaf("fx","media","vst","tune"),false,.42),true,.73);
     public IEnumerable<string> Keys()=>A==null?Tabs:A.Keys().Concat(B!.Keys());
     public Partition? Find(string tab)=>A==null?(Tabs.Contains(tab)?this:null):A.Find(tab)??B!.Find(tab);
     public Partition? Remove(string id)
@@ -51,7 +51,7 @@ public sealed class FloatState
 public sealed class WorkspaceState
 {
     public Partition Root {get;set;}=Partition.Default();
-    public HashSet<string> Hidden {get;set;}=["settings","vst","fxpanel","utau","mcp","vocaloid"];
+    public HashSet<string> Hidden {get;set;}=["settings","vst","fxpanel","utau","mcp","vocaloid","tune"];
     public List<FloatState> Floating {get;set;}=[];
 }
 
@@ -308,14 +308,22 @@ public sealed class DockWorkspace:Grid
             }
             DragTab(tab,id,selected);
         }
-        row.SizeChanged+=(_,_)=>{
-            double available=row.ActualWidth;
+        // A StackPanel can report its unclipped width at compact window sizes.
+        // Use the actual header width so the active tab always has room.
+        title.SizeChanged+=(_,_)=>{
+            double available=title.ActualWidth-(tabs.Count>1?72:50);
             if(available<1)return;
             double cap=Math.Max(1,available/tabs.Count);
             foreach(Border tab in row.Children)
             {
                 tab.MaxWidth=cap;
-                if(tab.Child is StackPanel content)content.Children[0].Visibility=cap<80?Visibility.Collapsed:Visibility.Visible;
+                if(tab.Child is StackPanel content){
+                    content.Children[0].Visibility=cap<85?Visibility.Collapsed:Visibility.Visible;
+                    if(content.Children[1] is TextBlock text){
+                        text.FontSize=cap<72?11:12.5;
+                        text.Margin=cap<72?new(0,0,1,0):new(2,0,7,0);
+                    }
+                }
             }
         };
         if(tool.Actions.Children.Count!=0)
@@ -400,12 +408,12 @@ public sealed class DockWorkspace:Grid
         {
             var data=JsonSerializer.Deserialize<WorkspaceState>(File.ReadAllText(path))!;
             // Add tools introduced since 0.0.1 without disturbing existing splits or floating groups.
-            foreach(var (id,target) in new[]{("view","arrange"),("score","roll"),("actions","track"),("settings","roll"),("vst","fx"),("fxpanel","track"),("utau","roll"),("mcp","roll"),("vocaloid","roll")})
+            foreach(var (id,target) in new[]{("view","arrange"),("score","roll"),("actions","track"),("settings","roll"),("vst","fx"),("fxpanel","track"),("utau","roll"),("mcp","roll"),("vocaloid","roll"),("tune","fx")})
             {
                 if(data.Root.Find(id)!=null||data.Root.Find(target) is not Partition group)continue;
                 if(id=="score")group.Tabs.Insert(group.Tabs.IndexOf(target)+1,id);
                 else group.Tabs.Add(id);
-                if(id is "settings" or "vst" or "fxpanel" or "utau" or "mcp" or "vocaloid")data.Hidden.Add(id);
+                if(id is "settings" or "vst" or "fxpanel" or "utau" or "mcp" or "vocaloid" or "tune")data.Hidden.Add(id);
             }
             var away=data.Floating.SelectMany(f=>f.Tabs).Concat(data.Hidden).ToList();
             if(!data.Root.Valid()||!data.Root.Keys().Order().SequenceEqual(tools.Keys.Order())||

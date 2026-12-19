@@ -30,6 +30,25 @@ internal sealed class VocalLine
         }
     }
     readonly Event[] events;
+    readonly Dictionary<Note,Event> rendered=[];
+    VocalLine(Event[] slice)=>events=slice;
+
+    // Reuse the resolved takes, pitches and transitions of the actual song.
+    // An audition has independent playback cursors and no insert effects.
+    internal static VocalLine Audition(IEnumerable<(VocalLine Line,Note[] Notes)> parts,out int first,out int end)
+    {
+        var slice=new List<Event>();
+        foreach(var (line,notes) in parts){
+            foreach(var n in notes){
+                if(line.rendered.TryGetValue(n,out var item))slice.Add(item);
+                else if(line.Missing.Contains(n)||line.Warning!=null&&line.events.Length==0&&!VoiceCurve.Rest(n))
+                    throw new InvalidDataException(line.Warning??"原音を確認してください。");
+            }
+        }
+        if(slice.Count==0)throw new InvalidDataException("歌わせる音符を選択してください。");
+        first=slice.Min(e=>e.Start);end=slice.Max(e=>e.End);
+        return new(slice.OrderBy(e=>e.Start).ToArray());
+    }
     int next;
     readonly List<Event> active=[];
     public string? Warning {get;}
@@ -60,7 +79,7 @@ internal sealed class VocalLine
             if(VoiceCurve.Rest(n)){prior=null;prev="-";continue;}
             int at=clock(n.Tick),end=clock(n.End),duration=end-at;
             if(duration<=0)continue;
-            bool connected=VoiceCurve.Linked(prior,n);
+            bool connected=VoiceCurve.Linked(prior,n,clock);
             if(!connected)prev="-";
             TakeKey source;
             bool joined=false;
@@ -91,7 +110,17 @@ internal sealed class VocalLine
                 last.FadeOut=Max(1,last.End>start?last.End-start:Min(230,(last.End-last.Start)/3));
                 if(last.End>start)fadeIn=last.FadeOut;
             }
-            var curve=VoiceCurve.Create(item,n,prior,idx+1<notes.Length?notes[idx+1]:null,duration);
+            var curve=VoiceCurve.Create(item,n,prior,idx+1<notes.Length?notes[idx+1]:null,duration,clock);
+            if(joined&&prior!=null&&Curves.TryGetValue(prior,out var prevDetail)){
+                // The next sample already contains the preceding vowel. Start
+                // at the actual outgoing pitch, including a hand-drawn bend.
+                double age=(start+fadeIn*.5-clock(prior.Tick))/Rate;
+                double pitch=100*(prior.Pitch-n.Pitch)+prevDetail.Curve.Cents(age,prevDetail.Joined);
+                curve=curve with{
+                    Previous=(int)Round(pitch),JoinFrames=early,
+                    Tail=new VowelTail(prevDetail.Curve with{Tail=null},at-clock(prior.Tick))
+                };
+            }
             Curves[n]=(curve,early,joined);
             var clip=new Event{Start=start,End=end,FadeIn=fadeIn,FadeOut=Min(550,Max(1,len/4)),Gain=.77f*n.Velocity/127};
             jobs.Add((clip,new(source,curve,early,joined),n));
@@ -109,7 +138,8 @@ internal sealed class VocalLine
                 lock(missing){missing.Add(job.Note.Lyric??"あ");Missing.Add(job.Note);}
             }
         });
-        events=jobs.Select(j=>j.Sound).Where(e=>e.Wave.Length!=0).OrderBy(e=>e.Start).ToArray();
+        foreach(var job in jobs)if(job.Sound.Wave.Length>0)rendered[job.Note]=job.Sound;
+        events=rendered.Values.OrderBy(e=>e.Start).ToArray();
         Warning=problem??(missing.Count==0?null:"原音なし　"+string.Join("・",missing.Take(5))+"　｜　歌詞または音源を確認してください。");
     }
     public void Seek(int at)

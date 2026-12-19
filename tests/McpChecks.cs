@@ -94,6 +94,13 @@ static class McpChecks
             await Call("notes",new{action="add",notes=new[]{new{tick=24,pitch=66,length=72},new{tick=96,pitch=68,length=72}}});
             await Call("compose",new{action="lyrics",lyrics="み く"});
             Check(s.Item.Notes[1].Lyric=="く","MCP singing editor");
+            await Call("notes",new{action="edit",notes=new[]{new{index=1,slide=-20,fall=36,attackMs=107,vibrato=22,vibratoStart=49,rateTenths=57,pitchPoints=new[]{new{at=365,cents=32},new{at=815,cents=-37}}}}});
+            var tuned=(await Call("state",new{section="notes"}))["entries"][1];
+            Check(tuned["vibratoStart"].GetValue<int>()==49&&tuned["pitchPoints"][1]["cents"].GetValue<int>()==-37&&s.Item.Notes[1].Tune.RateTenths==57,"MCP reads back custom UTAU tuning");
+            await Call("notes",new{action="edit",notes=new[]{new{index=1,pitchPoints=new[]{new{at=500,cents=10},new{at=499,cents=10}}}}},true);
+            Check(s.Item.Notes[1].Tune.Pitch.Points.Count==2,"invalid point order does not change the song");
+            await Call("notes",new{action="edit",notes=new[]{new{index=1,resetTuning=true}}});
+            Check(s.Item.Notes[1].Tuning==null&&s.Item.Notes[1].Vibrato==0,"MCP clears tuning without touching lyrics");
             await Call("file",new{action="vocalMidi",name="VOCALOID.mid"});
             Check(MidiIO.Read(Path.Combine(folder,"VOCALOID.mid")).Tracks[0].Notes[1].Lyric=="く","MCP lyric MIDI handoff to VOCALOID7");
             await Call("file",new{action="vocalMidi",name="VOCALOID.mid"},true);

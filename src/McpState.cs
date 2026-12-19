@@ -70,7 +70,9 @@ public partial class Studio
                     .Concat(t.Clips.Select((c,i)=>new{clip=i,type="audio",name=c.Name,tags=c.Tags,tick=c.Tick,length=Song.Ticks(c.Frames),frames=c.Frames,@in=c.In,
                         gain=c.Gain,pan=c.Pan,mute=c.Mute,fadeIn=c.FadeIn,fadeOut=c.FadeOut,seconds=c.Seconds,format=c.Source.Type,sourceFrames=c.Source.Frames,effects=c.Effects.Count})));
             case "notes":return Page(a,m.Notes.Select((n,i)=>new{index=i,tick=n.Tick,pitch=n.Pitch,key=KeyName(n.Pitch,m.Drums),length=n.Length,velocity=n.Velocity,flat=n.Flat,
-                    lyric=n.Lyric,detune=n.Detune,vibrato=n.Vibrato,slide=n.Slide,selected=Selected.Contains(n)}));
+                    lyric=n.Lyric,detune=n.Detune,vibrato=n.Vibrato,slide=n.Slide,selected=Selected.Contains(n),
+                    vibratoStart=n.Tuning?.StartPercent,rateTenths=n.Tuning?.RateTenths,attackMs=n.Tuning?.AttackMs,fall=n.Tuning?.Fall,
+                    straight=n.Tune.Straight,noScoop=n.Tune.NoScoop,pitchPoints=n.Tuning?.Pitch?.Points.Select(p=>new{at=p.At,cents=p.Cents})}));
             case "effects":return Page(a,rack.Select(EffectData));
             case "parameters":{
                 var fx=a.ContainsKey("effect")?rack[a.Id("effect",rack.Count)]:m.Generator;

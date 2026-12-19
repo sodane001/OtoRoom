@@ -127,6 +127,7 @@ public partial class Studio
         Add("voiceRegister","UTAU 音源を読み込んで保存","",RegisterVoice);
         Add("voiceList","UTAU 保存済み音源を開く","",()=>OpenVoices());
         Add("voiceSolo","歌声だけを試聴・停止","Ctrl+Space",PlayVoiceSelection);
+        Add("voiceCompare","手動調声を外して比較試聴","Ctrl+Shift+Space",CompareVoiceSelection);
         Add("previousLyric","UTAU 前の歌詞へ","",()=>{if(Item.Vocal)NavigateLyric(-1);});
         Add("nextLyric","UTAU 次の歌詞へ","",()=>{if(Item.Vocal)NavigateLyric(1);});
         Add("ustIn","UST を読み込む","",ImportUst);
@@ -155,6 +156,7 @@ public partial class Studio
         Add("vocaloid","VOCALOID7 Editor ウィンドウ","",()=>Workspace.Activate("vocaloid"));
         Add("mcp","MCP 接続","Shift+F10",()=>Workspace.Activate("mcp"));
         Add("utau","UTAU エディター","F10",()=>Workspace.Activate("utau"));
+        Add("tune","UTAU 手動調声","Ctrl+F10",OpenTuner);
         Add("vst","VSTエフェクト","",()=>OpenVstPanel());
         Add("help","操作ガイド","F1",Help);
         Add("center","音域を中央に表示","F",()=>{Roll.Center();if(Item.Vocal)VocalRoll.Center();});
@@ -245,16 +247,16 @@ public partial class Studio
     {
         string Line(string id)=>Hint(Shortcuts.First(c=>c.Id==id).Title,id);
         string body=string.Join("\n",new[]{"play","stop","settings","actions","view","score","tools","import"}.Select(Line));
-        MessageBox.Show(this,body+"\n\nタイムラインは目盛りと空白部分をクリック・ドラッグして再生位置を移動します。\nホイールで横移動、Alt で縦移動、Ctrl でズーム。変更は「設定」から行えます。\n\nタイムラインのアイテムごとに音源と効果を選べます。F5 で効果を追加し、Shift+F5 でノブを表示します。\n\nピアノロールと UTAU エディターは上部の 5 ボタンで入力・選択・範囲選択・区間選択・消去を切り替えます。範囲選択では Ctrl で追加、Alt で除外できます。五線譜は全パートの閲覧専用です。\n\n歌声は F10。「音源を読み込む」で ZIP や oto.ini を開くと「保存済み音源」から次回も使えます。\n外部の歌声エディターは「ボーカロイド」から。ピアノロールビューは Ctrl+Shift+E で動画にできます。\n\nVST は「ファイル」で読み込み、「ツール」→「VSTエフェクト」から名前を選んで開きます。\n上のタブを中央に重ねてタブ化、端に置いて分割、ダブルクリックで分離します。",
+        MessageBox.Show(this,body+"\n\nタイムラインは目盛りと空白部分をクリック・ドラッグして再生位置を移動します。\nホイールで横移動、Alt で縦移動、Ctrl でズーム。変更は「設定」から行えます。\n\nタイムラインのアイテムごとに音源と効果を選べます。F5 で効果を追加し、Shift+F5 でノブを表示します。\n\nピアノロールと UTAU エディターは上部の 5 ボタンで入力・選択・範囲選択・区間選択・消去を切り替えます。範囲選択では Ctrl で追加、Alt で除外できます。五線譜は全パートの閲覧専用です。\n\nピアノロールでは同じトラックのアイテムをまたいで選択できます。目盛り下の「全体」「単独」で範囲を切り替えます。入力・選択モードでは Alt + クリックで重なった音を選べます。\n\n歌声は F10。「音源を読み込む」で ZIP や oto.ini を開くと「保存済み音源」から次回も使えます。\n"+Line("tune")+"　｜　"+Line("voiceSolo")+"\n"+Line("voiceCompare")+"\n外部の歌声エディターは「ボーカロイド」から。ピアノロールビューは Ctrl+Shift+E で動画にできます。\n\nVST は「ファイル」で読み込み、「ツール」→「VSTエフェクト」から名前を選んで開きます。\n上のタブを中央に重ねてタブ化、端に置いて分割、ダブルクリックで分離します。",
             "OtoRoom  "+UI.Version+"   ｜   操作ガイド");
     }
     public bool RunGesture(Key key,ModifierKeys mods,bool repeated=false)
     {
         if(loading!=null||vocaloidView.EditorFocused||WritingText()||panelList?.IsOpen==true||Mouse.Captured is System.Windows.Controls.ContextMenu)return false;
         if(Keyboard.FocusedElement is Dial&&key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Home)return false;
-        if(key==Key.Escape&&mods==ModifierKeys.None&&(Roll.CancelSelection()||VocalRoll.CancelSelection()))return true;
+        if(key==Key.Escape&&mods==ModifierKeys.None&&(Tuner?.CancelGesture()==true||Roll.CancelSelection()||VocalRoll.CancelSelection()))return true;
         if(!byGesture.TryGetValue(Gesture(key,mods),out var cmd))return false;
-        if(Roll.IsKeyboardFocusWithin&&SequencerNotes!=null&&cmd.Id is "all" or "copy")return true;
+        if(Roll.IsKeyboardFocusWithin&&SequencerNotes!=null&&(cmd.Id=="copy"||cmd.Id=="all"&&!Roll.EditableItems().Any()))return true;
         if((Score.IsKeyboardFocusWithin||Roll.IsKeyboardFocusWithin&&SequencerNotes!=null)&&cmd.Id is "cut" or "paste" or "delete" or "split" or "duplicate" or "up" or "down" or "left" or "right" or "octaveUp" or "octaveDown" or "velocity" or "quantize" or "variation" or "chord" or "pattern")return true;
         if(Mouse.Captured!=null&&cmd.Id is not ("play" or "stop"))return false;
         if(!repeated||cmd.Repeat)cmd.Execute();

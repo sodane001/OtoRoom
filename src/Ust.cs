@@ -31,11 +31,22 @@ public static class Ust
             if(lyric.Equals("R",StringComparison.OrdinalIgnoreCase))return;
             if(lyric.Length>128)throw new InvalidDataException("UST の歌詞が長すぎます。");
             int vib=0;
+            NoteTuning? controls=null;
             if(data.TryGetValue("VBR",out var vbr)){
                 var p=vbr.Split(',');
-                if(p.Length>=3&&double.TryParse(p[2],CultureInfo.InvariantCulture,out var v))vib=Math.Clamp((int)Math.Round(v),0,200);
+                if(p.Length>=3&&double.TryParse(p[2],CultureInfo.InvariantCulture,out var v)&&double.IsFinite(v)){
+                    vib=(int)Math.Round(Math.Clamp(v,0,200));
+                    if(double.TryParse(p[0],CultureInfo.InvariantCulture,out double percent)&&percent is >=0 and <=100&&
+                       double.TryParse(p[1],CultureInfo.InvariantCulture,out double period)&&period is >=83 and <=500)
+                        controls=new(){StartPercent=100-(int)Math.Round(percent),RateTenths=Math.Clamp((int)Math.Round(10000/period),20,120),Straight=vib==0};
+                }
             }
-            m.Notes.Add(new(){Tick=at,Length=Math.Max(1,Tick(time)-at),Pitch=Math.Clamp(Num("NoteNum",60),0,127),Lyric=lyric,
+            if(data.TryGetValue("OtoRoomTuning",out var payload)){
+                if(payload.Length>12000)throw new InvalidDataException("UST の調声データが大きすぎます。");
+                controls=System.Text.Json.JsonSerializer.Deserialize<NoteTuning>(payload);
+                if(controls!=null&&!controls.Valid())throw new InvalidDataException("UST の調声データを確認してください。");
+            }
+            m.Notes.Add(new(){Tuning=controls,Tick=at,Length=Math.Max(1,Tick(time)-at),Pitch=Math.Clamp(Num("NoteNum",60),0,127),Lyric=lyric,
                 Velocity=Math.Clamp(Num("Intensity",94),1,127),Vibrato=vib,Detune=Math.Clamp(Num("OtoRoomDetune",0),-1200,1200),
                 Slide=Math.Clamp(Num("OtoRoomSlide",0),-1200,1200)});
         }
@@ -61,7 +72,12 @@ public static class Ust
             text.AppendLine($"[#{index++:0000}]").AppendLine("Length="+len*5).AppendLine("Lyric="+lyric.ReplaceLineEndings(" "));
             text.AppendLine("NoteNum="+(n?.Pitch??60)).AppendLine("Intensity="+(n?.Velocity??100));
             if(n==null)return;
-            if(n.Vibrato!=0)text.AppendLine($"VBR=65,187,{n.Vibrato},15,15,0,0,0");
+            if(n.Vibrato!=0){
+                int percent=100-(n.Tuning?.StartPercent??35);
+                int period=n.Tuning?.RateTenths is {} rate?(int)Math.Round(10000.0/rate):187;
+                text.AppendLine($"VBR={percent},{period},{n.Vibrato},15,15,0,0,0");
+            }
+            if(n.Tuning!=null||n.Vibrato!=0)text.AppendLine("OtoRoomTuning="+System.Text.Json.JsonSerializer.Serialize(n.Tuning));
             if(n.Detune!=0)text.AppendLine("OtoRoomDetune="+n.Detune);
             if(n.Slide!=0)text.AppendLine("OtoRoomSlide="+n.Slide);
         }

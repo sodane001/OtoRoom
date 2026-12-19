@@ -44,7 +44,9 @@ public partial class Studio:Window
     public int GridTicks=24,LengthTicks=48,DefaultVel=94;
     public static readonly int[] Units=[384,192,96,48,32,24,16,12];
     public static string Unit(int n)=>n switch{32=>"1/8 T",16=>"1/16 T",_=>"1/"+(Whole/n)};
-    record State(Song Song,int Track,long Id,int Clip,bool FocusItem);
+    record State(Song Song,int Track,long Id,int Clip,bool FocusItem,(int Part,int Note)[]? Selection=null);
+    (int,int)[] SelectionIndices()=>Current.Items.SelectMany((m,i)=>m.Notes.Select((n,j)=>(n,i,j)))
+        .Where(p=>Selected.Contains(p.n)).Select(p=>(p.i,p.j)).ToArray();
     State Snapshot(bool copy)=>new(copy?VstRack.HistoryCopy(Song):Song,Index,revision,ClipSelection==null?-1:Current.Clips.IndexOf(ClipSelection),ItemFocus);
     readonly List<State> past=[],future=[];
     long revision,counter,saved;
@@ -113,18 +115,23 @@ public partial class Studio:Window
         if(!FlushVst())return;
         var src=redo?future:past;var dest=redo?past:future;
         if(src.Count==0)return;
-        dest.Add(Snapshot(false));
-        int clip;(Song,Index,revision,clip,ItemFocus)=src[^1];src.RemoveAt(src.Count-1);
+        var state=src[^1];
+        dest.Add(Snapshot(false) with{Selection=state.Selection==null?null:SelectionIndices()});
+        int clip;(Song,Index,revision,clip,ItemFocus,_)=state;src.RemoveAt(src.Count-1);
         ClipSelection=clip>=0&&clip<Current.Clips.Count?Current.Clips[clip]:null;
         Audio.Plugins.RestoreUnchanged(Song);
-        Selected.Clear();RefreshAll();Roll.Center();Timeline.Reveal();
+        Selected.Clear();
+        if(state.Selection!=null)foreach(var (i,j) in state.Selection)
+            if(i<Current.Items.Count&&j<Current.Items[i].Notes.Count)Selected.Add(Current.Items[i].Notes[j]);
+        RefreshAll();Roll.Center();Timeline.Reveal();
+        if(Selected.MinBy(n=>n.Tick) is {} selected){Roll.Reveal(selected);if(Item.Vocal)VocalRoll.Reveal(selected);}
         Status(redo?"やり直しました":"元に戻しました");
     }
-    void RefreshAll()
+    void RefreshAll(bool rebuildAudio=true)
     {
         if(ClipSelection!=null&&!Current.Clips.Contains(ClipSelection))ClipSelection=null;
         Work?.Bind(Song);
-        Audio.SetSong(Song);
+        if(rebuildAudio)Audio.SetSong(Song);
         if(!testing&&Audio.HasMonitor)try{Audio.MonitorEditors();}catch(Exception ex){Status("歌声の試聴を開始できません。"+ex.Message);}
         UpdateTitle();Transport();Inspector();Mixer();UpdateSelection();UpdateVocaloidDock();
         RefreshPerformance();
@@ -149,7 +156,7 @@ public partial class Studio:Window
     {
         if(Selected.Count>0)ItemFocus=false;
         Roll.InvalidateVisual();Timeline.InvalidateVisual();
-        UpdateVocaloidRoll();RefreshVocal();RefreshNoteInspector();Score.SyncSelection();View.InvalidateVisual();UpdateOperationState();
+        UpdateVocaloidRoll();RefreshVocal();Tuner?.Refresh();RefreshNoteInspector();Score.SyncSelection();View.InvalidateVisual();UpdateOperationState();
         selection.Text=Selected.Count==0?$"{Current.Name}  /  {ItemLabel}   {SequencerNotes?.Count??Current.Notes.Count} 音":$"{Selected.Count} ノート選択中";
         selection.Foreground=B(Current.Tint);
         if(ClipSelection is AudioClip c)selection.Text=c.Name+"　"+c.Seconds.ToString("0.00")+" 秒";
@@ -196,11 +203,11 @@ public partial class Studio:Window
         }
         if(ItemFocus){RemovePart();return;}
         if(Selected.Count==0)return;
-        Edit(()=>{Current.Notes.RemoveAll(Selected.Contains);Selected.Clear();});Status("ノートを削除しました");
+        Edit(()=>{foreach(var part in Current.Items)part.Notes.RemoveAll(Selected.Contains);Selected.Clear();});Status("ノートを削除しました");
     }
     void CopyNotes(bool cut=false)
     {
-        copiedItem=null;
+        copiedItem=null;copiedOwners.Clear();
         if(ClipSelection==null&&ItemFocus){copiedItem=Item.Copy();copiedClip=null;clipboard.Clear();if(cut)RemovePart();Status("アイテムをコピーしました");return;}
         if(ClipSelection is AudioClip c)
         {
@@ -208,7 +215,7 @@ public partial class Studio:Window
         }
         if(Selected.Count==0)return;
         copiedClip=null;
-        clipboard=Selected.Select(n=>n.Copy()).ToList();
+        CopySelectedNotes();
         if(cut)DeleteNotes();
         Status($"{clipboard.Count} ノートを"+(cut?"切り取りました":"コピーしました"));
     }
@@ -227,11 +234,11 @@ public partial class Studio:Window
         if(at+last-start>Limit){Status("512 小節を超えます。");return;}
         Edit(()=>{
             ClipSelection=null;ItemFocus=false;Selected.Clear();
-            foreach(var n in list){var copy=n.Copy();copy.Tick+=at-start;Current.Notes.Add(copy);Selected.Add(copy);}
+            PasteIntoOwners(list,at-start,duplicate);
         });
         Roll.Follow(at);Roll.Center();if(Item.Vocal){VocalRoll.Follow(at);VocalRoll.Center();}
     }
-    void All(){ItemFocus=false;if(ClipSelection!=null)SelectAudio(null);Selected.Clear();Selected.UnionWith(Current.Notes);UpdateSelection();}
+    void All()=>SelectRollNotes();
     void ChangeNotes(Action<Note> change)
     {
         if(Selected.Count>0)Edit(()=>{foreach(var n in Selected)change(n);});
@@ -259,10 +266,15 @@ public partial class Studio:Window
         if(source!=Timeline)Timeline.Follow(tick);
         Roll.InvalidateVisual();Timeline.InvalidateVisual();UpdatePerformance(tick,true);Transport();
     }
-    public void Preview(int pitch,int? velocity=null)
+    public void Preview(int pitch,int? velocity=null,Note? source=null)
     {
         if(testing||Audio.Playing||!Prefs.Preview)return;
-        try{Audio.Preview(Current,pitch,velocity??DefaultVel,source:Selected.FirstOrDefault(n=>n.Pitch==pitch));}catch(Exception e){Status("試聴できません　"+e.Message);}
+        try{
+            var note=source??Selected.FirstOrDefault(n=>n.Pitch==pitch);
+            var owner=note==null?Item:NoteOwner(note)??Item;
+            var track=owner==Item?Current:new Track{Items=[owner],Volume=Current.Volume,Pan=Current.Pan};
+            Audio.Preview(track,pitch,velocity??DefaultVel,source:note);
+        }catch(Exception e){Status("試聴できません　"+e.Message);}
     }
     void PlayPause()
     {

@@ -5,6 +5,8 @@ namespace OtoRoom;
 // with the timeline, piano roll, score and the audio engine.
 public sealed partial class MusicItem
 {
+    // Runtime identity is preserved by undo snapshots, never written into the file.
+    internal object ClipboardId {get;set;}=new();
     public string Name {get;set;}="";
     public string Tags {get;set;}="";
     public int Tick {get;set;}
@@ -33,6 +35,7 @@ public sealed partial class MusicItem
     public string Tint(Track track)=>ViewColor<0?track.StageTint:StageColors[ViewColor];
     public MusicItem Copy(){
         var m=(MusicItem)MemberwiseClone();
+        m.ClipboardId=new();
         m.Notes=Notes.Select(n=>n.Copy()).ToList();
         m.Effects=Effects.Select(f=>f.Copy()).ToList();
         m.Generator=Generator?.Copy();return m;
@@ -52,7 +55,7 @@ public sealed partial class MusicItem
         Effects is {Count:<=64}&&Effects.All(f=>f!=null&&f.Valid()&&f.External?.Instrument!=true)&&
         Notes!=null&&Notes.All(n=>n!=null&&n.Pitch is >=0 and <=127&&n.Tick>=0&&n.Tick<duration&&
             n.Length>0&&n.Length<=duration-n.Tick&&n.Velocity is >0 and <=127&&n.Detune is >=-1200 and <=1200&&
-            n.Vibrato is >=0 and <=200&&n.Slide is >=-1200 and <=1200&&n.Lyric is null or {Length:<=128});
+            n.Vibrato is >=0 and <=200&&n.Slide is >=-1200 and <=1200&&(n.Tuning?.Valid()??true)&&n.Lyric is null or {Length:<=128});
 }
 
 public sealed partial class Song

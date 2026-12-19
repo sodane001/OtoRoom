@@ -101,7 +101,7 @@ public partial class Studio
         Workspace.AddPanel("track","プロパティ","\uE9E9",inspect,Row());
         var mix=new ScrollViewer{Content=channels,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled,Focusable=false};
         Workspace.AddPanel("mix","ミキサー","\uE9D9",mix,Row());
-        BuildLibraries();BuildSettings();BuildPerformance();BuildVstPanel();BuildEffectPanel();BuildUtau();BuildVocaloidDock();BuildMcp();
+        BuildLibraries();BuildSettings();BuildPerformance();BuildVstPanel();BuildEffectPanel();BuildUtau();BuildTuner();BuildVocaloidDock();BuildMcp();
         RollHint();
     }
     readonly List<(Button grid,Button length)> noteUnits=[];

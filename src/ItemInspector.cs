@@ -75,7 +75,7 @@ public partial class Studio
         Heading(noteInspector,"選択ノート　"+Position(n.Tick));
         if(Item.Vocal){
             var line=noteInspector.Put(new DockPanel{Height=27});
-            line.Put(UI.Drop("調声 ▾",Tuning),Dock.Right);
+            line.Put(Btn("手動調声",OpenTuner,"ピッチカーブと歌い方を編集",74,22,"#58384F"),Dock.Right);
             line.Put(Label("歌詞",12)).Width=81;
             line.Put(Btn(n.Lyric??"あ",()=>EditLyric(n),"歌詞を変更",double.NaN,22,Field));
         }

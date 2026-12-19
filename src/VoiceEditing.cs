@@ -31,18 +31,36 @@ public partial class Studio
             foreach(var m in t.Items.Where(m=>m.Vocal&&!m.Mute&&m.Gain>0&&m.Notes.Count>0))
                 _=new VocalLine(m,song.Frame,token);
     }
-    internal void PlayVoiceSelection()
+    bool comparing;
+    internal void PlayVoiceSelection()=>PlayVoiceSelection(false);
+    internal void CompareVoiceSelection()=>PlayVoiceSelection(true);
+    internal void StopVoiceAudition(){Audio.StopPreview();UpdatePhrasePreview();}
+    internal void PlayVoiceSelection(bool withoutTuning)
     {
-        if(Audio.PreviewSound==Synth.PhrasePreview){
+        if(Audio.PreviewSound==Synth.PhrasePreview&&comparing==withoutTuning){
             Audio.StopPreview();UpdatePhrasePreview();Status("歌声の試聴を停止しました。");return;
         }
-        if(!Item.Vocal||ClipSelection!=null||Item.Notes.Count==0||loading!=null||rendering!=null)return;
+        if(ClipSelection!=null||loading!=null||rendering!=null)return;
         try{
-            var notes=(Selected.Count==0?Item.Notes.AsEnumerable():Selected).ToArray();
+            var parts=VoiceGroups(Selected.Count==0);
+            if(parts.Length==0)return;
+            var notes=parts.SelectMany(p=>p.Notes).ToArray();
             if(notes.All(VoiceCurve.Rest)){Status("休符を除いた音符を選んでください。");return;}
-            Audio.AuditionPhrase(Song,Item,notes,!testing);
+            if(withoutTuning){
+                // Keep the original neighbours and bank so only manual adjustments differ.
+                parts=parts.Select(g=>{
+                    var copy=g.Item.Copy();
+                    var chosen=g.Notes.ToHashSet();
+                    var notes=copy.Notes.Where((n,i)=>chosen.Contains(g.Item.Notes[i])).ToArray();
+                    foreach(var n in notes)n.ClearTuning();
+                    return (copy,notes);
+                }).ToArray();
+            }
+            Audio.AuditionPhrase(Song,parts,!testing);comparing=withoutTuning;
             previewItem=Item;UpdatePhrasePreview();Transport();
-            Status($"歌声だけを試聴中　｜　{Item.SingerName}　{notes.Length} 音　・　伴奏とエフェクトは休止中");
+            string singer=parts.Length==1?parts[0].Item.SingerName:parts.Length+" アイテム";
+            string mode=comparing?"比較試聴中（手動調声なし）":"歌声だけを試聴中";
+            Status($"{mode}　｜　{singer}　{notes.Length} 音　・　伴奏とエフェクトは休止中");
         }catch(Exception ex){Status("歌声を試聴できません。"+ex.Message);}
     }
     void UpdatePhrasePreview()
@@ -55,6 +73,7 @@ public partial class Studio
             if(!active){previewItem=null;if(!Audio.Playing)Status("歌声の試聴が終了しました。");}
         }
         wasPreviewing=active;
+        Tuner?.RefreshPreview(active);
         int position=Audio.PhraseTick;
         foreach(var roll in new[]{Roll,VocalRoll}){
             if(!roll.IsVisible)continue;
@@ -72,10 +91,31 @@ public partial class Studio
         if(loading!=null||rendering!=null)return false;
         var original=Item;long expected=revision;
         var next=original.Copy();change(next);
+        return await WarmCopies([next],original,expected);
+    }
+    async Task<bool> WarmNotes(IReadOnlyCollection<Note> targets,Action<Note,Note> edit)
+    {
+        if(loading!=null||rendering!=null)return false;
+        var set=targets.ToHashSet();
+        var tasks=new List<MusicItem>();
+        foreach(var part in Current.Items.Where(m=>m.Vocal&&m.Notes.Any(set.Contains))){
+            var copy=part.Copy();
+            for(int i=0;i<part.Notes.Count;i++)if(set.Contains(part.Notes[i]))edit(part.Notes[i],copy.Notes[i]);
+            tasks.Add(copy);
+        }
+        return await WarmCopies(tasks,Item,revision);
+    }
+    async Task<bool> WarmCopies(List<MusicItem> copies,MusicItem original,long expected)
+    {
+        if(copies.Count==0)return false;
+        var project=Song;
         using var cts=loading=new();
-        Busy(true);Status($"歌声を準備中　｜　{next.SingerName}　{next.Notes.Count} 音");
+        string target=copies.Count==1?copies[0].SingerName:copies.Count+" アイテム";
+        Busy(true);Status($"歌声を準備中　｜　{target}　{copies.Sum(m=>m.Notes.Count)} 音");
         try{
-            await Task.Run(()=>new VocalLine(next,Song.Frame,cts.Token),cts.Token);
+            await Task.Run(()=>{
+                foreach(var m in copies)_=new VocalLine(m,project.Frame,cts.Token);
+            },cts.Token);
             cts.Token.ThrowIfCancellationRequested();
             if(original!=Item||revision!=expected){Status("編集中のアイテムが変わりました。もう一度選んでください。");return false;}
             return true;
@@ -112,6 +152,7 @@ public partial class Studio
             if(Number("自動調声の強さ（%）",amount,0,150) is int n)SetVoiceStyle(current,n);
         });
         m.Items.Add(new Separator());
+        Option("手動調声を開く",ShortcutText("tune"),false,OpenTuner);
         Option("歌声だけを試聴",Selected.Count>0?"選択範囲":"全体",false,PlayVoiceSelection);
         var manual=new MenuItem{Header="音符ごとの調整",IsEnabled=Selected.Count!=0};
         if(Selected.Count!=0){
@@ -128,16 +169,29 @@ public partial class Studio
         if(Audio.VoiceOf(Item)?.Missing.Count>0)Option("原音のない次の音符へ","",false,NextMissing);
         return m;
     }
+    internal (MusicItem Item,Note[] Notes)[] VoiceGroups(bool whole=false)
+    {
+        if(ClipSelection!=null)return [];
+        if(whole)return Item.Vocal?[(Item,Item.Notes.ToArray())]:[];
+        if(Selected.Count==0)return [];
+        return Current.Items.Where(m=>m.Vocal).Select(m=>(Item:m,Notes:m.Notes.Where(Selected.Contains).ToArray()))
+            .Where(g=>g.Notes.Length>0).ToArray();
+    }
+    internal Note[] SelectedVoices()=>VoiceGroups().SelectMany(p=>p.Notes).OrderBy(n=>n.Tick).ThenBy(n=>n.Pitch).ToArray();
     internal Note[] VocalOrder()=>Item.Notes.OrderBy(n=>n.Tick).ThenBy(n=>n.Pitch).ToArray();
     void FocusLyric(Note n,TextBox? input)
     {
-        Selected.Clear();Selected.Add(n);UpdateSelection();RefreshVocal(true);
+        Selected.Clear();Selected.Add(n);
+        if(!Item.Notes.Contains(n)&&NoteOwner(n) is {} owner)FocusRollItem(owner);
+        UpdateSelection();RefreshVocal(true);
         foreach(var roll in new[]{Roll,VocalRoll})if(roll.IsVisible)roll.Reveal(n);
         if(input!=null){input.Focus();input.SelectAll();}
     }
     internal void NavigateLyric(int direction,TextBox? input=null)
     {
-        var notes=VocalOrder();if(notes.Length==0)return;
+        var notes=OnlyActivePart?VocalOrder():Current.Items.Where(m=>m.Vocal).SelectMany(m=>m.Notes)
+            .OrderBy(n=>n.Tick).ThenBy(n=>n.Pitch).ToArray();
+        if(notes.Length==0)return;
         int i=direction>0?Array.FindLastIndex(notes,Selected.Contains):Array.FindIndex(notes,Selected.Contains);
         if(i<0)i=direction>0?0:notes.Length-1;
         else i=Math.Clamp(i+direction,0,notes.Length-1);
@@ -159,7 +213,7 @@ public partial class Studio
     internal async Task<int> ApplyVocalText(TextBox input,bool advance)
     {
         var ordered=VocalOrder();
-        var before=Selected.Count==0?ordered:ordered.Where(Selected.Contains).ToArray();
+        var before=Selected.Count==0?ordered:SelectedVoices();
         if(before.Length==0){Status("先に歌わせたい音の高さにノートを入力してください。");return 0;}
         var value=input.Text;
         if(Selected.Count==1&&value.Trim()==(before[0].Lyric??"あ")&&advance){
@@ -172,6 +226,9 @@ public partial class Studio
             Status($"{count} 音に反映しました。残りの {remaining.Length} 音分は入力欄に残しています。");return count;
         }
         if(advance){
+            if(!ordered.Contains(before[^1])||before.Any(n=>!Item.Notes.Contains(n))){
+                FocusLyric(before[Math.Min(before.Length,count)-1],input);NavigateLyric(1,input);return count;
+            }
             int end=before.Length>1?Array.IndexOf(ordered,before[count-1])+1:Array.IndexOf(ordered,before[0])+count;
             if(end<ordered.Length)FocusLyric(ordered[end],input);
             else{FocusLyric(ordered[^1],null);Status("最後の音符まで歌詞を反映しました。");}
@@ -192,7 +249,7 @@ public partial class Studio
         v.Play.Width=w>=715?93:30;v.Play.IsEnabled=Item.Notes.Count>0;
         v.Play.ToolTip=Hint(playing?"試聴を停止":Selected.Count==0?"このアイテムの歌声だけを試聴":"選択した音符の歌声だけを試聴","voiceSolo");
         v.Back.IsEnabled=v.Next.IsEnabled=Item.Notes.Count>0;
-        v.Tune.IsEnabled=Selected.Count>0;
+        v.Tune.IsEnabled=Item.Notes.Count!=0;
         v.More.Visibility=w>=530?Visibility.Visible:Visibility.Collapsed;
     }
 }

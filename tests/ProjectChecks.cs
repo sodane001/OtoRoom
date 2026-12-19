@@ -24,7 +24,7 @@ static class ProjectChecks
         var root=Path.GetFullPath("checks/曲集-"+Guid.NewGuid().ToString("N")[..6]);
         var picker=new ProjectPicker{Opacity=0,ShowInTaskbar=false,ShowActivated=false};
         Exception problem=null;
-        s.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,async ()=>{
+        _=s.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,async ()=>{
             try{
                 picker.NameField.Text="夏の散歩";picker.FolderField.Text=root;
                 Snap(picker,"ProjectStart009");
@@ -69,7 +69,8 @@ static class ProjectChecks
 
         var bank=TestVoice();
         s.AddSinger(bank.Ref.Id,0);
-        s.Edit(()=>{s.Current.Add(0,69,96);s.Item.Notes[0].Lyric="あ";});layout("");
+        var tuning=new NoteTuning{StartPercent=55,RateTenths=50,AttackMs=68,Fall=-31,Pitch=new([new(250,12),new(560,-16)])};
+        s.Edit(()=>{s.Current.Add(0,69,96);s.Item.Notes[0].Lyric="あ";s.Item.Notes[0].Tuning=tuning;});layout("");
         string midi=Path.Combine(test,"歌 メロ.mid");
         MidiIO.Save(s.Song,midi);
         string ust=Path.Combine(test,"元の歌.ust");Ust.Save(ust,s.Item,s.Song.Bpm);
@@ -104,6 +105,8 @@ static class ProjectChecks
         await s.BackupNow();
         var original=Song.Load(path);var auto=await s.LoadBackup(original,ProjectFolder.Recovery,default);
         Check(s.Modified&&auto.Bpm==147&&original.Bpm==112&&old.SequenceEqual(Hash(path)),"automatic recovery does not overwrite manual project");
+        NoteTuning TunedVoice(Song score)=>score.Tracks.SelectMany(t=>t.Items).First(m=>m.Vocal).Notes[0].Tuning;
+        Check(TunedVoice(auto)==tuning&&TunedVoice(original)==tuning,"manual pitch preserved in project and recovery");
         var last=await s.LoadBackup(original,ProjectFolder.Previous,default);
         Check(last.Tracks.Count==1&&last.Tracks[0].AllNotes.Count()==0,"restore previous manual version");
         s.SaveProject();
@@ -124,6 +127,7 @@ static class ProjectChecks
         VoiceLibrary.Reload();
         Check(VoiceLibrary.Get(bank.Ref.Id)==null,"no singer registered in local profile");
         var song=Song.Load(moved);var portable=song.LoadedFrom;
+        Check(TunedVoice(song)==tuning,"manual tuning follows the voice to a different project path");
         Check(portable.Root==fresh&&portable.LocalVoices.Length==1&&song.Sources.Count()==3&&song.Materials.Count==4,"relocated song and samples resolve from new directory");
         using(var synth=new Synth()){
             synth.SetupExport(song,null,default);float[] data=new float[44100];synth.Read(data,0,data.Length);

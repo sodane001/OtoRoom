@@ -34,7 +34,7 @@ public static class Music
     }
 }
 
-public sealed class Note
+public sealed partial class Note
 {
     public int Tick {get;set;}
     public int Pitch {get;set;}

@@ -39,6 +39,8 @@ public sealed class VstRack:IDisposable
     public static Song HistoryCopy(Song original)
     {
         var copy=original.Copy();
+        foreach(var (track,clone) in original.Tracks.Zip(copy.Tracks))
+            foreach(var (item,snapshot) in track.Items.Zip(clone.Items))snapshot.ClipboardId=item.ClipboardId;
         foreach(var (a,b) in Effects(original).Zip(Effects(copy)))b.External!.Identity=a.External!.Identity;
         return copy;
     }

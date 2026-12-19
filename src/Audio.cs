@@ -260,28 +260,22 @@ public sealed partial class Synth:ISampleProvider,IDisposable
         if(track.Item.Vocal){
             sample.Item.VoiceStyle=track.Item.VoiceStyle;sample.Item.Expression=track.Item.Expression;
             sample.Item.Singer=track.Item.Singer;sample.Item.SingerName=track.Item.SingerName;sample.Item.ProjectVoice=track.Item.ProjectVoice;
-            var n=sample.Notes[0];n.Lyric=source?.Lyric??"あ";n.Length=Beat;n.Vibrato=source?.Vibrato??0;n.Slide=source?.Slide??0;n.Detune=source?.Detune??0;
+            var n=sample.Notes[0];n.Lyric=source?.Lyric??"あ";n.Length=Beat;n.Vibrato=source?.Vibrato??0;n.Slide=source?.Slide??0;n.Detune=source?.Detune??0;n.Tuning=source?.Tuning;
         }
         StartPreview(sample,Rate,-1,live);
     }
     // Preview the chosen notes dry, without the track's insert effects,
     // overlapping items, metronome, or the VOCALOID monitor. Leave transport time intact.
-    internal void AuditionPhrase(Song song,MusicItem item,IEnumerable<Note> notes,bool live=true)
+    internal void AuditionPhrase(Song song,(MusicItem Item,Note[] Notes)[] parts,bool live=true)
     {
-        if(!item.Vocal)return;
-        var part=new MusicItem{Singer=item.Singer,SingerName=item.SingerName,ProjectVoice=item.ProjectVoice,VoiceStyle=item.VoiceStyle,Expression=item.Expression,
-            Notes=notes.OrderBy(n=>n.Tick).Select(n=>n.Copy()).ToList()};
-        if(part.Notes.Count==0)return;
+        if(parts.Length==0)return;
         Pause();
-        int origin=Math.Max(0,song.Frame(part.Notes[0].Tick)-Rate/8);
-        int Time(int tick)=>song.Frame(tick)-origin;
-        var line=new VocalLine(part,Time);
-        if(line.Warning is {} problem)throw new InvalidDataException(problem);
-        var channel=new Channel(64,new Track{Volume=100},Time,_=>[],part,vocal:line);
+        var line=VocalLine.Audition(parts.Select(p=>(VoiceOf(p.Item)??new VocalLine(p.Item,song.Frame),p.Notes)),out int first,out int endFrame);
+        var channel=new Channel(64,new Track{Volume=100},song.Frame,_=>[],parts[0].Item,vocal:line);
         if(live)Device();
         lock(gate){
-            preview=channel;previewTime=0;previewFrames=Time(part.End);
-            phraseBase=origin;previewSound=PhrasePreview;
+            preview=channel;previewTime=first;previewFrames=endFrame;
+            phraseBase=0;previewSound=PhrasePreview;
         }
     }
     internal const int BankPreview=-4;

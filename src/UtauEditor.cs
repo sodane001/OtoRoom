@@ -111,7 +111,8 @@ public partial class Studio
         var auto=bar.Put(UI.Drop("自動調声 ▾",VoiceStyleMenu),Dock.Right,4);
         auto.Height=25;auto.Padding=new(2,0,2,0);auto.FontSize=12;
         var play=bar.Put(Btn("",PlayVoiceSelection,"歌声だけを試聴",93,25,Field),Dock.Right);
-        var tune=bar.Put(UI.Drop("音符調整 ▾",Tuning,"選択した音符の音程・ビブラート・しゃくり・強弱"),Dock.Right,3);
+        var tune=bar.Put(HintFor(Btn("手動調声",OpenTuner,"ピッチを描く・しゃくり・ビブラート・強弱　｜　右クリックで数値メニュー",82,25,"#58384F"),"tune"),Dock.Right,3);
+        tune.MouseRightButtonUp+=(_,e)=>{ShowMenu(tune,Tuning(),true);e.Handled=true;};
         tune.FontSize=12;tune.Height=25;tune.Width=82;tune.Padding=new(1);
         var alias=bar.Put(Btn("原音",PickAlias,"登録音源からエイリアスを選択",42,24,Edge),Dock.Right,1);
         var input=new TextBox{FontFamily=Face,FontSize=13,MaxLength=8000,Height=25,
@@ -142,7 +143,8 @@ public partial class Studio
             singer.Visibility=w>=265?Visibility.Visible:Visibility.Collapsed;
             title.Visibility=w>=640?Visibility.Visible:Visibility.Collapsed;
             back.Visibility=next.Visibility=w>=455?Visibility.Visible:Visibility.Collapsed;
-            tune.Visibility=w>=600?Visibility.Visible:Visibility.Collapsed;
+            tune.Visibility=w>=335?Visibility.Visible:Visibility.Collapsed;
+            tune.Content=w>=550?"手動調声":Glyph("\uE9D9",14,"#FFC8DF");tune.Width=w>=550?76:29;
             apply.Visibility=w>=228?Visibility.Visible:Visibility.Collapsed;
             UpdateVoiceButtons(controls,Audio.PreviewSound==Synth.PhrasePreview);
         };
@@ -152,7 +154,7 @@ public partial class Studio
     {
         if(VocalRoll==null)return;
         bool on=Item.Vocal&&ClipSelection==null;
-        var selected=Selected.Count==1?Selected.First():null;
+        var selected=Selected.Count==1&&Item.Notes.Contains(Selected.First())?Selected.First():null;
         bool change=lastVocal!=Item;
         if(previewItem!=null&&(previewItem!=Item||!on))UpdatePhrasePreview();
         foreach(var controls in voiceTools){
@@ -238,7 +240,7 @@ public partial class Studio
     (Note[] Notes,string[] Words) LyricTargets(string value)
     {
         if(Item.Drums||ClipSelection!=null)return ([],[]);
-        var notes=(Selected.Count==0?Item.Notes.AsEnumerable():Selected).OrderBy(n=>n.Tick).ThenBy(n=>n.Pitch).ToArray();
+        var notes=(Selected.Count==0?Item.Notes.AsEnumerable():Item.Vocal?SelectedVoices():Selected).OrderBy(n=>n.Tick).ThenBy(n=>n.Pitch).ToArray();
         if(notes.Length==0){Status("先に歌わせたい音の高さにノートを入力してください。");return ([],[]);}
         string[] lyrics=Item.Vocal?Kana.SingingWords(value,Item.ResolveVoice(),notes[0].Pitch):Kana.Split(value);
         if(lyrics.Any(t=>t.Length>128)){Status("1 音の歌詞は 128 文字までです。");return ([],[]);}
@@ -255,9 +257,7 @@ public partial class Studio
             // underlying note list. Cancel leaves both lyrics and undo intact.
             var words=new Dictionary<Note,string>();
             for(int i=0;i<count;i++)if(edit.Notes[i].Lyric!=edit.Words[i])words[edit.Notes[i]]=edit.Words[i];
-            if(words.Count>=8&&!await WarmVoiceEdit(copy=>{
-                for(int i=0;i<Item.Notes.Count;i++)if(words.TryGetValue(Item.Notes[i],out var word))copy.Notes[i].Lyric=word;
-            }))return 0;
+            if(words.Count>=8&&!await WarmNotes(words.Keys,(note,copy)=>copy.Lyric=words[note]))return 0;
         }
         return AssignLyrics(edit);
     }
@@ -276,7 +276,8 @@ public partial class Studio
     }
     public void EditLyric(Note n)
     {
-        if(!Item.Vocal)return;
+        if(!Item.Notes.Contains(n)&&NoteOwner(n) is {Vocal:true} owner)FocusRollItem(owner);
+        if(!Item.Vocal||!Item.Notes.Contains(n))return;
         Selected.Clear();Selected.Add(n);UpdateSelection();
         if(Prompt("歌詞・エイリアス（R は休符）",n.Lyric??"あ",128)?.Trim() is {Length:>0} text){
             Edit(()=>n.Lyric=text);RefreshVocal(true);Preview(n.Pitch,n.Velocity);
@@ -284,18 +285,17 @@ public partial class Studio
     }
     ContextMenu Tuning()
     {
-        if(Selected.Count==0)return MenuOf(("ノートを選択してください","",null));
-        var n=Selected.First();
+        if(SelectedVoices().FirstOrDefault() is not {} n)return MenuOf(("手動調声を開く",ShortcutText("tune"),OpenTuner));
         void Set(string name,int start,int min,int max,Action<Note,int> set){
-            if(Number(name,start,min,max) is int value)ChangeNotes(note=>set(note,value));
+            if(Number(name,start,min,max) is int value)TuneSelected(note=>set(note,value));
         }
-        return MenuOf(("歌詞を変更…",n.Lyric??"あ",()=>EditLyric(n)),
+        return MenuOf(("手動調声を開く",ShortcutText("tune"),OpenTuner),("歌詞を変更…",n.Lyric??"あ",()=>EditLyric(n)),
             ("音程を微調整…",n.Detune+" cent",()=>Set("音程（cent）",n.Detune,-1200,1200,(v,x)=>v.Detune=x)),
-            ("ビブラート…",n.Vibrato+" cent",()=>Set("ビブラートの深さ（cent）",n.Vibrato,0,200,(v,x)=>v.Vibrato=x)),
-            ("しゃくり・フォール…",n.Slide+" cent",()=>Set("歌い出しの音程差（cent）",n.Slide,-1200,1200,(v,x)=>v.Slide=x)),
-            ("ベロシティ…",n.Velocity.ToString(),Velocity),("調声を初期化","",()=>ChangeNotes(v=>v.Detune=v.Vibrato=v.Slide=0)));
+            ("ビブラート…",n.Vibrato+" cent",()=>Set("ビブラートの深さ（cent）",n.Vibrato,0,200,(v,x)=>{v.Vibrato=x;v.ApplyTuning(v.Tune with{Straight=x==0});})),
+            ("しゃくり・フォール…",n.Slide+" cent",()=>Set("歌い出しの音程差（cent）",n.Slide,-1200,1200,(v,x)=>{v.Slide=x;v.ApplyTuning(v.Tune with{NoScoop=x==0});})),
+            ("ベロシティ…",n.Velocity.ToString(),()=>Set("ベロシティ",n.Velocity,1,127,(v,x)=>v.Velocity=x)),("調声を初期化","",()=>TuneSelected(v=>v.ClearTuning())));
     }
-    void PickAlias()
+    internal void PickAlias()
     {
         var names=Item.ResolveVoice()?.Aliases.Order().ToArray()??["あ","い","う","え","お","ん","か","さ","な","は","ま","ら","ー","R"];
         var panel=new StackPanel();panel.Put(Label("原音名を検索して選択",13,Muted));
@@ -306,7 +306,9 @@ public partial class Studio
         list.MouseDoubleClick+=(_,_)=>{if(list.SelectedItem!=null)box.DialogResult=true;};
         if(box.ShowDialog()==true&&list.SelectedItem is string lyric){
             if(Selected.Count==0){foreach(var v in voiceTools)v.Lyrics.Text=lyric;}
-            else{ChangeNotes(n=>n.Lyric=lyric);RefreshVocal(true);Preview(Selected.First().Pitch);}
+            else if(SelectedVoices().FirstOrDefault() is {} note){
+                TuneSelected(n=>n.Lyric=lyric);RefreshVocal(true);Preview(note.Pitch,note.Velocity,note);
+            }
         }
     }
 }
