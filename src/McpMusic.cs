@@ -79,7 +79,7 @@ public partial class Studio
             if(kind=="voice"){
                 m.Generator=null;m.Singer=voice!.Id;m.SingerName=voice.Name;
                 foreach(var n in m.Notes)n.Lyric??="あ";
-            }else if(kind=="instrument"){m.Generator=null;m.Singer=m.SingerName="";m.Sound=sound;}
+            }else if(kind=="instrument"){m.Generator=null;m.Singer=m.SingerName="";if(m.Sound!=sound)m.Tone=null;m.Sound=sound;}
         }
         if(add){Change();AddPart(m,start,index);}
         else{Edit(Change);Roll.Center();}
@@ -179,22 +179,5 @@ public partial class Studio
             case "humanize":ChangeNotes(n=>n.Velocity=Math.Clamp(n.Velocity+Random.Shared.Next(-8,9),1,127));break;
             case "velocity":ChangeNotes(n=>n.Velocity=value);break;
         }
-    }
-    void McpCompose(string op,JsonObject a)
-    {
-        FocusTarget(a);
-        int tick=a.Int("tick",PositionTick,0,Limit-1);
-        if(op=="lyrics"){Require(AssignLyrics(a.Str("lyrics",null,8000))>0,"Select a melodic item with notes");return;}
-        int length=a.Int("length",Math.Min(Bar,Limit-tick),1,Limit-tick),root=a.Int("pitch",60,0,127);
-        var offsets=a["intervals"]?.AsArray().Select(v=>v!.GetValue<int>()).ToArray()??[0,4,7];
-        Require(offsets.Length is >0 and <=128&&offsets.All(x=>x>=-root&&x<=127-root),"Chord outside range");
-        if(op=="beat")Require(Current.Drums&&tick+Bar<=Limit,"Choose a drum kit and leave one bar free");
-        Edit(()=>{
-            int start=Item.Notes.Count;
-            if(op=="beat")Song.AddBeat(Current,tick,Song.Numerator,Song.Denominator,a.Flag("fill"));
-            else foreach(int step in offsets)Current.Add(tick,root+step,length,DefaultVel);
-            Selected=[..Item.Notes.Skip(start)];
-        });
-        Roll.Center();
     }
 }

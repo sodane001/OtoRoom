@@ -154,6 +154,7 @@ abstract class NoteVoice
 abstract class SoundPatch
 {
     public double Gain=1;
+    internal SoundPatch CopyForTone()=>(SoundPatch)MemberwiseClone();
     // Samples to keep the voice alive after the note ends.
     public abstract int Tail(double hz);
     public virtual bool OneShot=>false;

@@ -23,7 +23,7 @@ public partial class Studio
                 case "otoroom_item":McpItem(op,args);break;
                 case "otoroom_audio":McpAudio(op,args);break;
                 case "otoroom_notes":McpNotes(op,args);break;
-                case "otoroom_compose":McpCompose(op,args);break;
+                case "otoroom_compose":await McpCompose(op,args);break;
                 case "otoroom_effect":McpEffect(op,args);break;
                 case "otoroom_plugin":await McpPlugin(op,args,token);break;
                 case "otoroom_material":McpMaterial(op,args);break;
@@ -63,6 +63,21 @@ public partial class Studio
                 tracks=Song.Tracks.Select((v,i)=>new{track=i,name=v.Name,tags=v.Tags,color=v.Tint,volume=v.Volume,pan=v.Pan,mute=v.Mute,solo=v.Solo,
                     items=v.Items.Count,clips=v.Clips.Count,notes=v.AllNotes.Count(),instruments=v.Items.Select(x=>x.Instrument).Distinct().Take(48).ToArray()}).ToArray()
             };
+            case "markers":return Page(a,Song.Markers.Select((v,i)=>new{marker=i,name=v.Name,tick=v.Tick,color=v.Color}));
+            case "memo":{
+                int start=Math.Min(a.Int("offset",0),Song.LyricMemo.Length),count=a.Int("count",8000,1,64000);
+                int end=Math.Min(start+count,Song.LyricMemo.Length);
+                if(end<Song.LyricMemo.Length&&char.IsHighSurrogate(Song.LyricMemo[end-1]))end++;
+                return new{lyrics=Song.LyricMemo[start..end],offset=start,next=end,more=end<Song.LyricMemo.Length};
+            }
+            case "synth":{
+                var tone=m.Tone??SynthTone.Original;
+                return new{editable=!m.Vocal&&m.Generator==null&&SynthTone.Supports(m.Sound),sound=m.Sound,changed=m.Tone!=null,
+                    wave=tone.Wave,blend=tone.Blend,spread=tone.Spread,octave=tone.Octave,fine=tone.Fine,filter=tone.Filter,
+                    cutoff=tone.Cutoff,resonance=tone.Resonance,rateTenths=tone.Rate,depth=tone.Depth,drive=tone.Drive,
+                    volume=tone.Volume,attack=tone.Attack,decay=tone.Decay,sustain=tone.Sustain,release=tone.Release,
+                    waves=SynthDesigner.WaveNames,filters=SynthDesigner.Filters};
+            }
             case "items":
                 return Page(a,t.Items.Select((v,i)=>(object)new{item=i,name=v.Name,tags=v.Tags,tick=v.From,length=v.End-v.From,notes=v.Notes.Count,type=v.Vocal?"voice":v.Generator!=null?"plugin":"instrument",
                         sound=v.Sound,instrument=v.Instrument,singer=v.Singer,voiceStyle=v.VoiceStyle.ToString().ToLowerInvariant(),expression=v.Expression??100,plugin=v.Generator?.External?.Id,enabled=v.Generator?.Enabled,connected=v.Generator!=null&&Audio.Plugins.Get(v.Generator) is {Healthy:true},followSong=v.WholeSong,viewColor=v.ViewColor,light=v.ViewLight??t.ViewLight,drums=v.Drums,
@@ -95,8 +110,10 @@ public partial class Studio
         var query=a.Str("query","");
         IEnumerable<object> rows=a.Str("type") switch{
             "sounds"=>Instruments.All.Select((v,i)=>new{sound=i,name=v.Name,category=v.Category,role=v.Role,description=v.Detail,keywords=v.Keywords,drums=v.Kit,tags=Library.Labels.GetValueOrDefault("i."+i),favorite=Library.Stars.Contains("i."+i)}),
+            "chords"=>ChordSpec.Kinds.Select((c,i)=>new{chordType=i,name=c.Label,symbol=c.Name,intervals=c.Tones}),
+            "arpeggios"=>ArpSettings.Directions.Select((v,i)=>new{order=i,name=v,steps=ArpSettings.Steps}),
             "drums"=>DrumNames.Select((name,i)=>new{pitch=35+i,name}),
-            "effects"=>Effects.All.Select(v=>new{key=v.Key,name=v.Name,category=v.Category,description=v.Description,a=v.A,b=v.B,mix=v.Mix,tags=Library.Labels.GetValueOrDefault("f."+v.Key),favorite=Library.Stars.Contains("f."+v.Key)}),
+            "effects"=>Effects.All.Select(v=>new{key=v.Key,name=v.Name,category=v.Category,description=v.Description,a=v.A,b=v.B,mix=v.Mix,recipes=new[]{EffectPresets.Pair(v.Key).Item1.Name,EffectPresets.Pair(v.Key).Item2.Name},tags=Library.Labels.GetValueOrDefault("f."+v.Key),favorite=Library.Stars.Contains("f."+v.Key)}),
             "vst"=>Catalog.Items.Select(v=>new{id=v.Id,name=v.Name,format=v.Format,vendor=v.Vendor,instrument=v.Instrument}),
             "singers"=>Singers.Select(v=>new{id=v.Id,name=v.Name,preferred=v.Preferred,stored=v.Stored,waves=v.Waves,aliases=v.AliasCount}),
             "aliases"=>(Item.ResolveVoice()?.Aliases??Array.Empty<string>()).Select(lyric=>new{lyric}),

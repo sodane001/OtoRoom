@@ -15,7 +15,7 @@ public sealed class Partition
     public static Partition Leaf(params string[] ids)=>new(){Tabs=[..ids],Active=ids[0]};
     public static Partition Split(Partition a,Partition b,bool across,double ratio=.5)=>new(){A=a,B=b,Across=across,Ratio=ratio};
     public static Partition Default()=>Split(Split(Leaf("arrange","view"),Leaf("roll","score","mix","settings","utau","mcp","vocaloid"),false,.46),
-        Split(Leaf("track","sounds","actions","fxpanel"),Leaf("fx","media","vst","tune"),false,.42),true,.73);
+        Split(Leaf("track","sounds","actions","fxpanel","synth","chord","arp"),Leaf("fx","media","vst","tune","lyrics","stamps"),false,.42),true,.73);
     public IEnumerable<string> Keys()=>A==null?Tabs:A.Keys().Concat(B!.Keys());
     public Partition? Find(string tab)=>A==null?(Tabs.Contains(tab)?this:null):A.Find(tab)??B!.Find(tab);
     public Partition? Remove(string id)
@@ -51,7 +51,7 @@ public sealed class FloatState
 public sealed class WorkspaceState
 {
     public Partition Root {get;set;}=Partition.Default();
-    public HashSet<string> Hidden {get;set;}=["settings","vst","fxpanel","utau","mcp","vocaloid","tune"];
+    public HashSet<string> Hidden {get;set;}=["settings","vst","fxpanel","utau","mcp","vocaloid","tune","synth","lyrics","stamps","chord","arp"];
     public List<FloatState> Floating {get;set;}=[];
 }
 
@@ -313,15 +313,29 @@ public sealed class DockWorkspace:Grid
         title.SizeChanged+=(_,_)=>{
             double available=title.ActualWidth-(tabs.Count>1?72:50);
             if(available<1)return;
-            double cap=Math.Max(1,available/tabs.Count);
-            foreach(Border tab in row.Children)
+            double even=available/tabs.Count;
+            double selectedCap=even;
+            if(even<80&&tabs.Count>1){
+                double desired=tool.Title.Length*12.5+11;
+                selectedCap=Math.Max(even,Math.Min(desired,available-(tabs.Count-1)*Math.Min(28,even)));
+            }
+            for(int i=0;i<tabs.Count;i++)
             {
+                var tab=(Border)row.Children[i];bool on=tabs[i]==active;
+                double cap=Math.Max(1,on?selectedCap:(available-selectedCap)/Math.Max(1,tabs.Count-1));
                 tab.MaxWidth=cap;
                 if(tab.Child is StackPanel content){
-                    content.Children[0].Visibility=cap<85?Visibility.Collapsed:Visibility.Visible;
+                    bool glyphOnly=cap<33&&!on,icon=glyphOnly||cap>=Math.Max(85,37+tools[tabs[i]].Title.Length*12.5);
+                    content.Children[0].Visibility=icon?Visibility.Visible:Visibility.Collapsed;
                     if(content.Children[1] is TextBlock text){
+                        text.Visibility=glyphOnly?Visibility.Collapsed:Visibility.Visible;
                         text.FontSize=cap<72?11:12.5;
-                        text.Margin=cap<72?new(0,0,1,0):new(2,0,7,0);
+                        text.Margin=!icon?new(0,0,1,0):new(2,0,7,0);
+                        string label=tools[tabs[i]].Title;
+                        text.Text=on||cap>=7+label.Length*text.FontSize?label:tabs[i] switch{
+                            "synth"=>"シンセ","arp"=>"アルペジオ","stamps"=>"タイムスタンプ","track"=>"属性","fxpanel"=>"パネル","fx"=>"効果",
+                            "utau"=>"UTAU","view"=>"ビュー","media"=>"素材","arrange"=>"時間","roll"=>"ロール",_=>label};
+                        text.MaxWidth=Math.Max(1,cap-(icon?37:6));
                     }
                 }
             }
@@ -408,12 +422,12 @@ public sealed class DockWorkspace:Grid
         {
             var data=JsonSerializer.Deserialize<WorkspaceState>(File.ReadAllText(path))!;
             // Add tools introduced since 0.0.1 without disturbing existing splits or floating groups.
-            foreach(var (id,target) in new[]{("view","arrange"),("score","roll"),("actions","track"),("settings","roll"),("vst","fx"),("fxpanel","track"),("utau","roll"),("mcp","roll"),("vocaloid","roll"),("tune","fx")})
+            foreach(var (id,target) in new[]{("view","arrange"),("score","roll"),("actions","track"),("settings","roll"),("vst","fx"),("fxpanel","track"),("utau","roll"),("mcp","roll"),("vocaloid","roll"),("tune","fx"),("synth","track"),("chord","track"),("arp","track"),("lyrics","fx"),("stamps","fx")})
             {
                 if(data.Root.Find(id)!=null||data.Root.Find(target) is not Partition group)continue;
                 if(id=="score")group.Tabs.Insert(group.Tabs.IndexOf(target)+1,id);
                 else group.Tabs.Add(id);
-                if(id is "settings" or "vst" or "fxpanel" or "utau" or "mcp" or "vocaloid" or "tune")data.Hidden.Add(id);
+                if(id is "settings" or "vst" or "fxpanel" or "utau" or "mcp" or "vocaloid" or "tune" or "synth" or "lyrics" or "stamps" or "chord" or "arp")data.Hidden.Add(id);
             }
             var away=data.Floating.SelectMany(f=>f.Tabs).Concat(data.Hidden).ToList();
             if(!data.Root.Valid()||!data.Root.Keys().Order().SequenceEqual(tools.Keys.Order())||

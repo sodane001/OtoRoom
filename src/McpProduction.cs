@@ -23,6 +23,11 @@ public partial class Studio
         if(op=="move"){MoveEffect(index,a.Id("to",list.Count));return;}
         if(op=="select"){ChooseEffect(fx);return;}
         if(op=="reset"){ResetEffect(fx);return;}
+        if(op=="recipe"){
+            Require(fx.External==null,"Built-in effects only");
+            var pair=EffectPresets.Pair(fx.Kind);
+            SetEffectControls(fx,a.Id("choice",2)==0?pair.Item1.Setting:pair.Item2.Setting);return;
+        }
         if(op=="duplicate")fx=fx.Copy();
         int mix=a.Int("mix",fx.Mix,0,100);
         int first=fx.External==null?a.Int("a",fx.A,fx.Info.A.Low,fx.Info.A.High):fx.A;

@@ -16,9 +16,12 @@ public partial class Studio
         }
         Status($"アイテム　{ItemLabel}　｜　{Item.Instrument}　{Item.Notes.Count} 音　{Item.Effects.Count} エフェクト");
     }
-    static void PutPart(Track t,MusicItem part)
+    void PutPart(Track t,MusicItem part)
     {
-        if(t.Items.Count==1&&!t.Item.Listed&&t.Item.Effects.Count==0)t.Items.Clear();
+        if(t.Items.Count==1&&!t.Item.Listed&&t.Item.Effects.Count==0){
+            if(t.Item.Tone==null)t.Items.Clear();
+            else t.Item.Span=Math.Min(Bar*Prefs.ItemBars,Limit-t.Item.Tick);
+        }
         t.Items.Add(part);t.ActiveItem=t.Items.Count-1;
     }
     public void AddPart(MusicItem part,int at,int track=-1,bool reveal=true)

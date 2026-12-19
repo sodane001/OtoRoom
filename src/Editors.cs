@@ -54,6 +54,25 @@ public abstract class Board(Studio studio):FrameworkElement
             }
             if(Scale/Song.Numerator>=9)for(int j=1;j<Song.Numerator;j++)d.Rect("#59606B",x+j*Scale/Song.Numerator,Ruler-4,1,4);
         }
+        if(this is Arrangement){
+            double labelled=Gutter;
+            foreach(var m in Song.Markers){
+                if(m.Tick<Start||m.Tick>Last)continue;
+                double x=Math.Round(X(m.Tick));
+                d.Rect(m.Color,x,0,2,Ruler);
+                d.Rect(m.Color,x+1,0,6,4);
+                // Keep the bar number readable beside section flags at the downbeat.
+                int bar=m.Tick/Bar/every*every;
+                double left=Math.Max(x+4,X(bar*Bar)+10+7*(bar+1).ToString().Length);
+                double right=Math.Min(W,X((bar+every)*Bar)-2);
+                double flagWidth=Math.Min(Math.Min(128,right-left),9+m.Name.Length*11);
+                if(left>=labelled&&flagWidth>=21){
+                    d.Rect("#FF1B2328",left,1,flagWidth,15);
+                    d.Txt(m.Name,left+3,8.5,10,m.Color,true,max:flagWidth-5);
+                    labelled=left+flagWidth+3;
+                }
+            }
+        }
         double play=Math.Round(X(S.PositionTick));
         d.Rect(Hot,play,0,1.5,H);
         var head=new StreamGeometry();

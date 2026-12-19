@@ -19,6 +19,57 @@ struct Matrix {
     }
 };
 bool fftValid(int n){return n==1024||n==2048;}
+
+// A bright vowel (especially Japanese /i/) can fail D4C's initial
+// low-band energy gate despite having a very stable, pitched waveform.
+// Check actual period repetition, independently of formant position.
+double repetition(const double* x,int length,double time,double f0){
+    const int at=int(std::round(time*Rate));
+    const double lag=Rate/f0;
+    int first=std::max(1,int(std::floor(lag*.972))),last=int(std::ceil(lag*1.028));
+    int radius=std::max(620,last+160);
+    const int begin=std::max(0,at-radius),end=std::min(length,at+radius);
+    if(end-begin<last+160)return 0;
+    double best=0;
+    for(int k=first;k<=last;k++){
+        double aa=0,bb=0,ab=0;
+        for(int j=begin;j<end-k;j+=2){
+            double a=x[j],b=x[j+k];
+            aa+=a*a;bb+=b*b;ab+=a*b;
+        }
+        if(aa>1.e-4 && bb>1.e-4)best=std::max(best,ab/std::sqrt(aa*bb));
+    }
+    return best;
+}
+void recoverVoicedFrames(const std::vector<double>& x,const std::vector<double>& f0,
+    const std::vector<double>& time,int fft,Matrix& ap){
+    std::vector<int> indices;
+    std::vector<double> locations,pitch,weights;
+    for(size_t i=1;i+1<f0.size();i++){
+        if(f0[i]<=0 || ap.rows[i][0]<.999)continue;
+        // Do not re-voice unpitched consonants, isolated detections or breath.
+        if(std::abs(f0[i-1]-f0[i])>.09*f0[i] && std::abs(f0[i+1]-f0[i])>.09*f0[i])continue;
+        double r=repetition(x.data(),int(x.size()),time[i],f0[i]);
+        if(r<=.69)continue;
+        double u=std::min(1.,(r-.69)/.205);
+        indices.push_back(int(i));locations.push_back(time[i]);pitch.push_back(f0[i]);
+        weights.push_back(u*u*(3-2*u));
+    }
+    if(indices.empty())return;
+    // Re-estimate only confirmed frames. Keep D4C's per-frequency noise
+    // spectrum rather than replacing it with a synthetic harmonic source.
+    int count=int(indices.size()),bins=fft/2+1;
+    Matrix recovered(count,bins);
+    D4COption option;InitializeD4COption(&option);option.threshold=0;
+    D4C(x.data(),int(x.size()),Rate,locations.data(),pitch.data(),count,fft,&option,recovered.rows.data());
+    for(int i=0;i<count;i++){
+        auto* row=ap.rows[indices[i]];const double w=weights[i];
+        for(int k=0;k<bins;k++){
+            double a=recovered.rows[i][k];
+            if(std::isfinite(a))row[k]=std::sqrt((1-w)*row[k]*row[k]+w*a*a);
+        }
+    }
+}
 }
 
 // One packed row = F0 (zero when unvoiced), power spectrum, aperiodicity.
@@ -46,6 +97,7 @@ extern "C" __declspec(dllexport) int AnalyzeVoice(const float* pcm,int count,
         CheapTrick(x.data(),length,Rate,time.data(),refined.data(),frames,&ct,power.rows.data());
         D4COption a;InitializeD4COption(&a);
         D4C(x.data(),length,Rate,time.data(),refined.data(),frames,fft,&a,ap.rows.data());
+        recoverVoicedFrames(x,refined,time,fft,ap);
         for(int i=0;i<frames;i++){
             float* row=packed+i*stride;
             *row=float(refined[i]);

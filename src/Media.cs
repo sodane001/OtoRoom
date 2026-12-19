@@ -255,6 +255,7 @@ public sealed partial class Song
     void Validate()
     {
         if(Format is not (1 or 2 or 3)|| !ValidMeter(Numerator,Denominator) || Bpm is <30 or >300 || Bars is <1 or >MaxBars ||
+            LyricMemo is not {Length:<=MemoLimit}||Markers is not {Count:<=MarkerLimit}||Markers.Any(m=>m==null||!m.Valid(Duration))||
             Master is <0 or >100 || Tracks is not {Count:>=1 and <=64} || Tracks.Any(t=>t==null ||
             t.Name is not {Length:<=128} || t.Tags is not {Length:<=100} || t.Color<0 || t.Color>=StageColors.Length ||
             t.CustomColor!=null&&!ValidColor(t.CustomColor)||t.ViewColor < -1 || t.ViewColor>=StageColors.Length ||

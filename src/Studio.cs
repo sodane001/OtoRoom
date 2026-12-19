@@ -99,7 +99,7 @@ public partial class Studio:Window
         if(VocalRoll.IsMouseCaptured)VocalRoll.ScrollSelection();
         if(Roll.IsMouseCaptured)Roll.ScrollSelection();
         ReceiveTransport();WatchVst();CheckVocaloidDock();PollVocaloidScore();
-        SoundBrowser.UpdatePreview();UpdatePhrasePreview();PollBackup();
+        SoundBrowser.UpdatePreview();UpdatePhrasePreview();SyncToolPreviews();PollBackup();
         foreach(var m in meters)m.InvalidateVisual();
     }
     public void Status(string text)=>status.Text=text;
@@ -136,7 +136,7 @@ public partial class Studio:Window
         UpdateTitle();Transport();Inspector();Mixer();UpdateSelection();UpdateVocaloidDock();
         RefreshPerformance();
         SoundBrowser.OnTrack();FxBrowser.OnTrack();EffectRack();RefreshMedia();
-        RefreshUnits();
+        RefreshUnits();RefreshSongTools();RefreshHarmonyTools();RefreshSynthTool();
         barsBtn.Content=Song.Bars+" 小節  ▾";
     }
     void UpdateTitle()
@@ -155,6 +155,7 @@ public partial class Studio:Window
     public void UpdateSelection()
     {
         if(Selected.Count>0)ItemFocus=false;
+        if(arpeggios?.IsVisible==true)arpeggios.Refresh();
         Roll.InvalidateVisual();Timeline.InvalidateVisual();
         UpdateVocaloidRoll();RefreshVocal();Tuner?.Refresh();RefreshNoteInspector();Score.SyncSelection();View.InvalidateVisual();UpdateOperationState();
         selection.Text=Selected.Count==0?$"{Current.Name}  /  {ItemLabel}   {SequencerNotes?.Count??Current.Notes.Count} 音":$"{Selected.Count} ノート選択中";

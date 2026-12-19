@@ -299,7 +299,7 @@ public partial class Studio
         else if(Item.Sound!=index||Item.Vocal||Item.Generator!=null)
         {
             Edit(()=>{
-                Item.Singer=Item.SingerName="";Item.Generator=null;Item.Sound=index;
+                Item.Singer=Item.SingerName="";Item.Generator=null;if(Item.Sound!=index)Item.Tone=null;Item.Sound=index;
             });
             Roll.Center();
         }

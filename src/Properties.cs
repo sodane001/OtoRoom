@@ -81,7 +81,7 @@ public partial class Studio
         {
             var row=properties.Put(new DockPanel{Height=32});
             row.Put(Label("音源",12,Muted)).Width=56;
-            if(Item.Generator==null&&!Item.Vocal)row.Put(UI.Icon("\uE768",()=>PreviewPhrase(t.Sound),"この音色のサンプルを試聴",29,13,t.Tint),Dock.Right);
+            if(Item.Generator==null&&!Item.Vocal)row.Put(UI.Icon("\uE768",()=>{if(CanDesign&&Item.Tone!=null)HearDesign();else PreviewPhrase(t.Sound);},"選択中のアイテムの音色を試聴",29,13,t.Tint),Dock.Right);
             var pick=row.Put(UI.Drop("",QuickSounds,"分類から直接選択"));pick.Height=25;pick.Background=B(Field);
             pick.HorizontalContentAlignment=HorizontalAlignment.Stretch;
             var titleBox=new DockPanel();titleBox.Put(Glyph("\uE70D",11),Dock.Right);
@@ -117,7 +117,8 @@ public partial class Studio
         TagEditor(properties,"タグ",t.Tags,v=>t.Tags=v);
         Parameter(properties,new("音量",0,100,75," %"),t.Volume,v=>t.Volume=v,t.Tint);
         Parameter(properties,new("パン",-100,100,0),t.Pan,v=>t.Pan=v,t.Tint,v=>v==0?"中央":(v<0?"L ":"R ")+Math.Abs(v));
-        var commands=properties.Put(new UniformGrid{Columns=2,Rows=1,Margin=new(0,5,0,1)});
+        var commands=properties.Put(new UniformGrid{Columns=2,Margin=new(0,5,0,1)});
+        if(CanDesign)commands.Put(Btn("シンセ編集",()=>Workspace.Activate("synth"),Hint("音色を調整","synth"),double.NaN,24,"#305954"),margin:2);
         commands.Put(Btn("音源一覧・試聴…",OpenSounds,Hint("試聴して選ぶ","sounds"),double.NaN,24,Edge),margin:2);
         commands.Put(Btn("エフェクトを追加…",BrowseEffects,Hint("エフェクトの一覧","fx"),double.NaN,24,Edge),margin:2);
     }

@@ -45,7 +45,7 @@ static class Smoke
         try
         {
             Directory.CreateDirectory("checks");
-            Environment.SetEnvironmentVariable("OTOROOM_PROFILE",Path.GetFullPath((args.Contains("utau")||args.Contains("voice8")||args.Contains("project9")||args.Contains("roll11")||args.Contains("tune11")||args.Contains("synth12"))?"checks/UtauTest-"+Guid.NewGuid().ToString("N"):"checks/TestProfile"));
+            Environment.SetEnvironmentVariable("OTOROOM_PROFILE",Path.GetFullPath((args.Contains("utau")||args.Contains("voice8")||args.Contains("project9")||args.Contains("roll11")||args.Contains("tune11")||args.Contains("synth12")||args.Contains("studio13"))?"checks/UtauTest-"+Guid.NewGuid().ToString("N"):"checks/TestProfile"));
             if(args.FirstOrDefault()=="dockPeer")return VocaloidDockChecks.Peer(args[1]);
             if(args.Contains("bank")){
                 var bank=VoiceBank.Open(args[1]);VoiceLibrary.Register(bank,false);
@@ -68,7 +68,7 @@ static class Smoke
             if(args.Contains("sdk")){VstChecks.Sdk(args[1]);return 0;}
             if(args.Contains("vst")){VstChecks.Core();return 0;}
             if(args.Contains("media")){RouteChecks.Media("checks/formats");return 0;}
-            if(!args.Contains("synth12")&&!args.Contains("roll11")&&!args.Contains("tune11")&&!args.Contains("project9")&&!args.Contains("voice8")&&!args.Contains("dock")&&!args.Contains("utau")&&!args.Contains("vocaloid7")&&!args.Contains("ui")&&!args.Contains("preview")&&!args.Contains("video")&&!args.Contains("extended")&&!args.Contains("mcp")){VstChecks.Core();CoreChecks.Run(args);}
+            if(!args.Contains("studio13")&&!args.Contains("synth12")&&!args.Contains("roll11")&&!args.Contains("tune11")&&!args.Contains("project9")&&!args.Contains("voice8")&&!args.Contains("dock")&&!args.Contains("utau")&&!args.Contains("vocaloid7")&&!args.Contains("ui")&&!args.Contains("preview")&&!args.Contains("video")&&!args.Contains("extended")&&!args.Contains("mcp")){VstChecks.Core();CoreChecks.Run(args);}
             if(args.Contains("core"))return 0;
             var app=new App();app.InitializeComponent();
             Art();
@@ -106,6 +106,10 @@ static class Smoke
             if(args.Contains("dock")){
                 SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(studio.Dispatcher));
                 VocaloidDockChecks.Run(studio,Layout);studio.Close();return 0;
+            }
+            if(args.Contains("studio13")){
+                SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(studio.Dispatcher));
+                ExtendedChecks.Pump(Studio13Checks.Run(studio,Layout));studio.Close();return 0;
             }
             if(args.Contains("synth12")){
                 SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(studio.Dispatcher));

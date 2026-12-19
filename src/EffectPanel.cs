@@ -114,7 +114,12 @@ public partial class Studio
         var desc=controlRack.Put(Label($"{FxTarget}　/　{(fx.Enabled?info.Category:"バイパス中")}",11.8,tint,true));
         desc.Height=23;desc.ToolTip=desc.Text;
         if(fx.External!=null){AddVstEditorButton(controlRack,fx);Parameter(controlRack,new("適用量",0,100,100," %"),fx.Mix,n=>fx.Mix=n,tint);return;}
+        var paintRecipes=RecipeBar(fx,tint);
         var graph=controlRack.Put(new EffectGraph(fx,tint));
+        var paintShortcuts=EffectShortcuts(fx,graph,tint);
+        bool editing=false;
+        void Begin(){if(editing)return;editing=true;Checkpoint();}
+        void Finish(){if(!editing)return;editing=false;UpdateTitle();EffectRack(false);}
         var keys=controlRack.Put(new UniformGrid{Rows=1,Columns=info.B==null?2:3,Margin=new(0,6,0,5)});
         Dial AddKnob(Knob spec,int val,Action<int> set,string color)
         {
@@ -123,9 +128,9 @@ public partial class Studio
             var knob=cell.Put(new Dial(spec,val,color));
             var number=cell.Put(Btn(spec.Display(val),()=>EditParameter(spec,knob.Value,set,info.Description),"数値で調整",double.NaN,23,Field));
             number.Foreground=B(color);number.FontSize=12;
-            knob.Begin=Checkpoint;
-            knob.Change=n=>{set(n);number.Content=spec.Display(n);graph.InvalidateVisual();Audio.UpdateEffect(Song,fx);};
-            knob.Done=()=>{UpdateTitle();EffectRack(false);};
+            knob.Begin=Begin;
+            knob.Change=n=>{set(n);number.Content=spec.Display(n);graph.InvalidateVisual();paintShortcuts();paintRecipes();Audio.UpdateEffect(Song,fx);};
+            knob.Done=Finish;
             return knob;
         }
         graph.Frequency=AddKnob(info.A,fx.A,v=>fx.A=v,tint);

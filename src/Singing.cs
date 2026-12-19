@@ -111,6 +111,10 @@ internal sealed class VocalLine
                 if(last.End>start)fadeIn=last.FadeOut;
             }
             var curve=VoiceCurve.Create(item,n,prior,idx+1<notes.Length?notes[idx+1]:null,duration,clock);
+            // The first consonant may land after the beat if there is no
+            // pre-roll. Start automatic pitch shaping at the audible vowel.
+            int lead=VocalTake.Lead(source.Pre,early,joined,Min(VocalTake.Capacity,len));
+            if(lead>early)curve=curve with{LeadFrames=lead-early};
             if(joined&&prior!=null&&Curves.TryGetValue(prior,out var prevDetail)){
                 // The next sample already contains the preceding vowel. Start
                 // at the actual outgoing pitch, including a hand-drawn bend.

@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Product>OtoRoom</Product>
     <Authors>OtoRoom</Authors>
-    <DevelopmentStep>12</DevelopmentStep>
+    <DevelopmentStep>13</DevelopmentStep>
     <Version>0.0.$(DevelopmentStep)</Version>
     <InformationalVersion>$(Version)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>

@@ -46,7 +46,7 @@ abstract class FxDsp
         "phone"=>new PhoneFx(),
         "duckverb"=>new DuckVerbFx(),
         "dist"=>new DistortionFx(),
-        _=>null
+        _=>ExpandedEffects.Make(kind)
     };
 }
 

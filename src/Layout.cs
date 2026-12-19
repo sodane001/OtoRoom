@@ -101,7 +101,7 @@ public partial class Studio
         Workspace.AddPanel("track","プロパティ","\uE9E9",inspect,Row());
         var mix=new ScrollViewer{Content=channels,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled,Focusable=false};
         Workspace.AddPanel("mix","ミキサー","\uE9D9",mix,Row());
-        BuildLibraries();BuildSettings();BuildPerformance();BuildVstPanel();BuildEffectPanel();BuildUtau();BuildTuner();BuildVocaloidDock();BuildMcp();
+        BuildLibraries();BuildSettings();BuildPerformance();BuildVstPanel();BuildEffectPanel();BuildUtau();BuildTuner();BuildVocaloidDock();BuildMcp();BuildSongTools();BuildHarmonyTools();BuildSynthTool();
         RollHint();
     }
     readonly List<(Button grid,Button length)> noteUnits=[];
@@ -189,7 +189,7 @@ public partial class Studio
     }
     void Transport()
     {
-        int pos=PositionTick;
+        int pos=PositionTick;SyncSongPosition(pos);
         time.Text=Position(pos);var span=TimeSpan.FromSeconds(pos*60.0/(Beat*Song.Bpm));clock.Text=$"{(int)span.TotalMinutes:00}:{span.Seconds:00}.{span.Milliseconds/10:00}";
         meterButton.Content=$"{Song.Numerator} / {Song.Denominator}  ▾";
         bpmBtn.Content=Song.Bpm.ToString();((TextBlock)play.Content).Text=Audio.Playing?"\uE769":"\uE768";

@@ -123,6 +123,7 @@ internal sealed partial class VocalTake
         return take.Sing(key);
     });
 
+    internal static int Lead(int pre,int early,bool joined,int count)=>joined?early:Max(early,Min(pre,Min(count/3,Ms(92))));
     float[] Sing(RenderKey key)
     {
         var curve=key.Curve;
@@ -130,7 +131,7 @@ internal sealed partial class VocalTake
         var output=new float[count];
         // At the beginning of a song there may be no pre-roll available. Reserve
         // a short part of the note for the consonant so it is still audible.
-        int lead=key.Joined?key.Early:Max(key.Early,Min(Pre,Min(count/3,Ms(92))));
+        int lead=Lead(Pre,key.Early,key.Joined,count);
         if(period!=0){
             SingDemo(output,curve,key.Early,lead);
         }else{

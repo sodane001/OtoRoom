@@ -127,7 +127,8 @@ public static class Effects
         new("leveler","レベラー","音量","ゆっくりと音量を目標に近づけ、大小のばらつきを整えます。","音量 自動 ボーカル 平均化 leveler",100,new("目標",-30,-6,-16," dB"),Percent("補正幅",60)),
         new("phone","電話","フィルター","電話越しのような狭い帯域と軽い歪みにします。","通話 ローファイ 声 telephone",100,Percent("歪み",35),Percent("狭さ",40)),
         new("duckverb","ダッキングリバーブ","空間","音が鳴っている間は残響を控え、すき間で響かせます。ボーカルをくっきり保てます。","残響 ボーカル 明瞭 ducking reverb",35,Percent("残響の長さ",60),Percent("ダッキング",70)),
-        new("dist","ディストーション","歪み","低域を締めた硬いクリッピングで、ロック向けの鋭い歪みを作ります。","ギター ロック ハード distortion",100,Percent("歪み",55),Percent("明るさ",45))
+        new("dist","ディストーション","歪み","低域を締めた硬いクリッピングで、ロック向けの鋭い歪みを作ります。","ギター ロック ハード distortion",100,Percent("歪み",55),Percent("明るさ",45)),
+        ..ExpandedEffects.All
     ];
     public static readonly Dictionary<string,EffectInfo> ByKey=All.ToDictionary(e=>e.Key);
 }

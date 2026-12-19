@@ -65,37 +65,5 @@ public partial class Studio
         if(int.TryParse(text,out int n)&&n>=min&&n<=max)return n;
         Status($"{min} 〜 {max} の数値を入力してください");return null;
     }
-    void Chord()
-    {
-        if(ClipSelection!=null)SelectAudio(null);
-        if(Current.Drums){Status("ドラム以外のトラックを選択してください");return;}
-        string[] types=["メジャー","マイナー","7","maj7","m7","sus4","dim","add9"];
-        int[][] keys=[[0,4,7],[0,3,7],[0,4,7,10],[0,4,7,11],[0,3,7,10],[0,5,7],[0,3,6],[0,4,7,14]];
-        int root=0,type=0,oct=2,len=0;
-        int[] lengths=[Bar,Song.Pulse*2,Song.Pulse,Song.Pulse/2];
-        var panel=new StackPanel();
-        void Options(string label,string[] values,int pick,Action<int> onPick)
-        {
-            var row=panel.Put(new DockPanel{Margin=new(0,3,0,3)});row.Put(Label(label)).Width=108;
-            Button button=null!;
-            button=row.Put(UI.Drop(values[pick]+"  ▾",()=>MenuOf(values.Select<string,(string,string,Action?)>((v,i)=>(v,"",(Action?)(()=>{
-                onPick(i);button.Content=v+"  ▾";
-            }))).ToArray())));
-            button.Background=B(Edge);
-        }
-        Options("ルート音",Names,root,i=>root=i);Options("種類",types,type,i=>type=i);
-        Options("オクターブ",["2","3","4","5"],oct,i=>oct=i);Options("長さ",["1 小節","2 拍","1 拍","1/2 拍"],len,i=>len=i);
-        if(Dialog("コードを挿入",panel,330).ShowDialog()!=true)return;
-        int at=Song.GridAt(PositionTick,GridTicks);
-        if(at+lengths[len]>Limit)return;
-        Edit(()=>{
-            Selected.Clear();
-            foreach(int interval in keys[type])
-            {
-                Current.Add(at,36+oct*12+root+interval,lengths[len],DefaultVel);
-                Selected.Add(Current.Notes[^1]);
-            }
-        });
-        Seek(at+lengths[len]);Roll.Center();
-    }
+    void Chord()=>Workspace.Activate("chord");
 }

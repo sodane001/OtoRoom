@@ -137,7 +137,10 @@ public partial class Studio
         Add("rename","トラック名を変更","F2",Rename);
         Add("mute","ミュート","M",()=>Toggle(Index,false));
         Add("solo","ソロ","S",()=>Toggle(Index,true));
-        Add("chord","コードを挿入","C",Chord);
+        Add("chord","コード","C",Chord);
+        Add("arp","アルペジオ","Shift+C",()=>Workspace.Activate("arp"));
+        Add("addStamp","再生位置にタイムスタンプを追加","Ctrl+M",QuickMarker);
+        Add("lyricBatch","UTAU 歌詞を一括変更","Ctrl+Shift+L",OpenBatchLyrics);
         Add("pattern","ドラムパターンを挿入","",BeatPattern);
         Add("length","曲の長さを変更","",SetBars);
         Add("bpm","テンポを変更","",ChangeBpm);
@@ -154,6 +157,9 @@ public partial class Studio
         Add("vocaloid7Midi","VOCALOID7 用に歌詞付き MIDI を保存","",VocaloidMelody);
         Add("vocalGuide","ボーカロイド接続ガイド","",VocaloidGuide);
         Add("vocaloid","VOCALOID7 Editor ウィンドウ","",()=>Workspace.Activate("vocaloid"));
+        Add("synth","シンセサイザー","Shift+F3",()=>Workspace.Activate("synth"));
+        Add("lyrics","歌詞メモ","Ctrl+L",()=>Workspace.Activate("lyrics"));
+        Add("stamps","タイムスタンプ","Shift+F6",()=>Workspace.Activate("stamps"));
         Add("mcp","MCP 接続","Shift+F10",()=>Workspace.Activate("mcp"));
         Add("utau","UTAU エディター","F10",()=>Workspace.Activate("utau"));
         Add("tune","UTAU 手動調声","Ctrl+F10",OpenTuner);

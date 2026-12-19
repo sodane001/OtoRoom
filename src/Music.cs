@@ -115,15 +115,15 @@ public sealed partial class Song
         int lower=within/grid*grid,upper=Math.Min(Bar,lower+grid);
         return origin+(down||within-lower<upper-within?lower:upper);
     }
-    [JsonIgnore] public int LastTick => Math.Max(
+    [JsonIgnore] public int LastTick => Math.Max(Markers.Select(m=>m.Tick).DefaultIfEmpty().Max(),Math.Max(
         Tracks.SelectMany(t=>t.Items).Select(m=>m.ContentEnd).DefaultIfEmpty().Max(),
-        Tracks.SelectMany(t=>t.Clips).Select(c=>c.Tick+Ticks(c.Frames)).DefaultIfEmpty().Max());
+        Tracks.SelectMany(t=>t.Clips).Select(c=>c.Tick+Ticks(c.Frames)).DefaultIfEmpty().Max()));
     [JsonIgnore] public int RequiredBars => Math.Max(1,(LastTick+Bar-1)/Bar);
     public void FitSongItems()
     {
         foreach(var m in Tracks.SelectMany(t=>t.Items).Where(m=>m.WholeSong))m.Span=Duration;
     }
-    public Song Copy() => new(){Bpm=Bpm,Master=Master,Bars=Bars,Numerator=Numerator,Denominator=Denominator,Tracks=Tracks.Select(t=>t.Copy()).ToList(),Materials=Materials.Select(m=>m.Copy()).ToList()};
+    public Song Copy() => new(){Bpm=Bpm,Master=Master,Bars=Bars,Numerator=Numerator,Denominator=Denominator,Tracks=Tracks.Select(t=>t.Copy()).ToList(),Materials=Materials.Select(m=>m.Copy()).ToList(),LyricMemo=LyricMemo,Markers=[..Markers]};
 
     public static Song Demo()
     {

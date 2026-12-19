@@ -40,6 +40,9 @@ public partial class Studio
         WatchVoiceTab(Roll);WatchVoiceTab(VocalRoll);
         var editor=new DockPanel{Background=B(Bg)};
         var files=Row();
+        files.Put(Btn("全選択",()=>SelectAllVocals(false),"この歌声アイテムの全ノートを選択",64,25,Edge),margin:2);
+        files.Put(HintFor(Btn("歌詞一括",OpenBatchLyrics,"選択範囲・アイテム・同じトラックの歌声を一括変更",74,25,"#593E54"),"lyricBatch"),margin:2);
+        files.Put(Divider());
         files.Put(HintFor(Btn(Pair("\uE8E5","音源を読み込む…",Accent,12),RegisterVoice,
             "UTAU 音源をこの PC にコピーして保存　｜　ZIP・UAR・character.txt・oto.ini・WAV"),"voiceRegister"));
         files.Put(UI.Icon("\uE8B7",RegisterVoiceFolder,"フォルダーから音源を読み込んで保存",29,15));
@@ -290,6 +293,7 @@ public partial class Studio
             if(Number(name,start,min,max) is int value)TuneSelected(note=>set(note,value));
         }
         return MenuOf(("手動調声を開く",ShortcutText("tune"),OpenTuner),("歌詞を変更…",n.Lyric??"あ",()=>EditLyric(n)),
+            ("歌詞を一括変更…",ShortcutText("lyricBatch"),OpenBatchLyrics),
             ("音程を微調整…",n.Detune+" cent",()=>Set("音程（cent）",n.Detune,-1200,1200,(v,x)=>v.Detune=x)),
             ("ビブラート…",n.Vibrato+" cent",()=>Set("ビブラートの深さ（cent）",n.Vibrato,0,200,(v,x)=>{v.Vibrato=x;v.ApplyTuning(v.Tune with{Straight=x==0});})),
             ("しゃくり・フォール…",n.Slide+" cent",()=>Set("歌い出しの音程差（cent）",n.Slide,-1200,1200,(v,x)=>{v.Slide=x;v.ApplyTuning(v.Tune with{NoScoop=x==0});})),
