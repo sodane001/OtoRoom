@@ -272,6 +272,33 @@ void recoverVoicedFrames(const std::vector<double>& x,const std::vector<double>&
 }
 }
 
+// When the pitch sits well above a recorded vowel's lowest resonance,
+// the harmonic grid can miss it entirely. Gently open the vowel around
+// its first partial in proportion to the recorded low-band energy.
+static void supportVowel(double* power,int fft,double hz,double confidence,double air){
+    if(hz<=415.||confidence<=0.)return;
+    double perBin=double(Rate)/fft;
+    double center=hz/perBin;
+    int at=int(center);
+    double primary=power[at]+(center-at)*(power[at+1]-power[at]);
+    double low=0.;
+    for(int k=2;k<=std::min(at,int(850./perBin));k++)low=std::max(low,power[k]);
+    double u=std::clamp((hz-415.)/250.,0.,1.);
+    // As partials spread, less spectral density is needed at each one.
+    // The noise component still uses the whole band, so allow a little
+    // more room for the first partial when singing with breath.
+    double missing=low*(39.+68.*air)/hz-primary;
+    if(missing<=0.)return;
+    double weight=confidence*u*u*(3.-2.*u);
+    double width=std::max(158.,hz*.29)/perBin;
+    int end=std::min(fft/2,int(center+width));
+    for(int k=std::max(1,int(center-width)+1);k<=end;k++){
+        double x=(k-center)/width;
+        double shape=1.-x*x;
+        power[k]+=weight*missing*shape*shape;
+    }
+}
+
 // One packed row = F0 (zero when unvoiced), power spectrum, aperiodicity.
 // All buffers belong to the caller. No callbacks into the audio thread.
 extern "C" __declspec(dllexport) int AnalyzeVoice(const float* pcm,int count,
@@ -313,14 +340,24 @@ extern "C" __declspec(dllexport) int AnalyzeVoice(const float* pcm,int count,
     }catch(...){return 0;}
 }
 
-extern "C" __declspec(dllexport) int RenderExpressiveVoice(const float* packed,int sourceCount,int fft,
-    const double* positions,const double* hz,int frames,float* pcm,int count,const double* air) noexcept {
+extern "C" __declspec(dllexport) int RenderStyledVoice(const float* packed,int sourceCount,int fft,
+    const double* positions,const double* hz,int frames,float* pcm,int count,const double* air,const double* tract) noexcept {
     if(!packed||!positions||!hz||!pcm||!fftValid(fft)||sourceCount<2||sourceCount>3010||
        count<1||count>Rate*16||frames<2||frames>3210||frames*FrameMs*Rate<count*1000)return 0;
     try{
         int bins=fft/2+1,stride=2*bins+1;
         Matrix power(frames,bins),ap(frames,bins);
         std::vector<double> f0(frames),wave(count);
+        // Move the resonances of a voiced vowel without moving the singer's
+        // fundamental or transposing a fricative. Taper at both edges so
+        // the spectral interpolation never reaches outside the recorded bins.
+        std::vector<double> warp(bins);
+        if(tract)for(int k=1;k<bins;k++){
+            double f=double(k)*Rate/fft;
+            double v=f*f/(f*f+320.*320.);
+            double cut=std::clamp((7600.-f)/2900.,0.,1.);
+            warp[k]=v*k*cut*cut*(3.-2.*cut);
+        }
         for(int i=0;i<frames;++i){
             if(!std::isfinite(positions[i])||!std::isfinite(hz[i]))return 0;
             double u=std::clamp(positions[i],0.,sourceCount-1.);
@@ -329,30 +366,48 @@ extern "C" __declspec(dllexport) int RenderExpressiveVoice(const float* packed,i
             const float* b=a+stride;
             if((mix<.5?a:b)[0]>0)
                 f0[i]=std::clamp(hz[i],std::max(40.,double(Rate)/fft+2.),1900.);
-            // Redistribute periodic energy within the original voice envelope.
-            // The lowest partials retain the sung melody. Unvoiced consonants
-            // and silence already have their own excitation and stay untouched.
-            double amount=air&&f0[i]>0?std::clamp(air[i],0.,1.):0.;
+            // Unvoiced consonants and silence already have their own excitation.
+            double amount=air&&f0[i]>0&&std::isfinite(air[i])?std::clamp(air[i],0.,1.):0.;
+            double voiced=std::clamp((.94-a[1+bins]-(b[1+bins]-a[1+bins])*mix)*1.4,0.,1.);
+            double openness=tract&&f0[i]>0&&std::isfinite(tract[i])?std::clamp(tract[i],-.07,.07)*voiced:0.;
+            // Shape noise only inside the voiced portion of the take. Keep
+            // the lowest partials clear enough to follow a sung whisper at
+            // high pitches, leaving turbulence to the higher harmonics.
+            amount*=voiced;
+            double knee=std::max(1160.,f0[i]*2.80);
+            double drive=amount*(.30+.70*amount);
             for(int k=0;k<bins;k++){
                 int s=1+k,r=1+bins+k;
-                power.rows[i][k]=a[s]+mix*(b[s]-a[s]);
+                if(openness!=0&&warp[k]>0){
+                    double pos=std::clamp(k-warp[k]*openness,0.,bins-1.);
+                    int first=std::min(int(pos),bins-2);double f=pos-first;
+                    double left=a[first+1]+mix*(b[first+1]-a[first+1]);
+                    double right=a[first+2]+mix*(b[first+2]-a[first+2]);
+                    power.rows[i][k]=(left+f*(right-left))*(1.-openness);
+                }else power.rows[i][k]=a[s]+mix*(b[s]-a[s]);
                 double q=a[r]+mix*(b[r]-a[r]);
-                if(amount>0){
+                if(drive>0){
                     double f=double(k)*Rate/fft;
-                    double upper=f*f/(f*f+670.*670.);
-                    double share=amount*(.83+.167*upper);
-                    // A whisper has less chest resonance. Roll off the low
-                    // band progressively without brightening sibilants.
-                    power.rows[i][k]*=1.-amount*.64*(1.-upper);
+                    double upper=f*f/(f*f+knee*knee);
+                    double tilt=f*f/(f*f+2480.*2480.);
+                    double share=drive*(.095+.88*upper);
+                    power.rows[i][k]*=1.-amount*(.21*(1.-upper)+.82*tilt);
                     q=std::sqrt(q*q+(1.-q*q)*share);
                 }
                 ap.rows[i][k]=q;
             }
+            if(tract||air)supportVowel(power.rows[i],fft,f0[i],voiced,amount);
         }
         Synthesis(f0.data(),frames,power.rows.data(),ap.rows.data(),fft,FrameMs,Rate,count,wave.data());
         for(int i=0;i<count;i++)pcm[i]=std::isfinite(wave[i])?float(std::clamp(wave[i],-4.,4.)):0.f;
         return 1;
     }catch(...){return 0;}
+}
+
+// Keep the original entry points for older clients and dry voice tests.
+extern "C" __declspec(dllexport) int RenderExpressiveVoice(const float* packed,int sourceCount,int fft,
+    const double* positions,const double* hz,int frames,float* pcm,int count,const double* air) noexcept {
+    return RenderStyledVoice(packed,sourceCount,fft,positions,hz,frames,pcm,count,air,nullptr);
 }
 
 extern "C" __declspec(dllexport) int RenderVoice(const float* packed,int sourceCount,int fft,

@@ -35,7 +35,7 @@ public sealed partial class MusicItem
     public string Tint(Track track)=>ViewColor<0?track.StageTint:StageColors[ViewColor];
     public MusicItem Copy(){
         var m=(MusicItem)MemberwiseClone();
-        m.ClipboardId=new();
+        m.ClipboardId=new();m.Automation=Automation.CopyLanes();
         if(Crop!=null)m.Crop=Crop with{Hidden=Crop.Hidden.Select(n=>n.Copy()).ToList()};
         m.Notes=Notes.Select(n=>n.Copy()).ToList();
         m.Effects=Effects.Select(f=>f.Copy()).ToList();
@@ -47,8 +47,8 @@ public sealed partial class MusicItem
         Tick=Span==0?time:Tick+delta;
         foreach(var n in Notes)n.Tick+=delta;
     }
-    public bool Valid(int duration)=>Name is {Length:<=128}&&Tags is {Length:<=100}&&
-        (Tone==null||Tone.Valid())&&Enum.IsDefined(VoiceStyle)&&Expression is null or >=0 and <=150&&
+    public bool Valid(int duration)=>this.ValidMotion()&&Name is {Length:<=128}&&Tags is {Length:<=100}&&
+        (Tone==null||Tone.Valid())&&(Humanize?.Valid()??true)&&Enum.IsDefined(VoiceStyle)&&Expression is null or >=0 and <=150&&
         Singer is {Length:<=150}&&SingerName is {Length:<=128}&&Sound>=0&&Sound<Sounds.Length&&
         ViewColor>=-1&&ViewColor<StageColors.Length&&Tick>=0&&Tick<=duration&&Span>=0&&Span<=duration-Tick&&
         Gain is >=0 and <=200&&Pan is >=-100 and <=100&&

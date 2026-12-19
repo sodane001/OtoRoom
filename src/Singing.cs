@@ -3,7 +3,7 @@ namespace OtoRoom;
 
 // Resolve and render notes ahead of playback. The audio callback only reads
 // immutable waveforms and never analyses a sample or opens a voice library.
-internal sealed class VocalLine
+internal sealed partial class VocalLine
 {
     const int Rate=Synth.Rate;
     sealed class Event
@@ -15,6 +15,7 @@ internal sealed class VocalLine
         public double InCompensation,OutCompensation;
         public float[] Wave=[];
         public VocalOnset Onset;
+        public VowelPath? Vowel;
         VocalSustain? hold;
         public void PrepareLoop(RenderKey key)
         {
@@ -106,7 +107,8 @@ internal sealed class VocalLine
             return single;
         return a;
     }
-    public VocalLine(MusicItem item,Func<int,int> clock,CancellationToken cancel=default)
+    public VocalLine(MusicItem item,Func<int,int> clock,CancellationToken cancel=default):this(item,clock,cancel,null){}
+    VocalLine(MusicItem item,Func<int,int> clock,CancellationToken cancel,TempoClock? playback)
     {
         var bank=item.ResolveVoice();
         if(bank==null&&item.Singer!=VoiceLibrary.Demo){
@@ -114,7 +116,8 @@ internal sealed class VocalLine
         }
         var original=item.Notes.OrderBy(n=>n.Tick).ToArray();
         var notes=VocalReading.Resolve(original,clock);
-        var phrasing=VocalPhrasing.Plan(item,notes,clock);
+        var timeline=VocalTiming.Plan(item,notes,clock);
+        var phrasing=VocalPhrasing.Plan(item,notes,clock,timeline);
         var jobs=new List<(Event Sound,RenderKey Key,Note Note)>();
         Note? prior=null;string prev="-";int notBefore=0;
         var missing=new HashSet<string>();
@@ -123,7 +126,9 @@ internal sealed class VocalLine
             var n=notes[idx];
             var written=original[idx];
             string lyric=string.IsNullOrWhiteSpace(n.Lyric)?"あ":n.Lyric.Trim();
-            int at=clock(n.Tick),end=clock(n.End),duration=end-at;
+            var when=timeline[idx];
+            int at=when.Start,end=when.End,duration=end-at;
+            var priorTime=idx>0?timeline[idx-1]:default;
             if(VoiceCurve.Rest(n)){
                 // A recorded pre-utterance may borrow part of a rest, never
                 // sing over the preceding syllable or swallow the whole pause.
@@ -135,7 +140,9 @@ internal sealed class VocalLine
             TakeKey source;
             bool joined=false,sustain=false,vowel=false;
             try{
-                if(bank==null)source=new(null,0,VocalTake.Example(lyric,n.Pitch,prev));
+                if(n.GeneratedBreath&&(bank==null||bank.Resolve(lyric,n.Pitch)==null))
+                    source=new(null,0,VocalTake.ArtificialBreath);
+                else if(bank==null)source=new(null,0,VocalTake.Example(lyric,n.Pitch,prev));
                 else if(Take(bank,lyric,n.Pitch,prev,duration) is {} sample){
                     source=TakeKey.From(sample,lyric);
                     bool automatic=connected&&prev!="-"&&(n.Delivery?.Style??item.VoiceStyle)!=VoiceStyle.Manual&&
@@ -154,9 +161,9 @@ internal sealed class VocalLine
             }catch(Exception ex)when(ex is IOException or UnauthorizedAccessException or ArgumentException){
                 missing.Add(written.Lyric??lyric);Missing.Add(written);notBefore=Max(notBefore,at);prior=null;prev="-";continue;
             }
-            int room=prior==null?at:connected?(int)((at-clock(prior.Tick))*.46):Max(0,at-clock(prior.End));
+            int room=prior==null?at:connected?(int)((at-priorTime.Start)*.46):Max(0,at-priorTime.End);
             room=Min(room,Max(0,at-notBefore));
-            int anticipation=sustain?VocalTake.Ms(135):vowel?(int)Min(VocalTake.Ms(98),duration*2L/3):source.Pre;
+            int anticipation=VocalBreath.Is(n)?0:sustain?VocalTake.Ms(135):vowel?(int)Min(VocalTake.Ms(98),duration*2L/3):source.Pre;
             int early=Min(Min(room,anticipation),Rate);
             int start=at-early,len=end-start;
             int fadeIn=Min(source.InitialLead>=0?VocalTake.Ms(source.Pre<=VocalTake.Ms(12)?23:14):145,Max(1,len/6));
@@ -170,7 +177,12 @@ internal sealed class VocalLine
                 last.FadeOut=Max(1,last.End>start?last.End-start:Min(230,(last.End-last.Start)/3));
                 if(last.End>start)fadeIn=last.FadeOut;
             }
-            var curve=VoiceCurve.Create(item,n,prior,idx+1<notes.Length?notes[idx+1]:null,duration,clock) with{Phrase=phrasing[idx]};
+            var curve=VoiceCurve.Create(item,n,prior,idx+1<notes.Length?notes[idx+1]:null,duration,clock) with{
+                Phrase=phrasing[idx],TimingShift=when.Shift,Wander=when.Pitch,WanderSeed=when.Seed
+            };
+            if(curve.FromFrames!=0||curve.ToFrames!=0)
+                curve=curve with{FromFrames=curve.FromFrames!=0?priorTime.Span:0,ToFrames=curve.ToFrames!=0?timeline[idx+1].Span:0};
+            if(when.Shift!=0&&curve.PitchMotion is {} motion)curve=curve with{PitchMotion=motion with{Frame=at}};
             // The first consonant may land after the beat if there is no
             // pre-roll. Start automatic pitch shaping at the audible vowel.
             int lead=VocalTake.Lead(source.Pre,early,joined,Min(VocalTake.Capacity,len));
@@ -183,14 +195,15 @@ internal sealed class VocalLine
                 }
                 curve=curve with{Phrase=curve.Phrase with{Lead=firstLead}};
             }
+            curve=curve.Centered();
             if(joined&&prior!=null&&Curves.TryGetValue(original[idx-1],out var prevDetail)){
                 // The next sample already contains the preceding vowel. Start
                 // at the actual outgoing pitch, including a hand-drawn bend.
-                double age=(start+fadeIn*.5-clock(prior.Tick))/Rate;
+                double age=(start+fadeIn*.5-priorTime.Start)/Rate;
                 double pitch=100*(prior.Pitch-n.Pitch)+prevDetail.Curve.Cents(age,prevDetail.Joined);
                 curve=curve with{
                     Previous=(int)Round(pitch),JoinFrames=early,
-                    Tail=new VowelTail(prevDetail.Curve with{Tail=null},at-clock(prior.Tick))
+                    Tail=new VowelTail(prevDetail.Curve with{Tail=null},at-priorTime.Start)
                 };
             }
             Curves[written]=(curve,early,joined);
@@ -210,7 +223,7 @@ internal sealed class VocalLine
         string? problem=null;
         var options=new ParallelOptions{MaxDegreeOfParallelism=Clamp(Environment.ProcessorCount/2,1,5),CancellationToken=cancel};
         Parallel.ForEach(jobs,options,job=>{
-            try{(job.Sound.Wave,job.Sound.Onset)=VocalTake.Render(job.Key);}
+            try{(job.Sound.Wave,job.Sound.Onset,job.Sound.Vowel)=VocalTake.Render(job.Key);}
             catch(Exception ex)when(ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException){
                 Interlocked.CompareExchange(ref problem,"歌声エンジンを開けません。OtoRoom を再インストールしてください。",null);
             }
@@ -223,8 +236,8 @@ internal sealed class VocalLine
             if(current.Wave.Length==0)continue;
             // The onset finishes before a following pre-utterance can
             // enter this note. It need not alter the neighbouring cache key.
-            if(current.Onset!=default)
-                Curves[note]=(key.Curve with{Recorded=current.Onset},key.Early,key.Joined);
+            if(current.Onset!=default||current.Vowel!=null)
+                Curves[note]=(key.Curve with{Recorded=current.Onset,Vowel=current.Vowel},key.Early,key.Joined);
             current.PrepareLoop(key);
             rendered[note]=current;
             if(i==0||!key.Joined||key.Early<VocalTake.Ms(key.Sustain?26:48))continue;
@@ -239,6 +252,8 @@ internal sealed class VocalLine
             current.InCompensation=last.OutCompensation=join.Compensation;
         }
         events=rendered.Values.OrderBy(e=>e.Start).ToArray();
+        if(playback!=null&&problem==null&&missing.Count==0)
+            prepared=new(item,playback,bank,jobs.Select(job=>job.Key.Take));
         Warning=problem??(missing.Count==0?null:"原音なし　"+string.Join("・",missing.Take(5))+"　｜　歌詞または音源を確認してください。");
     }
     public void Seek(int at)

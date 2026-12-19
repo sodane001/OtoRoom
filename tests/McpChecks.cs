@@ -53,6 +53,10 @@ static class McpChecks
             await Call("track",new{action="delete"},true);
             await Call("song",new{bpm=199},true);
             await Call("compose",new{action="memo",lyrics="test"},true);
+            await Call("tempo",new{action="set",tick=33,bpm=191},true);
+            await Call("visualizer",new{title="test"},true);
+            await Call("shelf",new{action="save",kind="master",name="readonly"},true);
+            Check(s.Song.Changes.Count==0&&s.Song.Visuals==null&&!PresetFiles.List().Any(),"read-only new tools blocked");
             Check(s.Song.LyricMemo=="","read-only cannot overwrite lyrics");
             Check(s.Song.Bpm!=199,"read-only does not mutate");
             s.SetConnection(true,true);
@@ -192,6 +196,7 @@ static class McpChecks
                 await external.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(40));
                 Check(external.ExitCode==0,"external SDK client "+(await external.StandardOutput.ReadToEndAsync()).Trim());
             }
+            await Studio16Checks.McpTools(s,folder,Call);
             s.Workspace.Activate("mcp");layout("Connected");
             using(var oneShot=Process.Start(setup)){
                 await oneShot.StandardInput.WriteLineAsync("""{"jsonrpc":"2.0","id":50,"method":"ping"}""");

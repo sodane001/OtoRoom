@@ -48,11 +48,12 @@ public partial class Studio
         }
         int tick=a.Int("tick",PositionTick,0,Limit-1);
         if(op=="beat"){
+            var local=Song.MeasureAt(tick);
             if(new[]{"preset","kit","bars","step","swing","separate","advance"}.Any(a.ContainsKey)){
                 int preset=a.Int("preset",a.Flag("fill")?14:0,0,BeatSequence.Presets.Length-1);
                 int kit=a.Int("kit",Item.Drums?Item.Sound:11,0,Sounds.Length-1);
                 int bars=a.Int("bars",1,1,32);
-                var grid=BeatSequence.Preset(preset,Song.Numerator,Song.Denominator);
+                var grid=BeatSequence.Preset(preset,local.Numerator,local.Denominator);
                 int step=a.Int("step",grid.Step,12,96);
                 Require(BeatSequence.Steps.Contains(step)&&Instruments.All[kit].Kit,"Use a drum sound and a step from catalog/beats");
                 grid=grid.Regrid(step,a.Int("swing",grid.Swing,50,75));
@@ -60,16 +61,16 @@ public partial class Studio
                 Require(PlaceBeat(grid,kit,tick,bars,BeatSequence.Presets[preset],output,a.Flag("advance")),"Cannot place beat at the requested position");
                 return;
             }
-            Require(Current.Drums&&tick+Bar<=Limit,"Choose a drum kit and leave one bar free");
+            Require(Current.Drums&&tick+local.Pulse*local.Numerator<=Limit,"Choose a drum kit and leave one bar free");
             Edit(()=>{
                 int start=Item.Notes.Count;
-                Song.AddBeat(Current,tick,Song.Numerator,Song.Denominator,a.Flag("fill"));
+                Song.AddBeat(Current,tick,local.Numerator,local.Denominator,a.Flag("fill"));
                 Selected=[..Item.Notes.Skip(start)];
             });
             Roll.Center();return;
         }
         Require(op is "chord" or "arpeggio","Unsupported composition action");
-        int length=a.Int("length",Math.Min(Bar,Limit-tick),1,Limit-tick);
+        int length=a.Int("length",Math.Min(Song.BarSpan(tick,1),Limit-tick),1,Limit-tick);
         int velocity=a.Int("velocity",DefaultVel,1,127);
         int root=a.Int("pitch",60,0,127);
         int[] keys;

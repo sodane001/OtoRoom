@@ -148,9 +148,15 @@ abstract class NoteVoice
     public bool Done;
     // Note-relative sample at which a newer note silences this one (hi-hat choke).
     public int ChokeAge=int.MaxValue;
-    int origin;
+    protected int origin;
+    internal MotionPatch? Rig;
+    internal bool IsLayer;
+    protected double PitchRatio(int age)=>Rig?.Multiplier(origin+age)??1;
+    protected double Envelope(int age,double t,double hold,double a,double d,double s,double r)=>
+        Rig is {ModulateEnvelope:true}?Rig.Envelope(origin+age,t,hold,a,d,s,r):Dsp.Adsr(t,hold,a,d,s,r);
     bool controlsReady;
     internal virtual void Schedule(int start)=>origin=start;
+    internal virtual void Sync(TempoClock clock,int tick){}
     // Keep the historic control points on the 512-frame mix grid even when
     // a device requests an odd-sized buffer or a resampler splits a block.
     protected bool ControlFrame(int age)
@@ -309,7 +315,9 @@ sealed class AnalogVoice:NoteVoice
             {
                 if(which!=0&&limited[o]!=(which==1))continue;
                 int k=u*oscs+o;
-                double dt=inc[k]*pitchMul*unitMul[u]*step,ph=phase[k]+dt;
+                double dt=inc[k]*pitchMul*unitMul[u]*step;
+                if(Rig!=null)dt=Min(dt,.46);
+                double ph=phase[k]+dt;
                 bool wrap=ph>=1;if(wrap)ph-=1;
                 phase[k]=ph;
                 var osc=p.Oscs[o];
@@ -336,7 +344,7 @@ sealed class AnalogVoice:NoteVoice
                     case W.Noise:v=rng.Next();break;
                     default:v=Sin(Tau*ph);break;
                 }
-                s+=v*level[o];
+                s+=v*level[o]*(Rig==null?1:Clamp((.46-dt/step)*12,0,1));
             }
             l+=s*panL[u];r+=s*panR[u];
         }
@@ -346,9 +354,11 @@ sealed class AnalogVoice:NoteVoice
         for(int n=0;n<count;n++,index+=2)
         {
             double t=(age+n)*Dsp.Inv;
-            if(ControlFrame(age+n))Control(t);
-            double env=Dsp.Adsr(t,holdT,p.A,p.D,p.S,p.R*Dsp.T60);
-            if(t>holdT&&env<3e-5){Done=true;return;}
+            if(ControlFrame(age+n)){
+                Control(t);if(Rig!=null)pitchMul=Min(pitchMul*PitchRatio(age+n),17700/hz);
+            }
+            double env=Envelope(age+n,t,holdT,p.A,p.D,p.S,p.R*Dsp.T60);
+            if(t>holdT&&env<3e-5&&Rig is not {ModulateEnvelope:true}){Done=true;return;}
             double l,r;
             if(!over)Oscillators(1,0,out l,out r);
             else
@@ -436,7 +446,8 @@ sealed class ModalPatch:SoundPatch
 sealed class ModalVoice:NoteVoice
 {
     readonly ModalPatch p;
-    readonly double[] c,s,cw,sw,a,d,pl,pr;
+    readonly double[] c,s,cw,sw,a,d,pl,pr,angular;
+    double[]? bandwidth;
     readonly int count,hold;
     readonly double vel,rel,gainL,gainR,attack;
     readonly double hammerLevel;
@@ -475,11 +486,11 @@ sealed class ModalVoice:NoteVoice
         }
         count=parts.Count;
         c=new double[count];s=new double[count];cw=new double[count];sw=new double[count];a=new double[count];d=new double[count];
-        pl=new double[count];pr=new double[count];
+        pl=new double[count];pr=new double[count];angular=new double[count];
         double scale=level*.75/Max(.2,Sqrt(norm));
         for(int i=0;i<count;i++)
         {
-            cw[i]=Cos(parts[i].W);sw[i]=Sin(parts[i].W);
+            angular[i]=parts[i].W;cw[i]=Cos(parts[i].W);sw[i]=Sin(parts[i].W);
             c[i]=1;s[i]=0;a[i]=parts[i].A*scale;d[i]=Exp(-1/(parts[i].D*Dsp.Rate));
         }
         rel=Exp(-1/(p.Release*Dsp.Rate));
@@ -518,12 +529,21 @@ sealed class ModalVoice:NoteVoice
         {
             int at=age+n;
             if(at==hold&&!released)Release();
+            if(Rig!=null&&(bandwidth==null||(at&15)==0)){
+                bandwidth??=new double[this.count];
+                double ratio=PitchRatio(at);
+                for(int i=0;i<this.count;i++){
+                    double w=angular[i]*ratio;
+                    (sw[i],cw[i])=SinCos(w);
+                    bandwidth[i]=Clamp((PI*.92-w)*3,0,1);
+                }
+            }
             double sl=0,sr=0;
             for(int i=0;i<this.count;i++)
             {
                 double nc=c[i]*cw[i]-s[i]*sw[i];
                 s[i]=c[i]*sw[i]+s[i]*cw[i];c[i]=nc;
-                double v=s[i]*a[i];sl+=v*pl[i];sr+=v*pr[i];a[i]*=d[i];
+                double v=s[i]*a[i]*(bandwidth?[i]??1);sl+=v*pl[i];sr+=v*pr[i];a[i]*=d[i];
             }
             if(at<attack){sl*=at/attack;sr*=at/attack;}
             double t=at*Dsp.Inv;
@@ -597,7 +617,7 @@ sealed class PluckString
         delay=Max(1,(int)Floor(d-.5));
         double frac=d-delay;
         eta=(1-frac)/(1+frac);
-        int size=1;while(size<period*1.3+8)size<<=1;
+        int size=1;while(size<period*(smooth?4.5:1.3)+8)size<<=1;
         buf=new double[size];mask=size-1;
         double t60=Clamp(p.Decay*Pow(Dsp.C4/hz,p.KeyDecay),.05,40);
         T60=t60;ReleaseT60=Min(t60,Max(.01,p.Release));
@@ -624,7 +644,7 @@ sealed class PluckString
         double y;
         if(smooth)
         {
-            double at=pos-(period*bend-damp);
+            double at=pos-Max(2,period*bend-damp);
             int i=(int)Floor(at);double f=at-i;
             y=buf[i&mask]*(1-f)+buf[(i+1)&mask]*f;
         }
@@ -653,10 +673,10 @@ sealed class PluckVoice:NoteVoice
     Rng rng;
     double dcX,dcY,peak,resume=1;
     bool begun;
-    public PluckVoice(PluckPatch patch,double hz,double vel,int hold,uint seed,double level)
+    public PluckVoice(PluckPatch patch,double hz,double vel,int hold,uint seed,double level,bool moving=false)
     {
         p=patch;this.vel=vel;this.hold=hold;rng=new(seed);
-        bool mod=p.VibCents!=0||p.Slide!=0;
+        bool mod=moving||p.VibCents!=0||p.Slide!=0;
         int count=Max(1,p.Strings);
         strings=new PluckString[count];gl=new double[count];gr=new double[count];
         for(int i=0;i<count;i++)
@@ -704,10 +724,11 @@ sealed class PluckVoice:NoteVoice
                 if(p.VibCents!=0)cents+=p.VibCents*Clamp((t-p.VibDelay)/.3,0,1)*Sin(Tau*p.VibRate*t);
                 bend=Pow(2,-cents/1200);
             }
+            if(Rig!=null)bend/=PitchRatio(at);
             double l=0,r=0;
             for(int i=0;i<strings.Length;i++)
             {
-                double v=strings[i].Step(released,p.Buzz,bend);
+                double v=strings[i].Step(released,p.Buzz,bend); 
                 l+=v*gl[i];r+=v*gr[i];
             }
             double mono=(l+r)*.5,side=(l-r)*.5;
@@ -762,13 +783,13 @@ sealed class FmVoice:NoteVoice
         for(int n=0;n<count;n++,index+=2)
         {
             double t=(age+n)*Dsp.Inv;
-            double env=Dsp.Adsr(t,holdT,p.A,p.D,p.S,p.R*Dsp.T60);
-            if(t>holdT&&env<3e-5){Done=true;return;}
+            double env=Envelope(age+n,t,holdT,p.A,p.D,p.S,p.R*Dsp.T60);
+            if(t>holdT&&env<3e-5&&Rig is not {ModulateEnvelope:true}){Done=true;return;}
             if(ControlFrame(age+n))
             {
                 double cents=p.PitchCents*Exp(-t/p.PitchTime);
                 if(p.VibCents!=0)cents+=p.VibCents*Clamp((t-p.VibDelay)/.35,0,1)*Sin(Tau*p.VibRate*t);
-                mul=Pow(2,cents/1200);
+                mul=Pow(2,cents/1200)*PitchRatio(age+n);
             }
             double l=0,r=0;
             for(int i=0;i<p.Ops.Length;i++)

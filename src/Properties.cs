@@ -8,35 +8,44 @@ public partial class Studio
         row.Put(Label(label,11.5,Muted,true)).Margin=new(0,0,8,0);
         row.Put(new Border{Background=B("#4C4F52"),Height=1});
     }
-    void Parameter(StackPanel panel,Knob knob,int value,Action<int> update,string tint,Func<int,string>? format=null,string? explanation=null,Effect? effect=null)
+    void Parameter(StackPanel panel,Knob knob,int value,Action<int> update,string tint,Func<int,string>? format=null,string? explanation=null,Effect? effect=null,IMotion? source=null,string? lane=null)
     {
         format??=knob.Display;
+        if(effect!=null){source=effect;lane=EffectKey(effect,knob);}
+        var motion=MotionControl.For(this,source,lane,knob);
+        int current=motion?.Reading??value;
         var row=panel.Put(new DockPanel{Height=26});
-        var label=row.Put(Label(knob.Name,12,Ink));label.Width=81;label.ToolTip=knob.Name;
-        var number=row.Put(Btn(format(value),()=>EditParameter(knob,value,update,explanation),
+        if(effect==null){var label=row.Put(Label(knob.Name,12,Ink));label.Width=81;label.ToolTip=knob.Name;}
+        else row.Put(MotionLabel(effect,EffectKey(effect,knob),knob.Name,true)).Width=95;
+        void Adjust(){if(motion!=null)motion.Number();else EditParameter(knob,value,update,explanation);}
+        var number=row.Put(Btn(format(current),Adjust,
             "クリックで調整パネル　｜　ホイールで微調整　｜　右クリックで初期値",75,21,Field),Dock.Right);
         number.FontSize=11.8;
         number.PreviewMouseWheel+=(_,e)=>{
             e.Handled=true;
-            int next=Math.Clamp(value+Math.Sign(e.Delta)*(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)?10:1),knob.Low,knob.High);
-            if(value!=next)Edit(()=>update(next));
+            int prior=motion?.Reading??value;
+            int next=Math.Clamp(prior+Math.Sign(e.Delta)*(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)?10:1),knob.Low,knob.High);
+            if(prior!=next){if(motion!=null)motion.Apply(next);else Edit(()=>update(next));}
         };
-        var slider=row.Put(new Fader(knob.Low,knob.High,value,tint){Margin=new(0,0,6,0)});
+        var slider=row.Put(new Fader(knob.Low,knob.High,current,motion?.Tint??tint){Margin=new(0,0,6,0)});
         bool edited=false;
         slider.Begin=()=>edited=false;
         slider.Changed=n=>{
-            if(!edited)Checkpoint();edited=true;
-            update(n);number.Content=format(n);
+            if(!edited){if(motion!=null&&!motion.Begin())return;Checkpoint();edited=true;}
+            number.Content=format(n);
+            if(motion!=null){motion.Write(n);return;}
+            update(n);
             if(effect!=null)Audio.UpdateEffect(Song,effect);else Audio.SetSong(Song);
         };
-        slider.Done=()=>{if(edited){edited=false;Commit();}};
+        slider.Done=()=>{if(edited){edited=false;motion?.Done();Commit();}};
         void Reset(object sender,MouseButtonEventArgs e)
         {
             e.Handled=true;
-            if(value!=knob.Initial)Edit(()=>update(knob.Initial));
+            if(motion!=null)motion.Apply(knob.Initial);else if(value!=knob.Initial)Edit(()=>update(knob.Initial));
         }
         number.MouseRightButtonDown+=Reset;slider.MouseRightButtonDown+=Reset;
         slider.ToolTip=knob.Display(knob.Low)+" 〜 "+knob.Display(knob.High)+"　｜　右クリックで初期値";
+        motion?.Follow(slider,number,n=>{slider.Value=n;slider.InvalidateVisual();},format);
     }
     void TagEditor(StackPanel panel,string label,string text,Action<string> change)
     {
@@ -71,8 +80,9 @@ public partial class Studio
             span.Put(Btn($"{selected.Seconds:0.000} 秒　・　{selected.Frames:N0} フレーム",SetItemLength,
                 Hint("元の音源の範囲で長さを指定","itemLength"),double.NaN,22,Field));
             TagEditor(properties,"タグ",selected.Tags,v=>selected.Tags=v);
-            Parameter(properties,new("素材の音量",0,200,100," %"),selected.Gain,v=>selected.Gain=v,t.Tint);
+            Parameter(properties,new("素材の音量",0,200,100," %"),selected.Gain,v=>selected.Gain=v,t.Tint,source:selected,lane:"Gain");
             PanControl(selected.Pan,v=>selected.Pan=v);
+            ItemMotion(selected);
             Parameter(properties,new("フェードイン",0,10000,0," ms"),selected.FadeIn,v=>selected.FadeIn=v,t.Tint);
             Parameter(properties,new("フェードアウト",0,10000,0," ms"),selected.FadeOut,v=>selected.FadeOut=v,t.Tint);
             var actions=properties.Put(Row());
@@ -149,6 +159,9 @@ public partial class Studio
             var item=new MenuItem{Header=name,InputGestureText=detail,IsEnabled=action!=null};
             item.Click+=(_,_)=>action?.Invoke();menu.Items.Add(item);
         }
+        Add("チェーンを保存…","",Chain.Count>0?()=>OpenShelf(PresetKind.Chain,true):null);
+        Add("マイプリセットから読込…","",()=>OpenShelf(PresetKind.Chain));
+        menu.Items.Add(new Separator());
         void Factory(string name,params Effect[] effects)=>Add(name,effects.Length+" 件",()=>AppendEffects(effects));
         Factory("ボーカルを整える",new Effect{Kind="high",A=95,B=7,Mix=100},OtoRoom.Effect.Create("comp"),OtoRoom.Effect.Create("room",17));
         Factory("古いラジオ",OtoRoom.Effect.Create("band"),OtoRoom.Effect.Create("drive",37),OtoRoom.Effect.Create("crush",35));
@@ -158,7 +171,7 @@ public partial class Studio
         menu.Items.Add(new Separator{Opacity=.25});
         foreach(var (name,set) in Library.Presets)
             Add(name,set.Count+" 件",()=>AppendEffects(set));
-        Add("今の組み合わせを保存…","",Chain.Count==0?null:()=>{
+        Add("従来のセットとして保存…","",Chain.Count==0?null:()=>{
             string? name=Prompt("エフェクトセット名","マイセット "+(Library.Presets.Count+1),32)?.Trim();
             if(string.IsNullOrWhiteSpace(name))return;
             if(Library.Presets.ContainsKey(name)&&MessageBox.Show(this,"同じ名前のセットを上書きしますか？","エフェクト",MessageBoxButton.OKCancel)!=MessageBoxResult.OK)return;

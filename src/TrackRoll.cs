@@ -177,7 +177,7 @@ public sealed partial class PianoRoll
             var notes=NotesFor(part);
             for(int i=notes.Count-1;i>=0;i--){
                 var note=notes[i];
-                if(note.Pitch==pitch&&note.Tick<=tick&&X(note.End)+1>=p.X)return (part,note);
+                if(note.Pitch==pitch&&(DrumMode&&part.Drums?InColumn(note,DrumAt(p.X)):note.Tick<=tick&&X(note.End)+1>=p.X))return (part,note);
             }
         }
         return default;
@@ -211,6 +211,7 @@ public sealed partial class PianoRoll
     }
     void PaintItem(DrawingContext d,MusicItem owner)
     {
+        if(DrumMode&&owner.Drums){DrawHits(d,owner);return;}
         var projection=Projection(owner);
         bool projected=projection!=null;
         var notes=projection??owner.Notes;
@@ -218,20 +219,21 @@ public sealed partial class PianoRoll
         var voice=owner.Vocal?S.Audio.VoiceOf(owner):null;
         foreach(var n in notes)
         {
-            if(n.Tick>=Last||n.End<Start||n.Pitch>Top||n.Pitch<Top-Rows)continue;
+            if(n.Tick>=Last||n.End<Start||Y(n.Pitch)<GridTop||Y(n.Pitch)>Line)continue;
             double x=X(n.Tick)+.5,y=Y(n.Pitch)+1,w=Math.Max(3,n.Length*Pixels-1.5);
             bool sel=S.Selected.Contains(n);
             bool missing=voice?.Missing.Contains(n)==true;
             d.Rect(sel?"#F5FAFF":missing?"#F39B91":projected?owner==T.Item?S.SequencerColor(n):"#B6CFF9":owner.Vocal&&VoiceCurve.Rest(n)?"#929AA5":tint,x,y,w,RowH-2,2.5);
             if(owner!=T.Item&&!sel)d.Rect("#230C1720",x,y,w,RowH-2);
             if(T.Items.Count>1)d.Rect(sel?tint:owner==T.Item?"#E2FFF7":"#95334850",x,y,Math.Min(w,2),RowH-2);
+            if(!owner.Drums&&Song.Guidance is {Visible:true} guide&&!guide.Has(n.Pitch))d.Rect("#FFAD55",x,y,w,2);
             if(missing)d.Rect("#D33036",x,y+RowH-4,w,2,0);
             d.Rect("#48081120",x,y+RowH-4,w,2,1);
             if(owner.Vocal&&w>5&&!VoiceCurve.Rest(n)){
                 var detail=voice?.Curves.GetValueOrDefault(n);
                 var curve=detail is {Curve.Duration:>0}?detail.Value.Curve:VoiceCurve.Create(owner,n,null,null,Song.Frame(n.End)-Song.Frame(n.Tick));
                 if(S.Tuner!=null)curve=S.Tuner.Shown(n,curve);
-                if(curve.Auto>0||n.Detune!=0||n.Vibrato!=0||n.Slide!=0||n.Tuning!=null||curve.Tune.Pitch!=null){
+                if(curve.Auto>0||n.Detune!=0||n.Vibrato!=0||n.Slide!=0||n.Tuning!=null||curve.Tune.Pitch!=null||curve.PitchMotion!=null){
                     double seconds=curve.Duration/(double)Synth.Rate;
                     double pre=detail is {Joined:true}?Math.Min(curve.GlideSeconds,detail.Value.Early/(double)Synth.Rate):0;
                     var path=new StreamGeometry();
@@ -239,7 +241,7 @@ public sealed partial class PianoRoll
                         int segments=Math.Clamp((int)Math.Ceiling(w*.65),6,360);
                         for(int i=0;i<=segments;i++){
                             double t=(seconds+pre)*i/segments-pre;
-                            double shift=curve.Cents(t,pre>0);
+                            double shift=curve.TotalCents(t,pre>0);
                             double py=y+RowH*.74-Math.Clamp(shift*.01,-12,12)*RowH;
                             var point=new Point(x+w*t/seconds,py);
                             if(i==0)context.BeginFigure(point,false,false);else context.LineTo(point,true,false);
@@ -257,6 +259,12 @@ public sealed partial class PianoRoll
                     d.Txt(delivery.Mark,x+w-39,y+(RowH-2)*.49,10,"#FFFFFF",true,max:12);
                 }
             }
+            if(owner.Vocal&&n.Emotion is {} mood&&!VoiceCurve.Rest(n)&&!VocalBreath.Is(n)){
+                double ratio=w*.5;
+                d.Rect(VocalDelivery.Of(mood.Low).Color,x,y+RowH-4,ratio,2);
+                d.Rect(VocalDelivery.Of(mood.High).Color,x+ratio,y+RowH-4,ratio,2);
+            }
+            if(owner.Vocal&&n.PhraseBreak)d.Rect("#A23F18",x+w-3,y,2,RowH-2);
             if(owner.Vocal&&n.LongVowel&&voice?.Curves.GetValueOrDefault(n).Curve.Held==true)
                 d.Rect("#144C76",x-2,y+RowH-5,Math.Min(23,w+1),2);
             if(lyrics&&w>=8&&w<23){

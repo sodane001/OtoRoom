@@ -85,6 +85,8 @@ public partial class Studio:Window
         Closed+=(_,_)=>{timer.Stop();vocaloidView.Dispose();Audio.Dispose();};
 
     }
+    internal event Action? ModelChanged;
+    internal event Action<int>? PositionChanged;
     public void RefreshPlayback(bool exact=false)
     {
         if(Audio.Playing||wasPlaying||exact)
@@ -100,7 +102,7 @@ public partial class Studio:Window
         if(Roll.IsMouseCaptured)Roll.ScrollSelection();
         ReceiveTransport();WatchVst();CheckVocaloidDock();PollVocaloidScore();
         SoundBrowser.UpdatePreview();UpdatePhrasePreview();SyncToolPreviews();BeatTool?.UpdatePosition();PollBackup();
-        foreach(var m in meters)m.InvalidateVisual();
+        foreach(var m in meters)m.InvalidateVisual();MasterTool?.Meter();Recorder?.Meter();VisualTool?.Update();
     }
     public void Status(string text)=>status.Text=text;
     public void Checkpoint()
@@ -112,6 +114,7 @@ public partial class Studio:Window
     }
     public void Undo(bool redo=false)
     {
+        if(Recorder?.Active==true){Status("録音中は取り消しとやり直しをお待ちください。");return;}
         if(!FlushVst())return;
         var src=redo?future:past;var dest=redo?past:future;
         if(src.Count==0)return;
@@ -138,12 +141,13 @@ public partial class Studio:Window
         SoundBrowser.OnTrack();FxBrowser.OnTrack();EffectRack();RefreshMedia();
         RefreshUnits();RefreshSongTools();RefreshHarmonyTools();RefreshSynthTool();BeatTool?.Sync();
         barsBtn.Content=Song.Bars+" 小節  ▾";
+        ModelChanged?.Invoke();
     }
     void UpdateTitle()
     {
         Title=(saved==revision?"":"* ")+title+"   —   OtoRoom";
         project.Text=(saved==revision?"":"●  ")+title;
-        undoBtn.IsEnabled=past.Count>0;redoBtn.IsEnabled=future.Count>0;
+        undoBtn.IsEnabled=past.Count>0&&Recorder?.Active!=true;redoBtn.IsEnabled=future.Count>0&&Recorder?.Active!=true;
     }
     public void Commit()
     {
@@ -156,6 +160,7 @@ public partial class Studio:Window
     {
         if(Selected.Count>0)ItemFocus=false;
         if(arpeggios?.IsVisible==true)arpeggios.Refresh();
+        AutomationEditor?.CheckSelection();Shelf?.Sync();SyncDrumSwitch();ScaleTool?.UpdateSelection();SingingPanel?.Refresh();
         Roll.InvalidateVisual();Timeline.InvalidateVisual();
         UpdateVocaloidRoll();RefreshVocal();Tuner?.Refresh();RefreshNoteInspector();Score.SyncSelection();View.InvalidateVisual();UpdateOperationState();
         selection.Text=Selected.Count==0?$"{Current.Name}  /  {ItemLabel}   {SequencerNotes?.Count??Current.Notes.Count} 音":$"{Selected.Count} ノート選択中";
@@ -222,7 +227,7 @@ public partial class Studio:Window
     }
     void Paste(bool duplicate=false)
     {
-        if((duplicate?ClipSelection:copiedClip) is AudioClip c){InsertAudioCopy(c,duplicate?c.Tick+Song.Ticks(c.Frames):null);return;}
+        if((duplicate?ClipSelection:copiedClip) is AudioClip c){InsertAudioCopy(c,duplicate?Song.ClipEnd(c):null);return;}
         if((duplicate?ItemFocus?Item:null:copiedItem) is {} part){
             int where=duplicate?Item.End:Song.GridAt(PositionTick,GridTicks);
             if(where+part.End-part.From>Limit){Status("配置できる範囲を超えます。");return;}
@@ -261,6 +266,7 @@ public partial class Studio:Window
     }
     public void Seek(int tick,Board? source=null)
     {
+        if(Recorder?.Active==true){Status("録音中は開始位置を固定しています。録音終了後に「今の赤線へ」で配置先を変更できます。");return;}
         tick=Math.Clamp(tick,0,Song.Duration);Audio.Seek(tick);
         Roll.ResumeFollow();Timeline.ResumeFollow();VocalRoll.ResumeFollow();if(source!=VocalRoll)VocalRoll.Follow(tick);VocalRoll.InvalidateVisual();
         if(source!=Roll)Roll.Follow(tick);
@@ -269,7 +275,7 @@ public partial class Studio:Window
     }
     public void Preview(int pitch,int? velocity=null,Note? source=null)
     {
-        if(testing||Audio.Playing||!Prefs.Preview)return;
+        if(testing||Audio.Playing||Recorder?.Active==true||!Prefs.Preview)return;
         try{
             var note=source??Selected.FirstOrDefault(n=>n.Pitch==pitch);
             var owner=note==null?Item:NoteOwner(note)??Item;
@@ -279,6 +285,7 @@ public partial class Studio:Window
     }
     void PlayPause()
     {
+        if(Recorder?.Active==true){Recorder.Stop();return;}
         try
         {
             if(Audio.Playing)Audio.Pause();
@@ -290,21 +297,21 @@ public partial class Studio:Window
         }
         catch(Exception e){Error(e);}
     }
-    void Stop(){Audio.Pause(true);Seek(0);}
+    void Stop(){if(Recorder?.Active==true){Recorder.Stop();return;}Audio.Pause(true);Seek(0);}
+    // The transport updates the last active entry of the edited type.
+    // Inserting a new event is always explicit in the map.
     public void Tempo(int bpm)
     {
-        if(bpm<30||bpm>300||bpm==Song.Bpm)return;
-        int old=Song.Bpm;Song.Bpm=bpm;bool fits=Song.RequiredBars<=MaxBars;Song.Bpm=old;
-        if(!fits){Status("変更すると音声が 512 小節を超えます。");return;}
-        Edit(()=>Song.Bpm=bpm);
+        if(bpm is <30 or >300||bpm==Song.TempoAt(PositionTick))return;
+        int tick=Song.Changes.LastOrDefault(c=>c.Tick<=PositionTick&&c.Bpm!=null)?.Tick??0;
+        ChangeTime(tick,bpm,null,null);
     }
     public void SetMeter(int n,int d)
     {
-        if(!ValidMeter(n,d)||n==Song.Numerator&&d==Song.Denominator)return;
-        if(Song.LastTick>MaxBars*n*(Whole/d)){Status("この拍子では 512 小節を超えます。");return;}
-        Edit(()=>{Song.Numerator=n;Song.Denominator=d;});
-        Timeline.Follow(PositionTick);Roll.Follow(PositionTick);
-        Status($"拍子を {n}/{d} に変更しました。ノートと音声の位置は維持されます。");
+        var meter=Song.MeasureAt(PositionTick);
+        if(!ValidMeter(n,d)||n==meter.Numerator&&d==meter.Denominator)return;
+        int tick=Song.Changes.LastOrDefault(c=>c.Tick<=PositionTick&&c.Numerator!=null)?.Tick??0;
+        ChangeTime(tick,null,n,d);
     }
     void SetBars()
     {
@@ -312,6 +319,7 @@ public partial class Studio:Window
     }
     bool Confirm()
     {
+        if(Recorder?.ConfirmSwitch()==false)return false;
         if(!FlushVst()){
             if(testing)return false;
             return MessageBox.Show(this,CaptureIssue+"\n\n変更を保存せずに続行しますか？","OtoRoom",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes;

@@ -44,6 +44,7 @@ public partial class Studio
         files.Put(HintFor(Btn("歌詞一括",OpenBatchLyrics,"選択範囲・アイテム・同じトラックの歌声を一括変更",74,25,"#593E54"),"lyricBatch"),margin:2);
         deliveryButton=HintFor(Btn("選択調声 ▾",OpenDeliveryMenu,"選択した音符だけを「ささやく」「感情を込めて」などの歌い方に変更します",96,25,"#28514D"),"delivery");
         files.Put(deliveryButton,margin:2);
+        files.Put(HintFor(Btn("歌唱表現",()=>OpenExpression(),"感情カーブ・自動ブレス・ハモリ・人間らしさ",77,25,"#563A50"),"expression"),margin:2);
         files.Put(Divider());
         files.Put(HintFor(Btn(Pair("\uE8E5","音源を読み込む…",Accent,12),RegisterVoice,
             "UTAU 音源をこの PC にコピーして保存　｜　ZIP・UAR・character.txt・oto.ini・WAV"),"voiceRegister"));
@@ -54,6 +55,7 @@ public partial class Studio
         files.Put(HintFor(Btn(Pair("\uE710","歌声アイテム",Ink,12),()=>AddSinger(),"再生位置に新しい歌声を追加"),"newVoice"));
         files.Put(UI.Drop("パート ▾",VoiceItems,"歌声アイテムを選択"));
         files.Put(UI.Drop("UST ▾",()=>MenuOf(("UST を読み込む…",ShortcutText("ustIn"),ImportUst),
+            ("UST をテンポ変化と一緒に読み込む…","",()=>ImportUst(true)),
             ("UST を書き出す…",ShortcutText("ustOut"),Item.Vocal&&ClipSelection==null?ExportUst:null)),"歌詞とメロディの読み込み・保存"));
         var tools=Row();RollButtons(tools);GhostToggle(tools);NoteUnits(tools);ZoomButtons(tools,VocalRoll);
         editor.Put(VoiceControls(false),Dock.Top);
@@ -189,7 +191,7 @@ public partial class Studio
         vocalHint.Foreground=B(voice?.Warning!=null&&on?Hot:Muted);vocalHint.ToolTip=vocalHint.Text;
         if(on&&change){
             int tick=Item.Notes.MinBy(n=>n.Tick)?.Tick??Item.From;
-            VocalRoll.Start=Roll.Start=tick/Bar*Bar;VocalRoll.Center();Roll.Center();
+            VocalRoll.Start=Roll.Start=Song.MeasureAt(tick).Start;VocalRoll.Center();Roll.Center();
             previousVoiceView=null;
         }
         if(on)VocalRoll.InvalidateVisual();
@@ -225,7 +227,7 @@ public partial class Studio
     {
         var r=id==null?DefaultVoice:SingerById(id);
         int pos=Math.Clamp(at??Song.GridAt(PositionTick,GridTicks),0,Limit-1);
-        AddPart(new MusicItem{Singer=r.Id,SingerName=r.Name,Span=Math.Min(Prefs.ItemBars*Bar,Limit-pos)},pos);
+        AddPart(new MusicItem{Singer=r.Id,SingerName=r.Name,Span=Math.Min(Song.BarSpan(pos,Prefs.ItemBars),Limit-pos)},pos);
         Workspace.Activate("utau");VocalRoll.Center();
     }
     public async void UseSinger(string id)
@@ -236,7 +238,7 @@ public partial class Studio
         if(Item.Singer==id)return;
         void Change(MusicItem item){
             item.Generator=null;item.Singer=r.Id;item.SingerName=r.Name;item.ProjectVoice=Work?.Local(r.Id);
-            if(item.Span==0&&item.Notes.Count==0){item.Tick=Math.Min(Limit-1,PositionTick);item.Span=Math.Min(Bar*Prefs.ItemBars,Limit-item.Tick);}
+            if(item.Span==0&&item.Notes.Count==0){item.Tick=Math.Min(Limit-1,PositionTick);item.Span=Math.Min(Song.BarSpan(item.Tick,Prefs.ItemBars),Limit-item.Tick);}
             foreach(var n in item.Notes)n.Lyric??="あ";
         }
         void Apply(){
@@ -247,15 +249,16 @@ public partial class Studio
         if(!testing&&Item.Notes.Count>=8)await WarmVoiceEdit(Change,Apply);
         else Apply();
     }
-    (Note[] Notes,string[] Words) LyricTargets(string value)
+    (Note[] Notes,string[] Words,HashSet<int> Breaks) LyricTargets(string value)
     {
-        if(Item.Drums||ClipSelection!=null)return ([],[]);
-        var notes=(Selected.Count==0?Item.Notes.AsEnumerable():Item.Vocal?SelectedVoices():Selected).OrderBy(n=>n.Tick).ThenBy(n=>n.Pitch).ToArray();
-        if(notes.Length==0){Status("先に歌わせたい音の高さにノートを入力してください。");return ([],[]);}
-        string[] lyrics=Item.Vocal?Kana.SingingWords(value,Item.ResolveVoice(),notes[0].Pitch):Kana.Split(value);
-        if(lyrics.Any(t=>t.Length>128)){Status("1 音の歌詞は 128 文字までです。");return ([],[]);}
-        if(Selected.Count==1&&lyrics.Length>1)notes=VocalOrder().SkipWhile(n=>n!=notes[0]).ToArray();
-        return (notes,lyrics);
+        if(Item.Drums||ClipSelection!=null)return ([],[],[]);
+        var notes=(Selected.Count==0?Item.Notes.AsEnumerable():Item.Vocal?SelectedVoices():Selected).Where(n=>!n.GeneratedBreath).OrderBy(n=>n.Tick).ThenBy(n=>n.Pitch).ToArray();
+        if(notes.Length==0){Status("先に歌わせたい音の高さにノートを入力してください。");return ([],[],[]);}
+        var breaks=new HashSet<int>();
+        string[] lyrics=Item.Vocal?Kana.SingingWords(value,Item.ResolveVoice(),notes[0].Pitch,breaks):Kana.Split(value);
+        if(lyrics.Any(t=>t.Length>128)){Status("1 音の歌詞は 128 文字までです。");return ([],[],[]);}
+        if(Selected.Count==1&&lyrics.Length>1)notes=VocalOrder().Where(n=>!n.GeneratedBreath).SkipWhile(n=>n!=notes[0]).ToArray();
+        return (notes,lyrics,breaks);
     }
     public int AssignLyrics(string value)=>AssignLyrics(LyricTargets(value));
     async Task<int> SubmitLyrics(string value)
@@ -275,15 +278,16 @@ public partial class Studio
         }
         return AssignLyrics(edit);
     }
-    int AssignLyrics((Note[] Notes,string[] Words) edit)
+    int AssignLyrics((Note[] Notes,string[] Words,HashSet<int> Breaks) edit)
     {
-        var (notes,lyrics)=edit;
+        var (notes,lyrics,breaks)=edit;
         int count=Math.Min(notes.Length,lyrics.Length);
         if(count==0)return 0;
         if(Item.Vocal){
+            remainingBreaks=breaks.Where(k=>k>=count).Select(k=>k-count).ToHashSet();
             remaining=lyrics[count..];remainingItem=remaining.Length==0?null:Item;
         }
-        Edit(()=>{for(int j=0;j<count;j++)notes[j].Lyric=lyrics[j];});
+        Edit(()=>{for(int j=0;j<count;j++){notes[j].Lyric=lyrics[j];notes[j].PhraseBreak=breaks.Contains(j);}});
         RefreshVocal(true);
         Status($"{count} 音に歌詞を反映しました。"+(count<lyrics.Length?$"　残り {lyrics.Length-count} 音分のノートが必要です。":""));
         return count;
@@ -305,6 +309,7 @@ public partial class Studio
         }
         return MenuOf(("手動調声を開く",ShortcutText("tune"),OpenTuner),("歌詞を変更…",n.Lyric??"あ",()=>EditLyric(n)),
             ("歌詞を一括変更…",ShortcutText("lyricBatch"),OpenBatchLyrics),
+            ("選択末尾でフレーズを区切る","",()=>MarkVoiceBreak(true)),("選択内の区切りを外す","",()=>MarkVoiceBreak(false)),
             ("音程を微調整…",n.Detune+" cent",()=>Set("音程（cent）",n.Detune,-1200,1200,(v,x)=>v.Detune=x)),
             ("ビブラート…",n.Vibrato+" cent",()=>Set("ビブラートの深さ（cent）",n.Vibrato,0,200,(v,x)=>{v.Vibrato=x;v.ApplyTuning(v.Tune with{Straight=x==0});})),
             ("しゃくり・フォール…",n.Slide+" cent",()=>Set("歌い出しの音程差（cent）",n.Slide,-1200,1200,(v,x)=>{v.Slide=x;v.ApplyTuning(v.Tune with{NoScoop=x==0});})),

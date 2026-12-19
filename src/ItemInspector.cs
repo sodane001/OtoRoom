@@ -43,10 +43,10 @@ public partial class Studio
     }
     static string PanLabel(int n)=>n==0?"中央":(n<0?"L ":"R ")+Math.Abs(n);
     void PanControl(int pan,Action<int> set,string title="左右")
-        =>Parameter(properties,new(title,-100,100,0),pan,set,Current.Tint,PanLabel);
+        =>Parameter(properties,new(title,-100,100,0),pan,set,Current.Tint,PanLabel,source:(IMotion?)ClipSelection??Item,lane:"Pan");
     Button? itemLengthButton;
     MusicItem? lengthTarget;
-    string ItemLengthText(MusicItem m)=>$"{(m.End-m.From)/(double)Bar:0.##} 小節　{(m==Item?SequencerNotes?.Count:null)??m.Notes.Count} 音";
+    string ItemLengthText(MusicItem m)=>$"{Song.BarCount(m.From,m.End):0.##} 小節　{(m==Item?SequencerNotes?.Count:null)??m.Notes.Count} 音";
     void ItemProperties()
     {
         var m=Item;string tint=Current.Tint;
@@ -59,8 +59,9 @@ public partial class Studio
         if(m.Crop is {} crop)properties.Put(Btn($"トリミングを解除　（範囲外 {crop.Hidden.Count} 音）",RestoreItemEdges,
             "端を戻して切り取った音符と音の長さを復元",double.NaN,23,"#314953"),margin:1);
         TagEditor(properties,"タグ",m.Tags,v=>m.Tags=v);
-        Parameter(properties,new("音量",0,200,100," %"),m.Gain,v=>m.Gain=v,tint);
+        Parameter(properties,new("音量",0,200,100," %"),m.Gain,v=>m.Gain=v,tint,source:m,lane:"Gain");
         PanControl(m.Pan,v=>m.Pan=v);
+        ItemMotion(m);
         var group=properties.Put(new UniformGrid{Columns=3,Height=27});
         group.Put(Btn("分割",SplitPart,Hint("再生位置で分割","split"),double.NaN,22,Edge),margin:1);
         group.Put(Btn("複製",()=>AddPart(m.Copy(),m.End),"直後に複製",double.NaN,22,Edge),margin:1).IsEnabled=m.Listed&&m.End+length<=Limit;
@@ -105,16 +106,18 @@ public partial class Studio
         if(AskTime(part.From,part.End-part.From) is not int at)return;
         MovePart(Index,at);Seek(at);
     }
-    int? AskTime(int start,int size)
+    int? AskTime(int start,int size,int frames=0)
     {
         var text=Prompt("開始位置（小節.拍.tick）",Position(start),20);
         if(text==null)return null;
         var p=text.Split('.',StringSplitOptions.TrimEntries);
         if(p.Length==3&&int.TryParse(p[0],out int bar)&&bar is >=1 and <=MaxBars&&
-            int.TryParse(p[1],out int beat)&&beat>=1&&beat<=Song.Numerator&&int.TryParse(p[2],out int tick)&&tick>=0&&tick<Song.Pulse)
-        {
-            int at=(bar-1)*Bar+(beat-1)*Song.Pulse+tick;
-            if(at+size<=Limit)return at;
+            int.TryParse(p[1],out int beat)&&int.TryParse(p[2],out int tick)){
+            var measure=Song.Clock.Bar(bar-1);
+            if(beat>=1&&beat<=measure.Numerator&&tick>=0&&tick<measure.Pulse){
+                int at=measure.Start+(beat-1)*measure.Pulse+tick;
+                if(at<measure.End&&at+size<=Limit&&(frames==0||Song.Clock.ClipEnd(at,frames)<=Limit))return at;
+            }
         }
         Status("開始位置を確認してください。例　001.1.00");return null;
     }

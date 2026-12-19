@@ -24,12 +24,12 @@ public sealed partial class ScoreSurface
         return flat&&Natural(step)<pitch?step+1:step;
     }
     static int Step(Note n,bool drums)=>Step(n.Pitch,n.Flat,drums);
-    readonly record struct StaffBar(int Index,Rect Bounds,double Space,int BottomStep,double BottomY,int Bar,bool Drums,int Staff)
+    readonly record struct StaffBar(int Index,Rect Bounds,double Space,int BottomStep,double BottomY,int Bar,bool Drums,int Staff,int Start,double Inset)
     {
         public bool Accept(int pitch)=>Staff==0||Staff==1&&pitch>=60||Staff==2&&pitch<60;
-        public double StartX=>Bounds.Left+1.95*Space;
-        public double Px=>Math.Max(.02,(Bounds.Width-3*Space)/Bar);
-        public double X(int tick)=>StartX+(tick-Index*Bar)*Px;
+        public double StartX=>Bounds.Left+1.95*Space+Inset;
+        public double Px=>Math.Max(.02,(Bounds.Width-3*Space-Inset)/Bar);
+        public double X(int tick)=>StartX+(tick-Start)*Px;
         public double Y(int step)=>BottomY-(step-BottomStep)*.5*Space;
         public double Mid=>BottomY-2*Space;
     }
@@ -83,7 +83,7 @@ public sealed partial class ScoreSurface
         heads.Clear();measures.Clear();
         double sp=Math.Min(10.4*scales[zoomIndex]*.01,w/40.0);
         double left=Math.Clamp(w*.18,75,150)+sp*1.25,right=w-17;
-        double lead=Song.Numerator>=10||Song.Denominator>=10?7.7:6.5;
+        double lead=Song.Numerator>=10||Song.Denominator>=10||Song.Clock.MixedMeter?7.7:6.5;
         var sizes=new List<(int bottom,bool bass,int octave,double above,double gap,double height)>();
         double total=0;int density=0;
         for(int index=0;index<staves.Count;index++){
@@ -93,7 +93,7 @@ public sealed partial class ScoreSurface
             foreach(var n in T.Notes){
                 int st=Step(n,T.Drums);maxStep=Math.Max(maxStep,st);minStep=Math.Min(minStep,st);
             }
-            int notes=T.Notes.GroupBy(n=>n.Tick/Song.Bar).Select(g=>g.Select(n=>n.Tick).Distinct().Count()).DefaultIfEmpty().Max();
+            int notes=T.Notes.GroupBy(n=>Song.Clock.BarIndex(n.Tick)).Select(g=>g.Select(n=>n.Tick).Distinct().Count()).DefaultIfEmpty().Max();
             density=Math.Max(density,notes);
             double above=Math.Max(7.3,(maxStep-bottom)*.5+2.35),below=Math.Max(3.1,((GrandStaff?25:bottom)-minStep)*.5+2.2);
             double gap=GrandStaff?10.4:0;
@@ -109,7 +109,7 @@ public sealed partial class ScoreSurface
         revealStaff=-1;
         scrolling=true;Scroll.ViewportSize=h;Scroll.LargeChange=h*.85;Scroll.Maximum=Math.Max(0,total-h);
         Scroll.IsEnabled=Scroll.Maximum>0;scrolling=false;
-        double extent=Math.Max(21,Math.Max(Math.Min(density,24)*2.1,Math.Min(10,Song.Numerator)*4.9));
+        double extent=Math.Max(21,Math.Max(Math.Min(density,24)*2.1,Math.Min(10,Song.Changes.Select(c=>c.Numerator??0).Append(Song.Numerator).Max())*4.9));
         double head=sp*lead,x0=left+head;
         capacity=Math.Clamp((int)((right-x0)/(extent*sp)),1,Math.Min(8,Song.Bars));
         anchorBar=Math.Clamp(anchorBar,0,Song.Bars-1);
@@ -132,7 +132,7 @@ public sealed partial class ScoreSurface
             d.Rect("#DBDBD8",0,y0,w,1);
             if(T.Audio){
                 foreach(var clip in T.Layer.Clips){
-                    double a=(clip.Tick/(double)Song.Bar-start)*bw+x0,b=a+Song.Ticks(clip.Frames)*bw/(double)Song.Bar;
+                    double a=(Song.Clock.Fraction(clip.Tick)-start)*bw+x0,b=(Song.Clock.Fraction(Song.ClipEnd(clip))-start)*bw+x0;
                     if(b<=x0||a>=right)continue;
                     a=Math.Max(a,x0);b=Math.Min(b,right);
                     d.Rect("#D9E2E8",a,mid-9,b-a,19);
@@ -152,14 +152,21 @@ public sealed partial class ScoreSurface
                 for(int i=0;i<=4;i++)d.Rect(StaffInk,left,bottomY-i*sp-.4,edge-left,Math.Max(.7,sp*.085));
                 Draw(d,T.Drums?0xE069:low?0xE062:0xE050,left+sp*1.95,bottomY-sp*(T.Drums?2:low?3:1),sp);
                 if(octave!=0)d.Txt((Math.Abs(octave)*7+1).ToString(),left+sp*1.55,octave>0?top-sp*1.95:bottomY+sp*2.15,sp,Print,true);
-                Meter(d,Song.Numerator,left+head-sp*1.68,top+sp,sp);
-                Meter(d,Song.Denominator,left+head-sp*1.68,top+sp*3,sp);
+                Meter(d,Song.Clock.Bar(start).Numerator,left+head-sp*1.68,top+sp,sp);
+                Meter(d,Song.Clock.Bar(start).Denominator,left+head-sp*1.68,top+sp*3,sp);
                 double hitTop=side==1?boundary:y0,hitBottom=GrandStaff&&side==0?boundary:y0+rowHeight;
                 for(int col=0;col<count;col++)
                 {
                     int bar=start+col;
                     double x=x0+col*bw;
-                    var m=new StaffBar(bar,new Rect(x,hitTop,bw,hitBottom-hitTop),sp,side==0?bottom:25,bottomY,Song.Bar,T.Drums,GrandStaff?side+1:0);
+                    var local=Song.Clock.Bar(bar);
+                    double inset=0;
+                    if(col>0&&Song.Clock.MixedMeter&&Song.MeasureAt(local.Start-1).Signature!=local.Signature){
+                        inset=sp*(local.Numerator>=10||local.Denominator>=10?3.7:2.7);
+                        Meter(d,local.Numerator,x+inset*.55,top+sp,sp);
+                        Meter(d,local.Denominator,x+inset*.55,top+3*sp,sp);
+                    }
+                    var m=new StaffBar(bar,new Rect(x,hitTop,bw,hitBottom-hitTop),sp,side==0?bottom:25,bottomY,local.Length,T.Drums,GrandStaff?side+1:0,local.Start,inset);
                     measures.Add(m);
                     if(side==0)
                     {
@@ -192,7 +199,7 @@ public sealed partial class ScoreSurface
         }
         d.DrawDrawing(engraving);
         int tick=s.PositionTick;
-        foreach(var staff in measures)if(tick/Song.Bar==staff.Index)
+        foreach(var staff in measures)if(Song.Clock.BarIndex(tick)==staff.Index)
         {
             double cur=staff.X(tick),sp=staff.Space,top=staff.BottomY-sp*4;
             d.Rect("#192673EB",cur-sp*.87,top-1.3*sp,1.74*sp,6.6*sp);

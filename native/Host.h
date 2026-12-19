@@ -26,6 +26,8 @@ using Bytes=std::vector<uint8_t>;
 constexpr int Rate=44100, Block=512, MaxParams=16384, Payload=8*1024*1024;
 constexpr int MaxEvents=2048;
 struct MidiMessage { int offset,id,pitch,velocity; };
+struct ParameterRamp { uint32_t id; float first,last; };
+constexpr int MaxRamps=240;
 struct Shared {
     int cmd,result,size,protocol;
     int count,audioStatus,bpm,num,den,frame,reset,editor;
@@ -37,12 +39,17 @@ struct Shared {
     volatile LONG transportAction;
     double transportQuarter;
     int allowTransport;
-    char padding[4096-1116];
+    int musical;
+    double musicalQuarter,barQuarter;
+    int rampCount,transportUsesSamples;
+    ParameterRamp ramps[MaxRamps];
+    char padding[4096-1144-MaxRamps*sizeof(ParameterRamp)];
     float samples[Block*2];
     uint8_t payload[Payload];
     int eventCount,offline;
     MidiMessage midi[MaxEvents];
 };
+static_assert(offsetof(Shared,musical)==1116 && offsetof(Shared,musicalQuarter)==1120 && offsetof(Shared,ramps)==1144);
 static_assert(offsetof(Shared,transportAction)==1100 && offsetof(Shared,transportQuarter)==1104 && offsetof(Shared,allowTransport)==1112);
 static_assert(offsetof(Shared,stopped)==60 && offsetof(Shared,sequencer)==1096);
 static_assert(offsetof(Shared,editorHandle)==1088 && offsetof(Shared,samples)==4096 && offsetof(Shared,payload)==8192);

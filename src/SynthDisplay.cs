@@ -43,7 +43,9 @@ internal sealed class SynthDisplay(Studio studio):FrameworkElement
         if(w<40||h<35||!studio.CanDesign)return;
         for(int j=1;j<8;j++)d.Rect("#2D363B",j*w/8,0,1,h);
         for(int i=1;i<4;i++)d.Rect("#2D363B",0,i*h/4,w,1);
-        var item=studio.Item;var t=item.Tone??SynthTone.Original;
+        var item=studio.Item;
+        if(item.ToneMoves)item=new MusicItem{Sound=item.Sound,Tone=item.ToneAt(studio.PositionTick)};
+        var t=item.Tone??SynthTone.Original;
         var origin=Patches.All[item.Sound];
         var (a,decay,sustain,release)=t.Envelope(origin);
         int resolution=Clamp((int)w,128,600);

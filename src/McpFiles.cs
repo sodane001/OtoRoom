@@ -27,14 +27,21 @@ public partial class Studio
             if(action=="ust"){
                 Require(ext==".ust","Expected .ust");
                 var singer=ImportSinger;
-                var m=Ust.Load(path,singer,out int bpm);
-                await KeepOriginal(path,token);AddPart(m,PositionTick);
-                return new{ok=true,item=Current.ActiveItem,sourceTempo=bpm};
+                var m=Ust.Load(path,singer,out int bpm,out var time);
+                int at=PositionTick;
+                var clock=args.Flag("useTempo")&&(bpm>0||time.Changes.Length>0)?
+                    time.Overlay(Song,bpm>0?bpm:Song.TempoAt(at),at,m.Span,false):null;
+                long stamp=revision;
+                await KeepOriginal(path,token);
+                Require(revision==stamp&&!Recorder.Active,"The song has changed");
+                AddPartWithMap(m,at,clock);
+                return new{ok=true,item=Current.ActiveItem,sourceTempo=bpm,tempoChanges=time.Changes.Length};
             }
             Require(ext is ".otoroom" or ".otoloom","Expected an OtoRoom project");
+            Require(!Recorder.Pending,"Finish or discard the current recording first");
             Require(FlushVst(),CaptureIssue);Require(saved==revision,"Save the current song first");
             var song=await Task.Run(()=>Song.Load(path,token),token);
-            Require(saved==revision&&folder==mcpFolder&&mcpEdit&&!token.IsCancellationRequested,"The project or access changed");
+            Require(saved==revision&&!Recorder.Pending&&folder==mcpFolder&&mcpEdit&&!token.IsCancellationRequested,"The project or access changed");
             Reset(song,Path.GetFileNameWithoutExtension(path),ext==".otoroom"&&!song.IsBackup?path:null,song.IsBackup?null:song.LoadedFrom);
             RememberProject();return new{ok=true,title};
         }
@@ -45,7 +52,15 @@ public partial class Studio
         Require(FlushVst(),CaptureIssue);long before=revision;
         string tmp=Path.Combine(folder,".otoroom-"+Guid.NewGuid().ToString("N")+ext);
         try{
-            if(action=="mp4")await WriteMovie(tmp,token);
+            if(action=="mp4"){
+                var tracks=args["tracks"]?.AsArray().Select(t=>t!.GetValue<int>()).ToArray();
+                var film=new FilmSettings(args.Id("scene",FilmSettings.Scenes.Length,0),args.Id("aspect",FilmSettings.Shapes.Length,0),
+                    args.Int("size",Prefs.VideoWidth),args.Int("fps",Prefs.VideoRate),Song.Visuals,args.Flag("onlyCurrent",tracks==null&&View.Single));
+                var options=new AudioExportOptions(Output:tracks==null?TrackOutput.Mix:TrackOutput.Selected,Tracks:tracks,
+                    RespectMix:args.Flag("respectMix"),Start:args.Int("start",0),End:args.Int("end",Song.Duration),
+                    TailMs:args.Int("tailMs",2000),UseMastering:args.Flag("mastering",true));
+                await WriteFilm(tmp,film,options,token);
+            }
             else if(action is "wav" or "mp3"){
                 bool mp3=action=="mp3";
                 Require(!args.ContainsKey(mp3?"bitDepth":"bitRate"),"Choose bitDepth for WAV or bitRate for MP3");
@@ -57,7 +72,7 @@ public partial class Studio
                 };
                 var options=new AudioExportOptions(format,args.Int("rate",44100),ch,args.Int("bitRate",ch==1?128:192),
                     tracks==null?TrackOutput.Mix:TrackOutput.Selected,tracks,args.Flag("respectMix"),
-                    args.Int("start",0),args.Int("end",Song.Duration),args.Int("tailMs",2000),args.Flag("normalize"));
+                    args.Int("start",0),args.Int("end",Song.Duration),args.Int("tailMs",2000),args.Flag("normalize"),args.Flag("mastering",true));
                 await WriteAudio(tmp,options,token);
             }
             else{
@@ -68,7 +83,7 @@ public partial class Studio
                     await Task.Run(()=>{
                         switch(action){
                             case "save":song.Save(tmp);break;
-                            case "saveUst":Ust.Save(tmp,part,song.Bpm);break;
+                            case "saveUst":Ust.Save(tmp,part,song);break;
                             case "midi":MidiIO.Save(song,tmp);break;
                             case "vocalMidi":VocaloidMidi.Save(tmp,song,part.Notes);break;
                         }

@@ -92,6 +92,19 @@ public sealed class DockWorkspace:Grid
     {
         tools.Add(id,new(id,title,icon,body,toolsRow));
     }
+    readonly Dictionary<string,string> additional=[];
+    internal void AddTool(string id,string title,string icon,FrameworkElement body,string target="roll")
+    {
+        AddPanel(id,title,icon,new ToolViewport(id,body),Row());additional.Add(id,target);
+    }
+    void AddMissing(WorkspaceState placement)
+    {
+        foreach(var (key,target) in additional){
+            if(placement.Root.Find(key)!=null)continue;
+            var group=placement.Root.Find(target)??throw new InvalidDataException();
+            group.Tabs.Add(key);placement.Hidden.Add(key);
+        }
+    }
     public void Activate(string id)
     {
         state.Hidden.Remove(id);
@@ -190,6 +203,11 @@ public sealed class DockWorkspace:Grid
         else
         {
             var next=new FloatState{Tabs=[id],Active=id,Width=id is "roll" or "arrange" or "mix" or "score" or "view"?930:id=="settings"?620:id=="vst"?535:430,Height=520};
+            if(additional.ContainsKey(id)){
+                var size=ToolViewport.Floating(id);
+                next.Width=Math.Min(size.Width,SystemParameters.WorkArea.Width);
+                next.Height=Math.Min(size.Height,SystemParameters.WorkArea.Height);
+            }
             if(id=="vocaloid"){
                 next.Width=Math.Min(1240,SystemParameters.WorkArea.Width);
                 next.Height=Math.Min(800,SystemParameters.WorkArea.Height);
@@ -295,7 +313,7 @@ public sealed class DockWorkspace:Grid
         {
             bool selected=id==active;var descriptor=tools[id];
             var contents=Row();
-            contents.Put(Glyph(descriptor.Icon,13,selected?Accent:Muted),margin:5);
+            contents.Put(ToolMark.Draw(descriptor,13,selected?Accent:Muted),margin:5);
             contents.Put(Label(descriptor.Title,12.5,selected?Ink:Muted,selected)).Margin=new(2,0,7,0);
             var tab=row.Put(Box(contents,selected?Header:"#242628"));
             tab.BorderBrush=B(selected?Accent:"#242628");tab.BorderThickness=new(0,2,0,0);tab.Padding=new(4,0,1,1);
@@ -334,7 +352,9 @@ public sealed class DockWorkspace:Grid
                         string label=tools[tabs[i]].Title;
                         text.Text=on||cap>=7+label.Length*text.FontSize?label:tabs[i] switch{
                             "synth"=>"シンセ","arp"=>"アルペジオ","stamps"=>"タイムスタンプ","track"=>"属性","fxpanel"=>"パネル","fx"=>"効果",
-                            "utau"=>"UTAU","view"=>"ビュー","media"=>"素材","arrange"=>"時間","roll"=>"ロール",_=>label};
+                            "utau"=>"UTAU","view"=>"ビュー","media"=>"素材","arrange"=>"時間","roll"=>"ロール",
+                            "motion"=>"中間点","tempo"=>"テンポ","scale"=>"音階","master"=>"マスター","presets"=>"保存",
+                            "progression"=>"進行","expression"=>"歌唱","visual"=>"映像",_=>label};
                         text.MaxWidth=Math.Max(1,cap-(icon?37:6));
                     }
                 }
@@ -416,7 +436,7 @@ public sealed class DockWorkspace:Grid
         enlarged=null;
         var existing=windows.Values.ToArray();windows.Clear();
         foreach(var win in existing){win.Content=null;win.Close();}
-        state=new WorkspaceState();
+        state=new WorkspaceState();AddMissing(state);
         path??=Config;
         if(read&&File.Exists(path))try
         {
@@ -429,6 +449,7 @@ public sealed class DockWorkspace:Grid
                 else group.Tabs.Add(id);
                 if(id is "settings" or "vst" or "fxpanel" or "utau" or "mcp" or "vocaloid" or "tune" or "synth" or "lyrics" or "stamps" or "chord" or "arp" or "beat")data.Hidden.Add(id);
             }
+            AddMissing(data);
             var away=data.Floating.SelectMany(f=>f.Tabs).Concat(data.Hidden).ToList();
             if(!data.Root.Valid()||!data.Root.Keys().Order().SequenceEqual(tools.Keys.Order())||
                 !away.All(tools.ContainsKey)||away.Distinct().Count()!=away.Count||

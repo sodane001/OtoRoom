@@ -44,6 +44,7 @@ public sealed class Dial:FrameworkElement
         d.DrawEllipse(B("#353A40"),new Pen(B(IsKeyboardFocused?color:"#555B61"),1),center,r-9,r-9);
         d.DrawLine(new Pen(B(color),2.6),At(angle,4),At(angle,r-9));
     }
+    internal void Reflect(int next){if(!changed&&next!=Value){Value=next;InvalidateVisual();}}
     public void Apply(int next)
     {
         next=Math.Clamp(next,Spec.Low,Spec.High);if(next==Value)return;
@@ -107,27 +108,42 @@ public partial class Studio
         string tint=info.Category switch{"空間"=>"#75C4FF","歪み"=>"#FF966C","音量"=>"#FFC16C","フィルター"=>"#5EE4CA","揺らぎ"=>"#BBA3FF","ピッチ"=>"#FF9BD2","特殊"=>"#A6E36F",_=>Current.Tint};
         var bar=controlRack.Put(new DockPanel{Height=27,Background=B("#33373C")});
         bar.Put(UI.Icon("\uE7E8",()=>Edit(()=>fx.Enabled=!fx.Enabled),"有効 / 無効",28,15,fx.Enabled?tint:Muted));
+        bar.Put(MotionButton(fx,"Mix",60),Dock.Right,1);
         bar.Put(Btn("初期化",()=>ResetEffect(fx),"初期値に戻す",57,22,Edge),Dock.Right,2);
         var select=bar.Put(UI.Drop("",()=>MenuOf(Chain.Select<Effect,(string,string,Action?)>((e,i)=>($"{i+1:00}  "+e.Info.Name,e==fx?"✓":"",()=>ChooseEffect(e))).ToArray())));
         select.Content=Label($"{fxIndex+1:00}  {info.Name}   ▾",13,fx.Enabled?Ink:Muted,true);
         select.HorizontalContentAlignment=HorizontalAlignment.Left;
         var desc=controlRack.Put(Label($"{FxTarget}　/　{(fx.Enabled?info.Category:"バイパス中")}",11.8,tint,true));
         desc.Height=23;desc.ToolTip=desc.Text;
-        if(fx.External!=null){AddVstEditorButton(controlRack,fx);Parameter(controlRack,new("適用量",0,100,100," %"),fx.Mix,n=>fx.Mix=n,tint);return;}
+        if(fx.External!=null){AddVstEditorButton(controlRack,fx);Parameter(controlRack,new("適用量",0,100,100," %"),fx.Mix,n=>fx.Mix=n,tint,effect:fx);return;}
         var paintRecipes=RecipeBar(fx,tint);
         var graph=controlRack.Put(new EffectGraph(fx,tint));
         var paintShortcuts=EffectShortcuts(fx,graph,tint);
-        bool editing=false;
+        bool editing=false,pointEdit=false;
         void Begin(){if(editing)return;editing=true;Checkpoint();}
-        void Finish(){if(!editing)return;editing=false;UpdateTitle();EffectRack(false);}
+        void Finish(){
+            if(!editing)return;editing=false;
+            if(pointEdit){pointEdit=false;Commit();}else{UpdateTitle();EffectRack(false);}
+        }
         var keys=controlRack.Put(new UniformGrid{Rows=1,Columns=info.B==null?2:3,Margin=new(0,6,0,5)});
         Dial AddKnob(Knob spec,int val,Action<int> set,string color)
         {
             var cell=keys.Put(new StackPanel{Margin=new(2,0,2,0)});
-            var text=cell.Put(Label(spec.Name,12,Ink,true));text.HorizontalAlignment=HorizontalAlignment.Center;text.ToolTip=spec.Name;
+            string key=EffectKey(fx,spec);
+            var motion=MotionControl.For(this,fx,key,spec);
+            if(motion!=null){val=motion.Reading;color=motion.Tint;}
+            cell.Put(MotionLabel(fx,key,spec.Name));
             var knob=cell.Put(new Dial(spec,val,color));
-            var number=cell.Put(Btn(spec.Display(val),()=>EditParameter(spec,knob.Value,set,info.Description),"数値で調整",double.NaN,23,Field));
+            void Adjust(){if(motion!=null)motion.Number();else EditParameter(spec,knob.Value,set,info.Description);}
+            var number=cell.Put(Btn(spec.Display(val),Adjust,"数値で調整",double.NaN,23,Field));
             number.Foreground=B(color);number.FontSize=12;
+
+            if(motion!=null){
+                motion.Follow(knob,number,n=>{knob.Reflect(n);graph.FollowAutomation(Audio.Playing);});
+                knob.Begin=()=>{if(motion.Begin()){Begin();pointEdit=true;}};
+                knob.Change=n=>{motion.Write(n);number.Content=spec.Display(n);graph.FollowAutomation(Audio.Playing);};
+                knob.Done=()=>{motion.Done();Finish();};return knob;
+            }
             knob.Begin=Begin;
             knob.Change=n=>{set(n);number.Content=spec.Display(n);graph.InvalidateVisual();paintShortcuts();paintRecipes();Audio.UpdateEffect(Song,fx);};
             knob.Done=Finish;
@@ -135,7 +151,7 @@ public partial class Studio
         }
         graph.Frequency=AddKnob(info.A,fx.A,v=>fx.A=v,tint);
         if(info.B is {} second)graph.Second=AddKnob(second,fx.B,v=>fx.B=v,tint);
-        AddKnob(new("適用量",0,100,info.Mix," %"),fx.Mix,n=>fx.Mix=n,"#FFD699");
+        graph.Mix=AddKnob(new("適用量",0,100,info.Mix," %"),fx.Mix,n=>fx.Mix=n,"#FFD699");
         var footer=controlRack.Put(Label(info.Description,11.8,Muted));footer.TextWrapping=TextWrapping.Wrap;
     }
 }

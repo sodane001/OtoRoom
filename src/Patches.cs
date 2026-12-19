@@ -1,7 +1,7 @@
 namespace OtoRoom;
 
 // Synthesis settings for each entry of Instruments.All, in the same order.
-static class Patches
+static partial class Patches
 {
     static (double,double,double) P(double hz,double db,double q)=>(hz,db,q);
 
@@ -274,7 +274,8 @@ static class Patches
         /*198 雨音*/new AnalogPatch{Oscs=[],Noise=1,NoiseToFilter=true,NoiseHz=2600,NoiseQ=.3,Filter=1,Cutoff=5200,KeyTrack=0,Res=.5,LfoOct=.5,LfoRate=.23,Trem=.12,TremRate=7,A=.8,D=2,S=1,R=1.5,Width=1},
         /*199 サイレン*/new AnalogPatch{Oscs=[new(W.Saw),new(W.Square,1,0,.5,.5)],Filter=1,Cutoff=2500,KeyTrack=0,VibCents=500,VibRate=.45,VibDelay=0,A=.3,D=1,S=1,R=.6},
         ..SynthBank.Entries.Select(e=>e.Patch),
-        ..DrumExpansion.All.Select(e=>new DrumPatch(e.Style))
+        ..DrumExpansion.All.Select(e=>new DrumPatch(e.Style)),
+        ..Enumerable.Range(0,EnsembleBank.All.Length).Select(EnsembleBank.Create)
     ];
     // Loudness trims: each audition phrase matches the RMS level of the previous engine (entries 0-99)
     // or the median of its category (later entries), so existing mixes keep their balance.

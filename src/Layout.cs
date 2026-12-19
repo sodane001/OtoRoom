@@ -22,7 +22,7 @@ public partial class Studio
         menusBar=menus;WindowChrome.SetIsHitTestVisibleInChrome(menus,true);
         menus.Put(UI.Drop("ファイル",Files));menus.Put(UI.Drop("編集",NoteMenu));menus.Put(UI.Drop("トラック",TrackMenu));
         menus.Put(UI.Drop("ボーカロイド",VocaloidMenu));menus.Put(UI.Drop("ツール",ToolbarMenu));menus.Put(UI.Drop("表示",WindowsMenu));menus.Put(HintFor(Btn("設定",()=>OpenSettings(),"設定を開く"),"settings"));menus.Put(UI.Drop("ヘルプ",()=>MenuOf(
-            ("操作ガイド",ShortcutText("help"),Help),("OtoRoom について","",()=>MessageBox.Show(this,"OtoRoom   "+UI.Version+"   開発版\n\nWindows x64  •  内蔵シンセサイザー\nNAudio ・ NLayer ・ VST 3 Interfaces   /   MIT License\nBravura   /   SIL Open Font License","OtoRoom")))));
+            ("チュートリアル","",TutorialFull),("このバージョンの新機能",UI.Version,TutorialChanges),("図解ガイドを開く","",OpenHandbook),("操作ガイド",ShortcutText("help"),Help),("-","",null),("OtoRoom について","",()=>MessageBox.Show(this,"OtoRoom   "+UI.Version+"   開発版\n\nWindows x64  •  内蔵シンセサイザー\nNAudio ・ NLayer ・ VST 3 Interfaces   /   MIT License\nBravura   /   SIL Open Font License","OtoRoom")))));
         var buttons=top.Put(Row(),Dock.Right);WindowChrome.SetIsHitTestVisibleInChrome(buttons,true);
         toolsTab=buttons.Put(HintFor(Btn(Pair("\uE8B9","ツール  ▾",Ink,12.5),ShowTools,"ウィンドウの表示・非表示を管理",94,27,Header),"tools"),margin:6);
         buttons.Put(UI.Icon("\uE921",()=>WindowState=WindowState.Minimized,"最小化",45,11));
@@ -42,6 +42,7 @@ public partial class Studio
         left.Put(HintFor(UI.Icon("\uE74E",()=>Save(),"保存",32,16),"save"));left.Put(Divider());
         undoBtn=left.Put(HintFor(UI.Icon("\uE7A7",()=>Undo(),"元に戻す"),"undo"));
         redoBtn=left.Put(HintFor(UI.Icon("\uE7A6",()=>Undo(true),"やり直す"),"redo"));
+        left.Put(recorderLamp,margin:2);
         var right=strip.Put(Row(),Dock.Right,9);
         stereo=right.Put(new Meter(Audio,64,true){Width=70,Height=17});
         right.Put(Divider());
@@ -52,15 +53,16 @@ public partial class Studio
         play=mid.Put(HintFor(UI.Icon("\uE768",PlayPause,"再生 / 一時停止",36,17,Dark),"play"),margin:4);
         play.Background=B(Accent);play.Height=29;
         mid.Put(HintFor(UI.Icon("\uE71A",Stop,"停止",35,16),"stop"));
-        repeat=mid.Put(HintFor(UI.Icon("\uE8EE",()=>{Audio.Loop=!Audio.Loop;Transport();},"ループ再生",33,17),"loop"));
-        click=mid.Put(HintFor(UI.Icon("\uE916",()=>{Audio.Click=!Audio.Click;Transport();},"メトロノーム",33,16),"click"));
+        repeat=mid.Put(HintFor(UI.Icon("\uE8EE",ToggleLoop,"ループ再生",33,17),"loop"));
+        click=mid.Put(HintFor(UI.Icon("\uE916",ToggleClick,"メトロノーム",33,16),"click"));
         var readout=Row();readout.Put(time,margin:11);readout.Put(clock,margin:8);
         mid.Put(Box(readout,Base),margin:8).Height=31;
-        mid.Put(Label("BPM",11,Muted,true),margin:2);mid.Put(UI.Icon("\uE738",()=>Tempo(Song.Bpm-1),"テンポを下げる",24,11));
+        mid.Put(Label("BPM",11,Muted,true),margin:2);mid.Put(UI.Icon("\uE738",()=>Tempo(Song.TempoAt(PositionTick)-1),"テンポを下げる",24,11));
         bpmBtn=mid.Put(HintFor(Btn("",ChangeBpm,"テンポを指定",43,28,Field),"bpm"));bpmBtn.FontSize=15;bpmBtn.FontWeight=FontWeights.SemiBold;
-        mid.Put(UI.Icon("\uE710",()=>Tempo(Song.Bpm+1),"テンポを上げる",24,11));
+        mid.Put(UI.Icon("\uE710",()=>Tempo(Song.TempoAt(PositionTick)+1),"テンポを上げる",24,11));
         mid.Put(Divider());meterButton=mid.Put(UI.Drop("",MeterMenu,"拍子を選択"));meterButton.Width=77;
         meterButton.Background=B(Field);meterButton.Height=28;meterButton.FontWeight=FontWeights.SemiBold;
+        mid.Put(HintFor(UI.Icon("\uE9D9",()=>Workspace.Activate("tempo"),"テンポマップを開く",29,15,Accent),"tempo"),margin:2);
         strip.SizeChanged+=(_,_)=>{stereo.Visibility=strip.ActualWidth<1060?Visibility.Collapsed:Visibility.Visible;clock.Visibility=strip.ActualWidth<1010?Visibility.Collapsed:Visibility.Visible;};
         var foot=root.Put(new DockPanel{Height=24,Background=B("#1E1F21")},Dock.Bottom);
         foot.Put(Glyph("\uE946",13,Muted),margin:9);
@@ -90,18 +92,19 @@ public partial class Studio
         rollEditTools=r.Put(Row());
         RollButtons(rollEditTools);
         r.Put(editorReadOnly);
-        GhostToggle(r);
+        GhostToggle(r);DrumSwitch(r);
         r.Put(UI.Drop("アイテム ▾",ItemPicker,"編集するアイテムを選択"));
-        rollEntryTools=r.Put(Row());NoteUnits(rollEntryTools);
-        rollEntryTools.Put(HintFor(Btn("＋ コード",Chord,"コードを挿入"),"chord"),margin:5);
-        ZoomButtons(r,Roll);
+        rollEntryTools=r.Put(Row());NoteUnits(rollEntryTools,melodicTools);
+        melodicTools.Put(HintFor(Btn("＋ コード",Chord,"コードを挿入"),"chord"),margin:5);
+        melodicTools.Put(HintFor(UI.Icon("\uE8F1",()=>Workspace.Activate("scale"),"スケールガイド",27,13),"scale"));
+        DrumEntryTools(rollEntryTools);ZoomButtons(r,Roll);
         var piano=new DockPanel();piano.Put(VoiceControls(true),Dock.Top);piano.Put(VocaloidRollBar(),Dock.Top);piano.Put(Roll);
         Workspace.AddPanel("roll","ピアノロール","\uE8F1",WithTools(piano,r),Row());
         var inspect=new ScrollViewer{Content=properties,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false};
         Workspace.AddPanel("track","プロパティ","\uE9E9",inspect,Row());
         var mix=new ScrollViewer{Content=channels,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled,Focusable=false};
         Workspace.AddPanel("mix","ミキサー","\uE9D9",mix,Row());
-        BuildLibraries();BuildSettings();BuildPerformance();BuildVstPanel();BuildEffectPanel();BuildUtau();BuildTuner();BuildVocaloidDock();BuildMcp();BuildSongTools();BuildHarmonyTools();BuildSynthTool();BuildBeat();
+        BuildLibraries();BuildSettings();BuildPerformance();BuildVstPanel();BuildEffectPanel();BuildUtau();BuildTuner();BuildVocaloidDock();BuildMcp();BuildSongTools();BuildHarmonyTools();BuildSynthTool();BuildBeat();BuildTempoMap();BuildMotion();BuildShelf();BuildMaster();BuildScale();BuildProgression();BuildBacking();BuildRecorder();BuildVisualizer();BuildVoiceExpression();
         RollHint();
     }
     readonly List<(Button grid,Button length)> noteUnits=[];
@@ -117,12 +120,13 @@ public partial class Studio
         Roll.InvalidateVisual();VocalRoll.InvalidateVisual();
         if(save)SavePreferences();
     }
-    void NoteUnits(StackPanel row)
+    void NoteUnits(StackPanel row,StackPanel? lengthGroup=null)
     {
         Button UnitButton(string title,Func<int> current,Action<int> choose)
         {
-            row.Put(Label(title,11.5,Muted),margin:6);
-            var button=row.Put(UI.Drop("",()=>MenuOf(Units.Select<int,(string,string,Action?)>(n=>
+            var box=lengthGroup!=null&&title=="音長"?row.Put(lengthGroup):row;
+            box.Put(Label(title,11.5,Muted),margin:6);
+            var button=box.Put(UI.Drop("",()=>MenuOf(Units.Select<int,(string,string,Action?)>(n=>
                 (Unit(n),current()==n?"✓":"",()=>choose(n))).ToArray()),title));
             button.Width=70;button.Height=23;button.Background=B(Field);return button;
         }
@@ -187,12 +191,16 @@ public partial class Studio
         row.Put(UI.Icon("\uE71E",()=>b.Zoom(1),"拡大",29,13,Muted));
         row.Put(UI.Icon("\uE740",()=>b.Zoom(0),"標準倍率",29,13,Muted));
     }
+    void ToggleLoop(){if(Recorder?.Active!=true){Audio.Loop=!Audio.Loop;Transport();}}
+    void ToggleClick(){if(Recorder?.Active!=true){Audio.Click=!Audio.Click;Transport();}}
     void Transport()
     {
-        int pos=PositionTick;SyncSongPosition(pos);
-        time.Text=Position(pos);var span=TimeSpan.FromSeconds(pos*60.0/(Beat*Song.Bpm));clock.Text=$"{(int)span.TotalMinutes:00}:{span.Seconds:00}.{span.Milliseconds/10:00}";
-        meterButton.Content=$"{Song.Numerator} / {Song.Denominator}  ▾";
-        bpmBtn.Content=Song.Bpm.ToString();((TextBlock)play.Content).Text=Audio.Playing?"\uE769":"\uE768";
+        int pos=PositionTick;SyncSongPosition(pos);PositionChanged?.Invoke(pos);
+        time.Text=Position(pos);clock.Text=Song.TimeAt(pos);
+        var bar=Song.MeasureAt(pos);
+        meterButton.Content=$"{bar.Numerator} / {bar.Denominator}  ▾";
+        bpmBtn.Content=Song.TempoAt(pos).ToString();((TextBlock)play.Content).Text=Audio.Playing?"\uE769":"\uE768";
+        repeat.IsEnabled=click.IsEnabled=bpmBtn.IsEnabled=meterButton.IsEnabled=Recorder?.Active!=true;
         Mark(repeat,Audio.Loop);Mark(click,Audio.Click);
     }
     void Mixer()

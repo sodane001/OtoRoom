@@ -119,7 +119,7 @@ public partial class Studio
         bool builtin=MelodyItem&&Item.Generator==null;
         var track=new Track{Volume=76,Sound=builtin?Item.Sound:0,Notes=phrase.Select(n=>n.Copy()).ToList()};
         if(builtin)track.Item.Tone=Item.Tone;
-        try{Audio.TryNotes(track,duration,Song.Bpm,Synth.HarmonyPreview,!testing);Status("試聴中　"+track.Item.Instrument+"　｜　もう一度押すと停止");}
+        try{Audio.TryNotes(track,duration,Song.TempoAt(PositionTick),Synth.HarmonyPreview,!testing);Status("試聴中　"+track.Item.Instrument+"　｜　もう一度押すと停止");}
         catch(Exception ex){Status("試聴できません　"+ex.Message);}
     }
 }

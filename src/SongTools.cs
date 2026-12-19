@@ -132,8 +132,7 @@ public partial class Studio
     }
     static string StampClock(Song song,int tick)
     {
-        var t=TimeSpan.FromSeconds(tick*60.0/(Beat*song.Bpm));
-        return $"{(int)t.TotalMinutes:00}:{t.Seconds:00}.{t.Milliseconds/10:00}";
+        return song.TimeAt(tick);
     }
     void QuickMarker()
     {
@@ -185,7 +184,7 @@ public partial class Studio
         int id=Song.Markers.IndexOf(m);
         var menu=MenuOf(("名前を変更…","",()=>{if(Prompt("タイムスタンプの名前",m.Name,64) is {} text)PlaceMarker(text,m.Tick,m.Color,false,id);}),
             ("再生位置に移動","",()=>PlaceMarker(m.Name,PositionTick,m.Color,false,id)),
-            ("小節の先頭に移動…","",()=>{if(Number("小節番号",Math.Min(Song.Bars,m.Tick/Bar+1),1,Song.Bars) is int bar)PlaceMarker(m.Name,(bar-1)*Bar,m.Color,false,id);}));
+            ("小節の先頭に移動…","",()=>{if(Number("小節番号",Math.Min(Song.Bars,Song.Clock.BarIndex(m.Tick)+1),1,Song.Bars) is int bar)PlaceMarker(m.Name,Song.Clock.BarStart(bar-1),m.Color,false,id);}));
         var color=new MenuItem{Header="色を変更",InputGestureText="▶"};
         foreach(string tint in Sections.Select(s=>s.Tint)){
             var choice=new MenuItem{Header=Label("●　"+tint,12,tint),InputGestureText=m.Color==tint?"✓":""};
@@ -194,10 +193,10 @@ public partial class Studio
         menu.Items.Add(color);
         var delete=new MenuItem{Header="削除"};delete.Click+=(_,_)=>RemoveMarker(id);menu.Items.Add(delete);return menu;
     }
-    (int Bar,int Pulse,int Bpm) stampClock;
+    TempoClock? stampClock;
     void RefreshMarkers()
     {
-        var clock=(Bar,Song.Pulse,Song.Bpm);
+        var clock=Song.Clock;
         // Most note edits leave the marker list and its time labels alone.
         if(stampClock==clock&&stampCards.Count==Song.Markers.Count&&
             stampCards.Select(c=>c.Marker).SequenceEqual(Song.Markers))return;

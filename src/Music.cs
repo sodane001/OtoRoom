@@ -95,35 +95,34 @@ public sealed class Track
 public sealed partial class Song
 {
     public int Format {get;set;}=3;
-    public int Bpm {get;set;}=112;
-    public int Numerator {get;set;}=4;
-    public int Denominator {get;set;}=4;
     public int Master {get;set;}=80;
     public int Bars {get;set;}=16;
     public List<Track> Tracks {get;set;}=[new()];
     [JsonIgnore] public int Pulse => Whole/Denominator;
     [JsonIgnore] public int Bar => Pulse*Numerator;
-    [JsonIgnore] public int Duration => Bars*Bar;
-    [JsonIgnore] public int Limit => MaxBars*Bar;
+    [JsonIgnore] public int Duration => Clock.BarStart(Bars);
+    [JsonIgnore] public int Limit => Clock.BarStart(MaxBars);
     [JsonIgnore] public double FramesPerTick => Synth.Rate*60.0/(Beat*Bpm);
-    public int Frame(int tick)=>(int)Math.Round(tick*FramesPerTick);
-    public int Ticks(int frames)=>(int)Math.Ceiling(frames/FramesPerTick);
-    public string Position(int tick) => $"{tick/Bar+1:000} . {tick%Bar/Pulse+1} . {tick%Pulse:00}";
+    public int Frame(int tick)=>Clock.Frame(tick);
+    public int Ticks(int frames)=>Clock.AtOrAfter(frames);
+    public string Position(int tick)=>Clock.Position(tick);
     public int GridAt(int position,int grid,bool down=false)
     {
-        int tick=Math.Max(position,0),origin=tick/Bar*Bar,within=tick-origin;
-        int lower=within/grid*grid,upper=Math.Min(Bar,lower+grid);
+        int tick=Math.Max(position,0);
+        var measure=Clock.At(tick);
+        int origin=measure.Start,within=tick-origin;
+        int lower=within/grid*grid,upper=Math.Min(measure.Length,lower+grid);
         return origin+(down||within-lower<upper-within?lower:upper);
     }
     [JsonIgnore] public int LastTick => Math.Max(Markers.Select(m=>m.Tick).DefaultIfEmpty().Max(),Math.Max(
         Tracks.SelectMany(t=>t.Items).Select(m=>m.ContentEnd).DefaultIfEmpty().Max(),
-        Tracks.SelectMany(t=>t.Clips).Select(c=>c.Tick+Ticks(c.Frames)).DefaultIfEmpty().Max()));
-    [JsonIgnore] public int RequiredBars => Math.Max(1,(LastTick+Bar-1)/Bar);
+        Tracks.SelectMany(t=>t.Clips).Select(ClipEnd).DefaultIfEmpty().Max()));
+    [JsonIgnore] public int RequiredBars => Math.Max(1,Clock.CountTo(Math.Max(LastTick,LastChange)));
     public void FitSongItems()
     {
         foreach(var m in Tracks.SelectMany(t=>t.Items).Where(m=>m.WholeSong))m.Span=Duration;
     }
-    public Song Copy() => new(){Bpm=Bpm,Master=Master,Bars=Bars,Numerator=Numerator,Denominator=Denominator,Tracks=Tracks.Select(t=>t.Copy()).ToList(),Materials=Materials.Select(m=>m.Copy()).ToList(),LyricMemo=LyricMemo,Markers=[..Markers]};
+    public Song Copy() => new(){Visuals=Visuals,Guidance=Guidance,Progression=Progression?.ToArray(),TempoMap=changes,Mastering=Mastering,Bpm=Bpm,Master=Master,Bars=Bars,Numerator=Numerator,Denominator=Denominator,Tracks=Tracks.Select(t=>t.Copy()).ToList(),Materials=Materials.Select(m=>m.Copy()).ToList(),LyricMemo=LyricMemo,Markers=[..Markers]};
 
     public static Song Demo()
     {
@@ -175,14 +174,13 @@ public sealed partial class Song
     }
 }
 
-public static class MidiIO
+public static partial class MidiIO
 {
     public static void Save(Song s,string path)
     {
         var data=new MidiEventCollection(1,Beat);
         data.AddTrack();
-        data.AddEvent(new TempoEvent(60000000/s.Bpm,0),0);
-        data.AddEvent(new TimeSignatureEvent(0,s.Numerator,(int)Math.Log2(s.Denominator),96/s.Denominator,8),0);
+        WriteTime(data,s,Beat);
         int channel=0,i=0;
         foreach(var t in s.Tracks)
         foreach(var group in t.Items.Where(m=>m.Notes.Count>0).GroupBy(m=>(m.Sound,m.Instrument,m.Drums)))
@@ -211,17 +209,8 @@ public static class MidiIO
         var f=new MidiFile(path,false);
         if(f.DeltaTicksPerQuarterNote is <=0 or >32767)throw new InvalidDataException("SMPTE形式には未対応です。");
         var song=new Song{Tracks=[],Bpm=120};
-        var all=f.Events.SelectMany(t=>t);
-        var tempo=all.OfType<TempoEvent>().OrderBy(t=>t.AbsoluteTime).FirstOrDefault();
-        if(tempo!=null)song.Bpm=Math.Clamp((int)Math.Round(tempo.Tempo),30,300);
-        var meter=all.OfType<TimeSignatureEvent>().OrderBy(t=>t.AbsoluteTime).FirstOrDefault();
-        if(meter!=null)
-        {
-            if(meter.Denominator is <1 or >4 || !ValidMeter(meter.Numerator,1<<meter.Denominator))
-                throw new InvalidDataException("このMIDIの拍子には対応していません。");
-            song.Numerator=meter.Numerator;song.Denominator=1<<meter.Denominator;
-        }
         int Scale(long tick)=>checked((int)Math.Round(tick*(double)Beat/f.DeltaTicksPerQuarterNote));
+        ReadTime(song,f,Scale);
         foreach(var seq in f.Events)
         {
             var lyrics=seq.OfType<TextEvent>().Where(e=>e.MetaEventType==MetaEventType.Lyric&&e.Data.Length<=512)
@@ -245,7 +234,7 @@ public static class MidiIO
                         if(t.Notes.Count>0){t.Items.Add(new MusicItem{Sound=current});t.ActiveItem++;}
                         else t.Sound=current;
                     }
-                    int at=Scale(e.AbsoluteTime),len=e.OffEvent==null?Beat:Math.Max(1,Scale(e.NoteLength));
+                    int at=Scale(e.AbsoluteTime),len=e.OffEvent==null?Beat:Math.Max(1,Scale(e.AbsoluteTime+e.NoteLength)-at);
                     if(at<0 || at>=song.Limit || len>song.Limit-at)throw new InvalidDataException("512 小節を超えています。");
                     t.Add(at,e.NoteNumber,len,e.Velocity);
                     if(lyrics.TryGetValue(e.AbsoluteTime,out var queue)&&queue.TryDequeue(out var lyric)&&lyric.Length is >0 and <=128)

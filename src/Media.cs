@@ -9,7 +9,7 @@ namespace OtoRoom;
 
 // The original file is embedded once per digest. All clips and undo snapshots
 // share the immutable decoded source, including its min/max waveform cache.
-public sealed class AudioAsset
+public sealed partial class AudioAsset
 {
     public const int FileLimit=256*1024*1024;
     public const long MemoryLimit=1024L*1024*1024;
@@ -181,7 +181,7 @@ public sealed class AudioAsset
     }
 }
 
-public sealed class AudioClip
+public sealed partial class AudioClip
 {
     public string AssetKey {get;set;}="";
     public string Name {get;set;}="";
@@ -200,6 +200,7 @@ public sealed class AudioClip
     public AudioClip Copy()
     {
         var copy=(AudioClip)MemberwiseClone();
+        copy.Automation=Automation.CopyLanes();
         copy.Effects=Effects.Select(e=>e.Copy()).ToList();
         return copy;
     }
@@ -275,28 +276,28 @@ public sealed partial class Song
         song.AttachProject(file,token);
         return song;
     }
-    static bool ValidClip(AudioClip c,int duration,Song song)=>c!=null&&c.AssetKey is {Length:68}&&c.Name is {Length:<=128}&&
+    static bool ValidClip(AudioClip c,int duration,Song song)=>c!=null&&c.ValidMotion()&&c.AssetKey is {Length:68}&&c.Name is {Length:<=128}&&
         c.Tags is {Length:<=100}&&c.Effects is {Count:<=64}&&c.Effects.All(e=>e!=null&&e.Valid()&&e.External?.Instrument!=true)&&
         c.In>=0&&c.Frames>0&&c.Gain is >=0 and <=200&&c.Pan is >=-100 and <=100&&c.Tick>=0&&
-        c.Tick<duration&&song.Ticks(c.Frames)<=duration-c.Tick&&c.FadeIn is >=0 and <=10000&&c.FadeOut is >=0 and <=10000;
+        c.Tick<duration&&(duration==int.MaxValue||song.Clock.ClipEnd(c.Tick,c.Frames)<=duration)&&c.FadeIn is >=0 and <=10000&&c.FadeOut is >=0 and <=10000;
     void Validate()
     {
-        if(Format is not (1 or 2 or 3)|| !ValidMeter(Numerator,Denominator) || Bpm is <30 or >300 || Bars is <1 or >MaxBars ||
+        if(Visuals!=null&&!Visuals.Valid()||!ValidComposition()||Format is not (1 or 2 or 3)|| !ValidMeter(Numerator,Denominator) || Bpm is <30 or >300 || Bars is <1 or >MaxBars || Duration<LastChange ||
             LyricMemo is not {Length:<=MemoLimit}||Markers is not {Count:<=MarkerLimit}||Markers.Any(m=>m==null||!m.Valid(Duration))||
-            Master is <0 or >100 || Tracks is not {Count:>=1 and <=64} || Tracks.Any(t=>t==null ||
+            Master is <0 or >100 || Mastering!=null&&!Mastering.Valid()|| Tracks is not {Count:>=1 and <=64} || Tracks.Any(t=>t==null ||
             t.Name is not {Length:<=128} || t.Tags is not {Length:<=100} || t.Color<0 || t.Color>=StageColors.Length ||
             t.CustomColor!=null&&!ValidColor(t.CustomColor)||t.ViewColor < -1 || t.ViewColor>=StageColors.Length ||
             t.Volume is <0 or >100 || t.Pan is <-100 or >100 ||t.Reverb is <0 or >100 || t.Delay is <0 or >100 ||
             t.Items is not {Count:>0}||t.Items.Any(m=>m==null||!m.Valid(Duration))||
             t.Clips==null||t.Clips.Any(c=>!ValidClip(c,Duration,this)))||
             Materials==null||Materials.Any(m=>m==null||m.Name is not {Length:<=128}||m.Parts==null||m.Lanes==null||m.Lanes.Count!=0&&(m.Lanes.Count!=m.Parts.Count||m.Lanes.Any(i=>i<0||i>=64))||
-                m.Bpm is <30 or >300||m.Audio==null&&(m.Parts.Count==0||!m.Parts.Any(p=>p?.Notes?.Count>0))||m.Parts.Any(p=>p==null||!p.Valid(MaxBars*16*Whole))||
+                m.Bpm is <30 or >300||m.Timing!=null&&(m.Audio!=null||!m.Timing.Valid(m.Bpm))||m.Audio==null&&(m.Parts.Count==0||!m.Parts.Any(p=>p?.Notes?.Count>0))||m.Parts.Any(p=>p==null||!p.Valid(MaxBars*16*Whole))||
                 m.Audio!=null&&!ValidClip(m.Audio,int.MaxValue,this)))
             throw new InvalidDataException("対応していないプロジェクトか、データが壊れています。");
     }
     public static bool ValidColor(string color)=>color.Length==7&&color[0]=='#'&&color.Skip(1).All(char.IsAsciiHexDigit);
 }
-public sealed class MediaItem
+public sealed partial class MediaItem
 {
     public string Name {get;set;}="";
     public AudioClip? Audio {get;set;}
@@ -304,7 +305,7 @@ public sealed class MediaItem
     public List<int> Lanes {get;set;}=[];
     public int Lane(int part)=>Lanes.Count==0?part:Lanes[part];
     public int Bpm {get;set;}=120;
-    public MediaItem Copy()=>new(){Name=Name,Audio=Audio?.Copy(),Parts=Parts.Select(m=>m.Copy()).ToList(),Lanes=[..Lanes],Bpm=Bpm};
+    public MediaItem Copy()=>new(){Name=Name,Audio=Audio?.Copy(),Parts=Parts.Select(m=>m.Copy()).ToList(),Lanes=[..Lanes],Bpm=Bpm,Timing=Timing==null?null:Timing with{Changes=[..Timing.Changes]}};
 }
 public sealed partial class Song
 {
@@ -317,7 +318,7 @@ public sealed partial class Song
     }
     public MediaItem RememberMidi(Song midi,string name)
     {
-        var entry=new MediaItem{Name=name[..Math.Min(128,name.Length)],Bpm=midi.Bpm,Parts=midi.Tracks.SelectMany(t=>t.Items).Where(p=>p.Notes.Count>0).Select(p=>p.Copy()).ToList()};
+        var entry=new MediaItem{Name=name[..Math.Min(128,name.Length)],Bpm=midi.Bpm,Timing=MaterialTiming.Read(midi),Parts=midi.Tracks.SelectMany(t=>t.Items).Where(p=>p.Notes.Count>0).Select(p=>p.Copy()).ToList()};
         entry.Lanes=midi.Tracks.SelectMany((t,i)=>t.Items.Where(p=>p.Notes.Count>0).Select(p=>i)).ToList();
         if(entry.Parts.Count==0)throw new InvalidDataException("MIDI に音符がありません。");
         Materials.Add(entry);return entry;

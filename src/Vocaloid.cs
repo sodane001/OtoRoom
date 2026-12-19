@@ -99,10 +99,10 @@ public partial class Studio
     void ConnectInstrument(Effect fx,bool create)
     {
         int at=Math.Min(Limit-1,Song.GridAt(PositionTick,GridTicks));
-        if(create)AddPart(new MusicItem{Generator=fx,Span=Math.Min(Bar*Prefs.ItemBars,Limit-at)},at);
+        if(create)AddPart(new MusicItem{Generator=fx,Span=Math.Min(Song.BarSpan(at,Prefs.ItemBars),Limit-at)},at);
         else Edit(()=>{
             Item.Singer=Item.SingerName="";Item.Generator=fx;
-            if(Item.Span==0&&Item.Notes.Count==0){Item.Tick=at;Item.Span=Math.Min(Bar*Prefs.ItemBars,Limit-at);}
+            if(Item.Span==0&&Item.Notes.Count==0){Item.Tick=at;Item.Span=Math.Min(Song.BarSpan(at,Prefs.ItemBars),Limit-at);}
         });
         Workspace.Activate("track");
     }

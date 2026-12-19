@@ -18,8 +18,8 @@ struct Legacy final:Plugin {
         case 7:{
             thread_local Time time{};
             time.frame=bus->frame;time.rate=Rate;time.tempo=std::max(1,bus->bpm);
-            time.ppq=time.frame*time.tempo/(60.*Rate);time.numerator=std::max(1,bus->num);time.denominator=std::max(1,bus->den);
-            double beats=4.*time.numerator/time.denominator;time.bar=std::floor(time.ppq/beats)*beats;
+            time.ppq=bus->musical?bus->musicalQuarter:time.frame*time.tempo/(60.*Rate);time.numerator=std::max(1,bus->num);time.denominator=std::max(1,bus->den);
+            double beats=4.*time.numerator/time.denominator;time.bar=bus->musical?bus->barQuarter:std::floor(time.ppq/beats)*beats;
             time.flags=(bus->count>0?2:0)|512|1024|2048|8192;
             return reinterpret_cast<Result>(&time);
         }
@@ -113,6 +113,15 @@ struct Legacy final:Plugin {
     void process(int n,bool reset) override{
         std::lock_guard lock(stateLock);
         if(reset){send(72);send(12,0,0);send(12,0,1);send(71);}
+        int ramps=std::clamp(bus->rampCount,0,MaxRamps);
+        float before[MaxRamps]{};
+        for(int i=0;i<ramps;++i){
+            auto r=bus->ramps[i];
+            if(r.id<(unsigned)unit->params){
+                before[i]=unit->read(unit,r.id);
+                unit->write(unit,r.id,(float)normal(r.first));
+            }
+        }
         for(auto& b:ins)std::fill_n(b.data(),n,0.f);
         for(auto& b:outs)std::fill_n(b.data(),n,0.f);
         for(int i=0;i<n;i++){
@@ -120,6 +129,10 @@ struct Legacy final:Plugin {
             in[0][i]=unit->inputs==1?(l+r)*.5f:l;in[1][i]=r;
         }
         (unit->replace?unit->replace:unit->process)(unit,in.data(),out.data(),n);
+        for(int i=ramps-1;i>=0;--i){
+            auto id=bus->ramps[i].id;
+            if(id<(unsigned)unit->params)unit->write(unit,id,before[i]);
+        }
         for(int i=0;i<n;i++){
             bus->samples[2*i]=out[0][i];bus->samples[2*i+1]=out[unit->outputs==1?0:1][i];
         }

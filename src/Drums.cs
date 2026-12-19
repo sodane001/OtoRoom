@@ -47,7 +47,7 @@ sealed class DrumVoice:NoteVoice
     readonly double[] metal=new double[6];
     Svf noise,metalBand,metalHigh,clickBand,bellBand;
     Rng rng;
-    double phase,phase2,phase3,bellA,bellB,crushHold;int crushCount;
+    double phase,phase2,phase3,bellA,bellB,crushHold,shell;int crushCount;
     readonly Allpass[]? spreadL,spreadR;
     public DrumVoice(Hit hit,double vel,int hold,uint seed,double level)
     {
@@ -73,10 +73,14 @@ sealed class DrumVoice:NoteVoice
             if(t>h.Length){Done=true;return;}
             double choke=at>ChokeAge?Exp(-(at-ChokeAge)/(.012*Dsp.Rate)):1;
             if(choke<.001){Done=true;return;}
-            double sum=0;
+            double sum=0,ratio=PitchRatio(at);
+            if(Rig!=null&&(at==age&&age==0||(at&15)==0)){
+                noise.Set(h.NoiseHz*(.7+.3*vel)*ratio,h.NoiseQ);metalBand.Set(h.MetalHz*ratio,h.MetalQ);metalHigh.Set(h.MetalHz*.6*ratio,.7);
+                clickBand.Set(h.ClickHz*ratio,.8);bellBand.Set(h.BellHz*1.6*ratio,1.4);
+            }
             if(h.Tone!=0)
             {
-                double f=h.F1+(h.F0-h.F1)*Exp(-t/h.Sweep);
+                double f=(h.F1+(h.F0-h.F1)*Exp(-t/h.Sweep))*ratio;
                 if(h.Vibrato!=0)f*=1+h.Vibrato*Sin(Tau*h.VibratoRate*t);
                 phase+=f*Dsp.Inv;if(phase>1)phase-=1;
                 double hold=h.Hold>0&&t<holdT?1:Exp(-Max(0,t-(h.Hold>0?holdT:0))/h.ToneDecay);
@@ -93,7 +97,7 @@ sealed class DrumVoice:NoteVoice
                     sum+=Sin(Tau*phase3)*h.Tone3*Exp(-t/h.Decay3);
                 }
             }
-            if(h.Shell!=0)sum+=h.Shell*Sin(Tau*h.ShellHz*t)*Exp(-t/h.ShellDecay);
+            if(h.Shell!=0){sum+=h.Shell*Sin(Tau*h.ShellHz*(Rig==null?t:shell))*Exp(-t/h.ShellDecay);shell+=ratio*Dsp.Inv;}
             if(h.Noise!=0)
             {
                 double z=rng.Next();
@@ -114,7 +118,7 @@ sealed class DrumVoice:NoteVoice
                 double m=0;
                 for(int i=0;i<6;i++)
                 {
-                    metal[i]+=205.3*h.MetalScale*Ratios[i]*Dsp.Inv*(1+i*.013);
+                    metal[i]+=ratio*205.3*h.MetalScale*Ratios[i]*Dsp.Inv*(1+i*.013);
                     if(metal[i]>1)metal[i]-=1;
                     m+=metal[i]<.5?1:-1;
                 }
@@ -123,8 +127,8 @@ sealed class DrumVoice:NoteVoice
             }
             if(h.Bell!=0)
             {
-                bellA+=h.BellHz*Dsp.Inv;if(bellA>1)bellA-=1;
-                bellB+=h.BellHz*h.BellRatio*Dsp.Inv;if(bellB>1)bellB-=1;
+                bellA+=ratio*h.BellHz*Dsp.Inv;if(bellA>1)bellA-=1;
+                bellB+=ratio*h.BellHz*h.BellRatio*Dsp.Inv;if(bellB>1)bellB-=1;
                 double b=(bellA<.5?1:-1)+(bellB<.5?1:-1);
                 sum+=bellBand.Band(b*.5)*h.Bell*Exp(-t/h.BellDecay)*1.4;
             }

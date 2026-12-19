@@ -3,9 +3,10 @@ namespace OtoRoom;
 
 internal static class VocalBreath
 {
-    internal static bool Is(Note n)
+    internal static bool Is(Note n)=>Named(n.Lyric);
+    internal static bool Named(string? lyric)
     {
-        string? raw=n.Lyric?.Trim();
+        string? raw=lyric?.Trim();
         if(string.IsNullOrEmpty(raw)||raw.Length>18)return false;
         var s=raw.AsSpan().TrimStart('_');
         if(s.StartsWith("- "))s=s[2..];
@@ -19,6 +20,24 @@ internal static class VocalBreath
 
 internal sealed partial class VocalTake
 {
+    // Explicitly generated breaths can work without a recorded inhale.
+    // This cache never enters pitched resynthesis. Noise passes through
+    // two broad mouth resonances with a slow three-stage breath envelope.
+    static readonly Lazy<VocalTake> artificial=new(()=>{
+        int count=Ms(375);var pcm=new float[count];
+        double a=0,b=0,c=0,d=0;
+        var dice=new Random(560031);
+        for(int i=0;i<count;i++){
+            double u=i/(double)count,white=2*dice.NextDouble()-1;
+            a+=.54*(white-a);b+=.32*(a-b);c+=.128*(b-c);d+=.061*(c-d);
+            double wind=1.4*(b-c)+.57*(c-d)+.13*(a-b);
+            double shape=VoiceCurve.Ease(u/.28)*VoiceCurve.Ease((1-u)/.45);
+            pcm[i]=(float)(wind*shape*(.89+.11*Sin(Tau*(1.4*u+.14))));
+        }
+        return new(pcm,0,0,0,-1);
+    });
+    internal static VocalTake ArtificialBreath=>artificial.Value;
+
     // A named, unvoiced inhale carries the singer's room tone and timing.
     // Retain the recording instead of creating pitched excitation for it.
     // Short equal-power grains change the length without transposing the hiss.

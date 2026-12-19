@@ -11,7 +11,7 @@ public partial class Studio
         Index=track;Current.ActiveItem=number;Selected.Clear();ClipSelection=null;ItemFocus=focus;
         CloseEffectsList();RefreshAll();Timeline.Reveal();Roll.Center();
         if(reveal){
-            Roll.Start=(SequencerNotes?.FirstOrDefault()?.Tick??(Item.Vocal?Item.Notes.MinBy(n=>n.Tick)?.Tick:null)??Item.From)/Bar*Bar;
+            Roll.Start=Song.MeasureAt(SequencerNotes?.FirstOrDefault()?.Tick??(Item.Vocal?Item.Notes.MinBy(n=>n.Tick)?.Tick:null)??Item.From).Start;
             Timeline.Follow(Item.From);
         }
         Status($"アイテム　{ItemLabel}　｜　{Item.Instrument}　{Item.Notes.Count} 音　{Item.Effects.Count} エフェクト");
@@ -20,25 +20,28 @@ public partial class Studio
     {
         if(t.Items.Count==1&&!t.Item.Listed&&t.Item.Effects.Count==0){
             if(t.Item.Tone==null)t.Items.Clear();
-            else t.Item.Span=Math.Min(Bar*Prefs.ItemBars,Limit-t.Item.Tick);
+            else t.Item.Span=Math.Min(Song.BarSpan(t.Item.Tick,Prefs.ItemBars),Limit-t.Item.Tick);
         }
         t.Items.Add(part);t.ActiveItem=t.Items.Count-1;
     }
-    public void AddPart(MusicItem part,int at,int track=-1,bool reveal=true)
+    public void AddPart(MusicItem part,int at,int track=-1,bool reveal=true)=>AddPartWithMap(part,at,null,track,reveal);
+    internal void AddPartWithMap(MusicItem part,int at,Song? map,int track=-1,bool reveal=true)
     {
         if(track<0)track=Index;
-        if(at<0||track>=Song.Tracks.Count||at+part.End-part.From>Limit)throw new InvalidDataException("配置できる範囲を超えています。");
+        if(at<0||track>=Song.Tracks.Count||at+part.End-part.From>(map?.Limit??Limit))throw new InvalidDataException("配置できる範囲を超えています。");
         part.Move(at);
-        if(!part.Listed||part.End<=at)part.Span=Math.Min(Bar*Prefs.ItemBars,Limit-at);
-        Checkpoint();Index=track;ClipSelection=null;ItemFocus=true;Selected.Clear();
+        if(!part.Listed||part.End<=at)part.Span=Math.Min(Song.BarSpan(at,Prefs.ItemBars),Limit-at);
+        Checkpoint();
+        if(map!=null)MaterialTiming.Install(Song,map);
+        Index=track;ClipSelection=null;ItemFocus=true;Selected.Clear();
         PutPart(Current,part);Commit();Roll.Center();
-        if(reveal){Roll.Start=(part.Vocal?part.Notes.MinBy(n=>n.Tick)?.Tick??at:at)/Bar*Bar;Timeline.Reveal();Timeline.Follow(at);}
+        if(reveal){Roll.Start=Song.MeasureAt(part.Vocal?part.Notes.MinBy(n=>n.Tick)?.Tick??at:at).Start;Timeline.Reveal();Timeline.Follow(at);}
         Status("アイテムを追加　"+ItemLabel+"　"+Position(at));
     }
     public void NewPart(int sound=-1,int? position=null)
     {
         int at=Math.Min(Limit-1,position??Song.GridAt(PositionTick,GridTicks));
-        AddPart(new MusicItem{Sound=sound<0?Item.Sound:sound,Span=Math.Min(Prefs.ItemBars*Bar,Limit-at)},at);
+        AddPart(new MusicItem{Sound=sound<0?Item.Sound:sound,Span=Math.Min(Song.BarSpan(at,Prefs.ItemBars),Limit-at)},at);
         Workspace.Activate("roll");Workspace.Activate("track");
     }
     public void MovePart(int destination,int at,bool duplicate=false)
@@ -52,7 +55,7 @@ public partial class Studio
             Index=destination;PutPart(Current,part);
         }
         part.Move(at);Selected.Clear();ClipSelection=null;ItemFocus=true;
-        Commit();Timeline.Reveal();Roll.Start=at/Bar*Bar;
+        Commit();Timeline.Reveal();Roll.Start=Song.MeasureAt(at).Start;
     }
     static void EnsurePart(Track track)
     {
@@ -99,6 +102,7 @@ public partial class Studio
         return menu;
     }
     public ContextMenu ItemMenu()=>MenuOf(("アイテム名を変更","",RenameItem),
+        ("中間点・移動方法",ShortcutText("motion"),()=>OpenMotion()),
         ("長さを変更…",ShortcutText("itemLength"),SetItemLength),("トリミングを解除","",Item.Crop!=null?RestoreItemEdges:null),("音源を選択…",ShortcutText("sounds"),OpenSounds),
         ("エフェクトを追加…",ShortcutText("fx"),BrowseEffects),("アイテムを分割",ShortcutText("split"),SplitPart),
         ("コピー",ShortcutText("copy"),()=>CopyNotes()),("複製",ShortcutText("duplicate"),()=>Paste(true)),

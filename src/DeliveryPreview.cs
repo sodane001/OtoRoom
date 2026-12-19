@@ -76,6 +76,7 @@ internal sealed partial class DeliveryEditor:StackPanel
                 if(selection.Count>0)items.Add((copy,selection.ToArray()));
             }
             if(items.Count==0)return;
+            if(studio.Audio.Capturing){studio.Status("録音を終了してから試聴してください。");return;}
             studio.Audio.Pause();stop.IsEnabled=true;
             info.Text="歌声を準備中…";
             var preview=await Task.Run(()=>{

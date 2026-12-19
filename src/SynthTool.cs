@@ -7,6 +7,7 @@ public partial class Studio
     void BuildSynthTool()
     {
         Designer=new(this);
+        PositionChanged+=_=>Designer.FollowAutomation();
         Workspace.AddPanel("synth","シンセサイザー","\uE9D9",Designer,Row());
     }
     void RefreshSynthTool()=>Designer.Refresh();
@@ -17,7 +18,7 @@ public partial class Studio
         Audio.StopPreview();
         if(create||ClipSelection!=null||Item.Vocal||Item.Generator!=null||Item.Drums||(!Item.Listed&&Item.Tone==null&&Item.Effects.Count==0)){
             int at=Math.Min(Limit-1,Song.GridAt(PositionTick,GridTicks));
-            AddPart(new MusicItem{Sound=sound,Tone=CanDesign&&Item.Sound==sound?Item.Tone:null,Span=Math.Min(Bar*Prefs.ItemBars,Limit-at)},at);
+            AddPart(new MusicItem{Sound=sound,Tone=CanDesign&&Item.Sound==sound?Item.Tone:null,Span=Math.Min(Song.BarSpan(at,Prefs.ItemBars),Limit-at)},at);
         }else ApplySound(sound,false);
         Workspace.Activate("synth");Designer.Refresh(true);
     }
@@ -47,8 +48,8 @@ public partial class Studio
         if(pitch<0&&Audio.PreviewSound==Synth.DesignPreview){Audio.StopPreview();return;}
         var t=pitch<0?Instruments.Phrase(Item.Sound):new Track{Sound=Item.Sound,Volume=83};
         if(pitch>=0)t.Add(0,pitch,Beat*2,99);
-        t.Item.Tone=Item.Tone;
-        int tempo=SynthBank.Synced(Item.Sound)?Song.Bpm:120;
+        t.Item.Tone=Item.ToneAt(PositionTick);
+        int tempo=SynthBank.Synced(Item.Sound)?Song.TempoAt(PositionTick):120;
         try{Audio.ListenDesign(Item,t,pitch==-1?4*Beat:2*Beat,tempo,!testing);}
         catch(Exception ex){Status("試聴できません　"+ex.Message);}
     }
@@ -79,13 +80,24 @@ internal sealed class SynthDesigner:DockPanel
     int page,id=-1;
     MusicItem? selected;
     SynthTone? copied,shown;
+    MotionLane[]? shownMotion;
     internal SynthTone Tone=>s.Item.Tone??SynthTone.Original;
+    long refreshed;
+    internal void FollowAutomation()
+    {
+        if(!IsVisible||!s.CanDesign||!s.Item.ToneMoves)return;
+        long now=Environment.TickCount64;
+        if(s.Audio.Playing&&now-refreshed<60)return;
+        refreshed=now;graph.InvalidateVisual();
+    }
     public SynthDesigner(Studio studio)
     {
         s=studio;Background=B(Bg);
         caption=this.Put(new DockPanel{Height=25,Background=B(Header)},Dock.Top);
         caption.Put(Btn("＋ 新規",()=>s.SelectDesign(s.CanDesign?s.Item.Sound:SynthBank.Start,true),
             "現在の音色を元にシンセアイテムを追加",62,22,Edge),Dock.Right,2);
+        caption.Put(Btn("マイ音色",()=>s.OpenShelf(PresetKind.Synth),"この PC に保存したシンセ音色を呼び出し",72,22,Edge),Dock.Right,1);
+        caption.Put(UI.Icon("\uE74E",()=>s.OpenShelf(PresetKind.Synth,true),"現在の音色をマイプリセットに保存",26,13),Dock.Right,1);
         target=caption.Put(Label("",11.5,Muted,true),margin:6);
         var header=this.Put(new DockPanel{Margin=new(4,4,4,3)},Dock.Top);
         play=header.Put(Btn("▷ 試聴",()=>s.HearDesign(),"編集した音色を試聴 / 停止",63,26,"#305954"),Dock.Right,2);
@@ -105,7 +117,7 @@ internal sealed class SynthDesigner:DockPanel
         SizeChanged+=(_,e)=>{
             double height=e.NewSize.Height;bool small=height<280;
             caption.Visibility=small&&s.CanDesign?Visibility.Collapsed:Visibility.Visible;
-            graph.Height=Clamp(height-255,36,92);
+            graph.Height=Clamp(height-267,32,92);
             keys.Height=small?33:42;
         };
         IsVisibleChanged+=(_,_)=>{if(IsVisible)Refresh(true);};
@@ -128,7 +140,8 @@ internal sealed class SynthDesigner:DockPanel
         choose.Click+=(_,_)=>s.OpenSounds();menu.Items.Add(choose);
         return menu;
     }
-    ContextMenu Details()=>MenuOf(("設定をコピー","",()=>copied=Tone),
+    ContextMenu Details()=>MenuOf(("この音色を保存…","",()=>s.OpenShelf(PresetKind.Synth,true)),("マイ音色を開く","",()=>s.OpenShelf(PresetKind.Synth)),
+        ("設定をコピー","",()=>copied=Tone),
         ("設定を貼り付け","",copied==null?null:()=>s.SetDesign(copied,true)),
         ("初期化","",()=>s.SetDesign(SynthTone.Original,true)));
     internal void Refresh(bool force=false)
@@ -139,8 +152,8 @@ internal sealed class SynthDesigner:DockPanel
         target.Text=usable?s.Current.Name+"  /  "+s.ItemLabel:"シンセを選択";
         target.Foreground=B(usable?s.Current.Tint:Muted);
         target.ToolTip=target.Text;
-        if(!force&&selected==s.Item&&id==soundId&&shown==Tone)return;
-        selected=s.Item;id=soundId;shown=Tone;
+        if(!force&&selected==s.Item&&id==soundId&&shown==Tone&&ReferenceEquals(shownMotion,s.Item.Automation))return;
+        selected=s.Item;id=soundId;shown=Tone;shownMotion=s.Item.Automation;
         controls.Children.Clear();
         play.IsEnabled=more.IsEnabled=usable;reset.IsEnabled=usable&&Tone!=SynthTone.Original;
         caption.Visibility=ActualHeight<280&&usable?Visibility.Collapsed:Visibility.Visible;
@@ -168,10 +181,23 @@ internal sealed class SynthDesigner:DockPanel
         void DialCell(Knob spec,int initial,Func<SynthTone,int,SynthTone> change,string color=Accent)
         {
             var cell=grid.Put(new StackPanel{Margin=new(2,1,2,5)});
-            var caption=cell.Put(Label(spec.Name,11.5,Ink,true));caption.HorizontalAlignment=HorizontalAlignment.Center;caption.ToolTip=spec.Name;
+            var key=Motion.Synth.First(k=>k.Value.Name==spec.Name).Key;
+            var motion=MotionControl.For(s,s.Item,key,spec);
+            if(motion!=null){initial=motion.Reading;color=motion.Tint;}
+            cell.Put(s.MotionLabel(s.Item,key,spec.Name));
             var dial=cell.Put(new Dial(spec,Clamp(initial,spec.Low,spec.High),color){Height=48});
-            var num=cell.Put(Btn(spec.Display(dial.Value),()=>s.DesignParameter(spec,dial.Value,change),"数値で調整",double.NaN,22,Field));
+            void Adjust(){if(motion!=null)motion.Number();else s.DesignParameter(spec,dial.Value,change);}
+            var num=cell.Put(Btn(spec.Display(dial.Value),Adjust,"数値で調整",double.NaN,22,Field));
             num.FontSize=11.5;num.Foreground=B(color);num.Padding=new(0);
+
+            if(motion!=null){
+                motion.Follow(dial,num,dial.Reflect);
+                bool wrote=false;
+                dial.Begin=()=>{if(motion.Begin()){s.Checkpoint();wrote=true;}};
+                dial.Change=n=>{motion.Write(n);num.Content=spec.Display(n);FollowAutomation();};
+                dial.Done=()=>{if(wrote){wrote=false;motion.Done();s.Commit();}};
+                return;
+            }
             dial.Begin=s.Checkpoint;
             dial.Change=n=>{
                 if(s.Item!=selected||!s.CanDesign)return;

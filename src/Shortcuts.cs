@@ -84,10 +84,10 @@ public partial class Studio
         Add("stop","停止して先頭へ","Shift+Space",Stop);
         Add("home","先頭へ","Home",()=>Seek(0));
         Add("end","曲末へ","End",()=>Seek(Song.Duration));
-        Add("back","前の拍へ","Ctrl+Left",()=>Seek(PositionTick-Song.Pulse),true);
-        Add("forward","次の拍へ","Ctrl+Right",()=>Seek(PositionTick+Song.Pulse),true);
-        Add("loop","ループ再生","L",()=>{Audio.Loop=!Audio.Loop;Transport();});
-        Add("click","メトロノーム","K",()=>{Audio.Click=!Audio.Click;Transport();});
+        Add("back","前の拍へ","Ctrl+Left",()=>Seek(PositionTick-Song.MeasureAt(Math.Max(0,PositionTick-1)).Pulse),true);
+        Add("forward","次の拍へ","Ctrl+Right",()=>Seek(PositionTick+Song.MeasureAt(PositionTick).Pulse),true);
+        Add("loop","ループ再生","L",ToggleLoop);
+        Add("click","メトロノーム","K",ToggleClick);
         section="ファイル";
         Add("new","プロジェクトを選択・作成","Ctrl+N",ChooseProject);
         Add("open","開く","Ctrl+O",()=>Browse());
@@ -100,7 +100,7 @@ public partial class Studio
         Add("midiIn","MIDI を素材に追加","",BrowseMidiMaterials);
         Add("midiOut","MIDI を書き出す","",ExportMidi);
         Add("video","ピアノロールビューを MP4 に書き出す","Ctrl+Shift+E",ExportMovie);
-        Add("export","書き出し（WAV・MP3）","Ctrl+E",ExportAudio);
+        Add("export","書き出し（WAV・MP3・MP4）","Ctrl+E",ExportAudio);
         section="編集";
         Add("undo","元に戻す","Ctrl+Z",()=>Undo());
         Add("redo","やり直す","Ctrl+Y",()=>Undo(true));
@@ -160,12 +160,22 @@ public partial class Studio
         Add("vocaloid7Midi","VOCALOID7 用に歌詞付き MIDI を保存","",VocaloidMelody);
         Add("vocalGuide","ボーカロイド接続ガイド","",VocaloidGuide);
         Add("vocaloid","VOCALOID7 Editor ウィンドウ","",()=>Workspace.Activate("vocaloid"));
+        Add("visual","楽曲ビジュアライザー","",()=>Workspace.Activate("visual"));
+        Add("record","録音","",()=>Workspace.Activate("record"));
+        Add("backing","伴奏","",()=>OpenBacking());
+        Add("progression","コード進行","Ctrl+Shift+C",()=>Workspace.Activate("progression"));
+        Add("scale","スケールガイド","",()=>Workspace.Activate("scale"));
+        Add("master","マスタリング","",()=>Workspace.Activate("master"));
+        Add("presets","マイプリセット","",()=>Workspace.Activate("presets"));
+        Add("motion","中間点・移動方法","Shift+A",()=>Workspace.Activate("motion"));
+        Add("tempo","テンポマップ","Shift+T",()=>Workspace.Activate("tempo"));
         Add("synth","シンセサイザー","Shift+F3",()=>Workspace.Activate("synth"));
         Add("lyrics","歌詞メモ","Ctrl+L",()=>Workspace.Activate("lyrics"));
         Add("stamps","タイムスタンプ","Shift+F6",()=>Workspace.Activate("stamps"));
         Add("mcp","MCP 接続","Shift+F10",()=>Workspace.Activate("mcp"));
         Add("utau","UTAU エディター","F10",()=>Workspace.Activate("utau"));
         Add("tune","UTAU 手動調声","Ctrl+F10",OpenTuner);
+        Add("expression","UTAU 歌唱表現","Ctrl+U",()=>OpenExpression());
         Add("vst","VSTエフェクト","",()=>OpenVstPanel());
         Add("help","操作ガイド","F1",Help);
         Add("center","音域を中央に表示","F",()=>{Roll.Center();if(Item.Vocal)VocalRoll.Center();});
@@ -257,8 +267,10 @@ public partial class Studio
     {
         if(loading!=null||vocaloidView.EditorFocused||WritingText()||panelList?.IsOpen==true||Mouse.Captured is System.Windows.Controls.ContextMenu)return false;
         if(Keyboard.FocusedElement is Dial&&key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Home)return false;
-        if(key==Key.Escape&&mods==ModifierKeys.None&&(Tuner?.CancelGesture()==true||Roll.CancelSelection()||VocalRoll.CancelSelection()))return true;
+        if(key==Key.Escape&&AutomationEditor?.Graph.IsKeyboardFocused==true)return false;
+        if(key==Key.Escape&&mods==ModifierKeys.None&&(SingingPanel?.Graph.Cancel()==true||Tuner?.CancelGesture()==true||Roll.CancelSelection()||VocalRoll.CancelSelection()))return true;
         if(!byGesture.TryGetValue(Gesture(key,mods),out var cmd))return false;
+        if(AutomationEditor?.KeyCommand(cmd.Id)==true)return true;
         if(Roll.IsKeyboardFocusWithin&&SequencerNotes!=null&&(cmd.Id=="copy"||cmd.Id=="all"&&!Roll.EditableItems().Any()))return true;
         if((Score.IsKeyboardFocusWithin||Roll.IsKeyboardFocusWithin&&SequencerNotes!=null)&&cmd.Id is "cut" or "paste" or "delete" or "split" or "duplicate" or "up" or "down" or "left" or "right" or "octaveUp" or "octaveDown" or "velocity" or "quantize" or "variation" or "chord" or "pattern")return true;
         if(Mouse.Captured!=null&&cmd.Id is not ("play" or "stop"))return false;

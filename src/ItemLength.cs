@@ -14,7 +14,7 @@ public sealed partial class Note
     internal const int MaxSpan=MaxBars*Whole*8;
     internal bool ValidFields()=>Pitch is >=0 and <=127&&Length is >0 and <=MaxSpan&&Velocity is >=1 and <=127&&
         Detune is >=-1200 and <=1200&&Vibrato is >=0 and <=200&&Slide is >=-1200 and <=1200&&
-        (Delivery?.Valid()??true)&&(Tuning?.Valid()??true)&&Lyric is null or {Length:<=128}&&
+        (BreathCut?.Valid()??true)&&(Humanize?.Valid()??true)&&(Delivery?.Valid()??true)&&(Tuning?.Valid()??true)&&Lyric is null or {Length:<=128}&&
         (Crop==null||Crop.Before is >=0 and <=MaxSpan&&Crop.After is >=0 and <=MaxSpan&&
          Crop.Visible is >0 and <=MaxSpan&&Crop.Before+Crop.Visible+Crop.After<=MaxSpan);
 }
@@ -69,6 +69,7 @@ public sealed partial class MusicItem
         // Keep note identities for the inspector. Only re-order on actual restoration.
         Notes=restored?visible.OrderBy(n=>n.Tick).ToList():visible;
         Crop=first<from||last>to?new(first-from,last-from,hidden):null;
+        TrimMotion(oldStart-from);
         FollowSong=false;Tick=from;Span=to-from;
     }
 }
@@ -83,7 +84,7 @@ public partial class Studio
         part.Resize(from,to);Selected.Clear();ItemFocus=true;
         Commit();
         string hint=part.Crop==null?"":"　・　端を広げると範囲外の音符を戻せます";
-        Status($"{part.Title}　｜　長さ {part.Span} tick　（{part.Span/(double)Bar:0.##} 小節）"+hint);
+        Status($"{part.Title}　｜　長さ {part.Span} tick　（{Song.BarCount(part.From,part.End):0.##} 小節）"+hint);
         return true;
     }
     internal void RestoreItemEdges()
@@ -95,7 +96,7 @@ public partial class Studio
         if(Item.Crop!=null)Status("曲の範囲に収まる分だけ戻しました。アイテムを移動すると残りの音符も戻せます。");
     }
     internal int MaxAudioFrames(AudioClip clip)=>
-        Min(clip.Source.Frames-clip.In,(int)Min(int.MaxValue,Floor((Limit-clip.Tick)*Song.FramesPerTick)));
+        Min(clip.Source.Frames-clip.In,Song.FrameSpan(clip.Tick,Limit));
     internal bool SetAudioLength(AudioClip clip,int frames)
     {
         if(clip!=ClipSelection||frames<1||frames>MaxAudioFrames(clip)||frames==clip.Frames)return false;

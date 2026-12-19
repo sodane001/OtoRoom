@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>OtoRoom 0.0.16 ｜ 図解ガイド</title>
+<style>
+* { box-sizing:border-box }
+:root { font-family: "Yu Gothic UI","Hiragino Kaku Gothic ProN",Meiryo,sans-serif; color-scheme:dark; --ink:#f1f5f5; --muted:#acb5bf; --soft:#c7cfd6; --dark:#141618; --panel:#1c1f22; --boundary:#363b40; --accent:#6ae6d3; --light:#93c3ff; --hot:#ffcc80; --side:237px; --top:59px; scroll-padding-top:calc(var(--top) + 25px) }
+body { margin:0; color:var(--ink); background:var(--dark); font-size:15px; line-height:1.8 }
+button, input { color:inherit; font:inherit; background:none; border:0 }
+button { cursor:pointer }
+a { color:inherit; text-decoration:none }
+:focus-visible { outline:2px solid var(--light); outline-offset:2px }
+header { height:var(--top); padding:0 24px; display:flex; gap:12px; align-items:center; background:var(--panel); border-bottom:1px solid var(--boundary); position:sticky; top:0; z-index:10 }
+header img { width:28px; height:28px }
+header strong { font:600 19px "Segoe UI",sans-serif; letter-spacing:.25px }
+header .mark { font:13px Consolas,monospace; padding:4px 9px; background:#2b393a; color:var(--accent) }
+header b { font-size:14px; margin-right:auto; padding-left:17px; border-left:1px solid #42484c }
+header a { background:#292d31; border:1px solid #3a4045; padding:3px 12px; font-size:13px; color:var(--soft) }
+header a:hover { background:#363c40 }
+aside { position:fixed; top:var(--top); bottom:0; width:var(--side); background:var(--panel); border-right:1px solid var(--boundary); overflow:auto; scrollbar-width:thin; scrollbar-color:#465059 var(--panel); padding:10px 12px 26px; font-size:14px }
+aside input { width:100%; border:1px solid #494e53; background:#131619; margin:9px auto; padding:5px 12px }
+aside input::placeholder { color:#85939d }
+#none { padding:4px 9px; color:var(--hot) }
+nav a { display:flex; gap:13px; padding:6px 12px; border-left:2px solid transparent; align-items:center }
+nav b { color:#9ba9b4; font:normal 13px Consolas,monospace }
+nav a:hover { background:#252b2f }
+nav a[aria-current] { background:#253635; border-color:var(--accent); color:var(--accent); font-weight:600 }
+nav a[aria-current] b { color:var(--accent) }
+nav h3 { color:#95a1a9; font-size:12px; padding:13px 12px 3px; line-height:1.6; margin:0; letter-spacing:1.5px }
+nav p { margin:12px; font-size:12px; color:var(--muted) }
+[hidden] { display:none !important }
+main { margin-left:var(--side); padding:0 clamp(20px,4.8vw,102px) }
+article { max-width:1090px; margin:auto }
+.lead { padding:42px 0 28px; border-bottom:1px solid var(--boundary) }
+.lead label,.eyebrow { font-size:13px; font-weight:600; color:var(--accent); letter-spacing:.09em }
+h1 { font-size:clamp(25px,2.6vw,38px); line-height:1.35; margin:4px 0 12px; letter-spacing:.025em }
+p { margin:0; color:var(--soft) }
+.lead p { max-width:58em }
+.keys { display:flex; gap:9px 13px; font-size:13px; align-items:center; margin:19px 0 0; flex-wrap:wrap }
+.keys a { padding-right:14px; white-space:nowrap }
+.keys a:hover { color:var(--accent) }
+kbd { display:inline-block; font:13px Consolas,"Segoe UI",monospace; background:#282e33; border:1px solid #434c54; border-bottom-width:2px; padding:5px 9px; color:var(--ink); letter-spacing:0 }
+section { padding:38px 0; border-bottom:1px solid var(--boundary) }
+.section-title { display:flex; gap:12px; align-items:center; flex-wrap:wrap }
+.section-title b { color:var(--accent); font:600 17px Consolas,monospace; padding-right:12px; border-right:1px solid #435856 }
+.section-title .topic { color:var(--accent); font-size:14px; font-weight:600 }
+section h2 { font-size:clamp(20px,2vw,29px); line-height:1.4; margin:7px 0 6px; letter-spacing:.015em }
+figure { margin:20px 0 0; position:relative; background:var(--panel); border:1px solid #51585b }
+.photo { position:relative; display:block; width:100%; margin:0; padding:0; cursor:zoom-in }
+.photo img { display:block; width:100%; height:auto }
+.photo:hover img { filter:brightness(1.07) }
+.rect { position:absolute; display:none; outline:2px solid #79f8e2; box-shadow:0 0 0 9999px #03090970; pointer-events:none }
+.rect:before { content:attr(data-number); position:absolute; top:0; left:0; padding:3px 7px; transform:translateY(-105%); color:#142420; background:#79f8e2; font:bold 13px Consolas,monospace }
+.rect.on { display:block }
+.frame { overflow:hidden }
+#RampSettings figure { max-width:725px; margin-inline:auto }
+figcaption { display:flex; gap:8px; justify-content:space-between; border-top:1px solid #3a4245; padding:5px 12px; font-size:12px; color:var(--muted) }
+figcaption span:last-child { color:var(--accent); white-space:nowrap }
+.steps { margin:13px 0 14px; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1px; background:var(--boundary); border:1px solid var(--boundary) }
+.steps button { background:var(--panel); text-align:left; padding:14px 17px 16px; display:flex; flex-direction:column; font-size:14px; line-height:1.65; color:var(--soft); border-top:2px solid transparent }
+.steps button strong { display:block; font-size:15px; color:var(--ink); margin-bottom:6px }
+.steps span { font-family:Consolas,monospace; font-size:13px; margin-right:9px; font-weight:600; color:var(--accent) }
+.steps button:hover,.steps button[aria-pressed=true] { background:#273535; border-color:var(--accent) }
+.tip { padding:2px 12px; border-left:2px solid var(--hot); font-size:14px }
+.tip b { font-family:Consolas,monospace; color:var(--hot); padding-right:10px }
+footer { display:flex; flex-wrap:wrap; padding:24px 0 48px; gap:20px; color:var(--muted); font-size:13px }
+footer a { color:var(--accent) }
+dialog { color:var(--ink); background:#141517; max-width:100vw; max-height:100vh; border:1px solid #5b666d; padding:0; margin:auto }
+dialog::backdrop { background:#050608ed }
+dialog .imagebox { max-height:calc(100vh - 55px); max-width:99vw; overflow:auto }
+dialog img { display:block; width:auto; max-height:calc(100vh - 55px); max-width:100%; margin:auto; cursor:zoom-in }
+dialog img.full { max-width:none; max-height:none; cursor:zoom-out }
+dialog div:first-child { display:flex; align-items:center; font-size:14px; gap:20px; padding:6px 12px; border-bottom:1px solid #45494a }
+dialog button { color:var(--accent); background:#243737; padding:2px 13px; margin-left:auto }
+@media(max-width:1050px){ :root{--side:211px} aside{font-size:13px} .steps button{padding:12px} .steps button strong{font-size:14px} .lead{padding:25px 0} }
+@media(max-width:850px){ :root{--top:50px} aside{position:static; width:auto; border-bottom:1px solid var(--boundary); padding:4px 16px 12px} nav{display:grid; grid-template-columns:repeat(auto-fit,minmax(155px,1fr))} nav a{gap:7px; padding:3px 2px} nav h3,nav p{display:none} main{margin:0} header{padding:0 14px} .lead{padding:24px 0} section{padding:25px 0} }
+@media(max-width:680px){ .steps{grid-template-columns:1fr} .steps button strong{margin-bottom:3px} .steps button{padding:10px 14px} figcaption span:first-child{display:none} header .mark{display:none} header{gap:8px} header b{padding-left:8px;font-size:13px} header a{padding:3px 6px} .section-title{gap:8px} }
+@media print { :root{color-scheme:light; --ink:black; --muted:#444; --soft:#222; --accent:#14675c; --dark:white; --panel:white; --hot:#905900; --boundary:#aaa} header{position:static} aside,header a,figcaption,.lead,.keys,footer,.rect.on,dialog{display:none} header .mark,kbd{background:white} main{margin:0;padding:0} .steps{grid-template-columns:1fr;background:white} .steps button{display:block;padding:6px 12px;color:black} .steps button strong{display:inline;margin-right:8px} section{break-after:page;break-inside:avoid; padding:12px 0; border:0} section:last-of-type{break-after:auto} .photo img{max-height:49vh;object-fit:contain} }
+</style></head>
+<body id="home">
+<header><img src="{{Logo}}" width="32" height="32" alt=""><strong>OtoRoom</strong><span class="mark">0.0.16</span><b>図解ガイド</b><a href="#home">目次へ ↑</a></header>
+<aside><input type="search" id="find" aria-label="目次を検索" placeholder="機能や操作から探す"><div id="none" role="status" hidden>該当する項目がありません</div>
+<nav aria-label="図解ガイドの目次"><h3>最初の操作</h3><a href="#NewInstruments"><b>01</b>基本操作</a>
+<h3>作曲とアレンジ</h3><a href="#Tempo"><b>02</b>テンポマップ</a>
+<a href="#RampSettings"><b>03</b>徐々に変更</a>
+<a href="#Scale"><b>04</b>スケールガイド</a>
+<a href="#Progression"><b>05</b>コード進行</a>
+<a href="#Backing"><b>06</b>伴奏</a>
+<a href="#DrumRoll"><b>07</b>ドラム</a>
+<h3>音作り</h3><a href="#Motion"><b>08</b>中間点・移動方法</a>
+<a href="#MotionSynth"><b>09</b>シンセと効果</a>
+<a href="#MotionPen"><b>10</b>ペン入力</a>
+<a href="#MotionRange"><b>11</b>中間点の範囲選択</a>
+<a href="#Presets"><b>12</b>マイプリセット</a>
+<h3>UTAU の歌声</h3><a href="#Expression"><b>13</b>UTAU ／ 感情</a>
+<a href="#Breaths"><b>14</b>UTAU ／ 自動ブレス</a>
+<a href="#Chorus"><b>15</b>UTAU ／ ハモリ</a>
+<a href="#Humanize"><b>16</b>UTAU ／ 人間らしさ</a>
+<h3>録音と書き出し</h3><a href="#Record"><b>17</b>録音</a>
+<a href="#Master"><b>18</b>マスタリング</a>
+<a href="#Visualizer"><b>19</b>楽曲ビジュアライザー</a>
+<a href="#LyricsFilm"><b>20</b>歌詞字幕</a>
+<a href="#ExportFilm"><b>21</b>書き出し</a>
+<p>検索後に Enter を押すと先頭の項目に移ります。Esc で検索を解除できます。</p></nav></aside>
+<main><article>
+<div class="lead">
+<div class="eyebrow">OtoRoom　／　全 21 レッスン</div>
+<h1>最初の一音から、曲の書き出しまで</h1>
+<p>起動画面で曲名と作業フォルダーを指定し「作成して開く」を押します。左上の「ツール」から、使いたいウィンドウを選びましょう。タブをつかんで端へ運ぶと画面を分割でき、ダブルクリックで分離できます。</p>
+<div class="keys"><a href="#Tempo"><kbd>Shift + T</kbd>　テンポ</a><a href="#Motion"><kbd>Shift + A</kbd>　中間点</a><a href="#Expression"><kbd>Ctrl + U</kbd>　歌声</a><a href="#ExportFilm"><kbd>Ctrl + E</kbd>　書き出し</a></div>
+</div>
+<section id="NewInstruments">
+<div class="section-title"><b>01</b> <span class="topic">基本操作</span><kbd>F3</kbd></div>
+<h2>音色を選んで音符を置く</h2><p>ファイルを作成したら、まず 4 小節ほどの短いメロディを作ってみましょう。</p>
+<figure><div class="frame"><button class="photo" type="button" aria-label="基本操作の操作画面を拡大">
+<img src="{{NewInstruments}}" width="1440" height="900" alt="01　基本操作　音色を選んで音符を置く" loading="eager">
+<span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
+<div class="steps"><button type="button" aria-pressed="false" data-area="75,10,24,35"><strong><span>01</span>気になる音を試す</strong>「音源」で ▶ を押すと試聴できます。名前を押して音源を選びます。「新着」なら今回の 84 音色だけを表示します。</button>
+<button type="button" aria-pressed="false" data-area="1,51,72,39"><strong><span>02</span>ピアノロールに書く</strong>「入力」を選び、C4、E4、G4 の高さを順番にクリックします。音符の右端を引くと長さが変わります。</button>
+<button type="button" aria-pressed="false" data-area="30,4,14,5"><strong><span>03</span>通して聴いて保存する</strong>Space で再生・一時停止、Shift + Space で先頭に戻ります。気に入ったら Ctrl + S で保存します。</button></div><p class="tip"><b>TIP</b>F4 で右上のツール一覧が開きます。ウィンドウ名のほか、「歌声」「マイク」「保存」などでも検索できます。</p>
+</section>
+<section id="Tempo">
+<div class="section-title"><b>02</b> <span class="topic">テンポマップ</span><kbd>Shift + T</kbd></div>
+<h2>サビで速度や拍子を変える</h2><p>例として、4 小節目だけ 3 拍子でゆっくり歌わせ、その後で速度を戻してみましょう。</p>
+<figure><div class="frame"><button class="photo" type="button" aria-label="テンポマップの操作画面を拡大">
+<img src="{{Tempo}}" width="1440" height="900" alt="02　テンポマップ　サビで速度や拍子を変える" loading="eager">
+<span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
+<div class="steps"><button type="button" aria-pressed="false" data-area="0,55,21,6"><strong><span>01</span>切り替える場所を決める</strong>小節番号を入力します。テンポを拍の途中から変えたいときは、赤線を目的の位置に置き「赤線の位置」をオンにします。</button>
+<button type="button" aria-pressed="false" data-area="20,55,28,6"><strong><span>02</span>BPM と拍子を指定する</strong>104 BPM、3/4 を選び「両方を設定」を押します。拍子の変更は小節の頭からです。5 小節目に元の BPM と拍子を追加すると戻ります。</button>
+<button type="button" aria-pressed="false" data-area="1,60,97,16"><strong><span>03</span>グラフで変化を調整する</strong>点を上下にドラッグして速さを調整します。だんだん遅くするときは Shift を押しながら横にドラッグし、開始と終了の BPM を指定します。</button></div><p class="tip"><b>TIP</b>右上の「徐々に変更…」でも区間を選べます。「区間内の BPM 変更を解除」で拍子を保ったままその区間だけ消せます。録音や WAV の長さは元のままです。</p>
+</section>
+<section id="RampSettings">
+<div class="section-title"><b>03</b> <span class="topic">徐々に変更</span><kbd>Shift + T</kbd></div>
+<h2>4 小節をかけてゆっくりにする</h2><p>曲の終わりで自然に速度を落とします。「テンポマップ」の右上で「徐々に変更…」を押します。グラフを Shift ＋ ドラッグして区間を決めることもできます。</p>
+<figure><div class="frame"><button class="photo" type="button" aria-label="徐々に変更の操作画面を拡大">
+<img src="{{RampSettings}}" width="1128" height="896" alt="03　徐々に変更　4 小節をかけてゆっくりにする" loading="eager">
+<span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
+<div class="steps"><button type="button" aria-pressed="false" data-area="2,14,89,15"><strong><span>01</span>区間の両端を指定する</strong>例では 3 小節目の頭で 136 BPM、7 小節目の頭で 88 BPM にします。拍や tick も指定できます。拍子は曲に合わせて自動で表示されます。</button>
+<button type="button" aria-pressed="false" data-area="2,29,83,8"><strong><span>02</span>遅くなり方を選ぶ</strong>「加減速移動」は始まりと終わりがゆるやかです。間隔を「細かく」にすると、1 BPM 単位で変わります。速くするときは「BPM を反転」で両端を交換できます。</button>
+<button type="button" aria-pressed="false" data-area="2,37,96,53"><strong><span>03</span>時間の差を確認して決定</strong>灰色の線は変更前、緑の線は変更後です。4 小節分の時間は約 5.73 秒から 7.12 秒になります。終わりの 88 BPM は次の指定まで続きます。</button></div><p class="tip"><b>TIP</b>両端を含めて区間内のテンポを置き換えます。「区間内の BPM 変更を解除」では、曲頭の速度と拍子を残したまま、指定した範囲の速度だけ直前の指定に戻せます。</p>
+</section>
+<section id="Scale">
+<div class="section-title"><b>04</b> <span class="topic">スケールガイド</span></div>
+<h2>使える音を見ながら書く</h2><p>メロディを先に入力しておけば、トラック全体や選択した音符から調の候補を推定できます。</p>
+<figure><div class="frame"><button class="photo" type="button" aria-label="スケールガイドの操作画面を拡大">
+<img src="{{Scale}}" width="1440" height="900" alt="04　スケールガイド　使える音を見ながら書く" loading="eager">
+<span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
+<div class="steps"><button type="button" aria-pressed="false" data-area="74,10,25,17"><strong><span>01</span>主音と音階を選ぶ</strong>初めてなら C メジャーを選んで「試聴」を押します。下の 12 個のボタンを押すとそれぞれの音が鳴ります。</button>
+<button type="button" aria-pressed="false" data-area="1,58,71,32"><strong><span>02</span>使える音を確認する</strong>「ロールに色を表示」をオンにします。緑の段が音階の構成音です。「入力音を補正」は新しい入力や高さの移動を助けます。</button>
+<button type="button" aria-pressed="false" data-area="74,29,25,17"><strong><span>03</span>選択した部分を整える</strong>書いた音を囲み、「調を推定」や「選択音を合わせる」を使います。「＋ 進行」で気に入った和音をコード進行へ送れます。</button></div><p class="tip"><b>TIP</b>音階の外にある音も使えます。意図して入れた半音を残すときは、補正の対象からその音符を外しましょう。</p>
+</section>
+<section id="Progression">
+<div class="section-title"><b>05</b> <span class="topic">コード進行</span><kbd>Ctrl + Shift + C</kbd></div>
+<h2>4 つの和音をつなぐ</h2><p>先にスケールガイドで調を決めておくと、その調に合わせたひな形から始められます。</p>
+<figure><div class="frame"><button class="photo" type="button" aria-label="コード進行の操作画面を拡大">
+<img src="{{Progression}}" width="1440" height="900" alt="05　コード進行　4 つの和音をつなぐ" loading="eager">
+<span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
+<div class="steps"><button type="button" aria-pressed="false" data-area="1,53,55,6"><strong><span>01</span>和音を並べる</strong>「進行のひな形」を選びます。自分で組むときは、ルートと種類を下の欄で決め「＋ 追加」を押します。</button>
+<button type="button" aria-pressed="false" data-area="1,60,71,19"><strong><span>02</span>気になる和音を編集する</strong>上のカードを 1 枚選び、長さや転回形を変え「置換」を押します。左右の矢印で順番を変えられます。</button>
+<button type="button" aria-pressed="false" data-area="1,92,67,5"><strong><span>03</span>音の流れを確かめる</strong>「転回を自動調整」で和音の移り変わりを滑らかにします。「進行を試聴」で確認し、「進行を配置」で書き込みます。</button></div><p class="tip"><b>TIP</b>コード進行の一覧と配置したノートは別々に編集できます。ベースやドラムも付けたいときは、一覧から「伴奏へ」を押します。</p>
+</section>
+<section id="Backing">
+<div class="section-title"><b>06</b> <span class="topic">伴奏</span></div>
+<h2>指定したメロディに伴奏を付ける</h2><p>ピアノロールに音符が入ったメロディのトラックを 1 本指定します。歌声のノートも使えます。</p>
+<figure><div class="frame"><button class="photo" type="button" aria-label="伴奏の操作画面を拡大">
+<img src="{{Backing}}" width="1440" height="900" alt="06　伴奏　指定したメロディに伴奏を付ける" loading="eager">
+<span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
+<div class="steps"><button type="button" aria-pressed="false" data-area="1,52,67,6"><strong><span>01</span>メロディと区間を指定する</strong>トラック名、開始と終了の小節、スタイルを選びます。旋律からコードを推定するか、作った進行を使うか選べます。</button>
+<button type="button" aria-pressed="false" data-area="1,56,64,8"><strong><span>02</span>欲しいパートだけ選ぶ</strong>コード、ベース、アルペジオ、ドラムを組み合わせます。楽器を変更したり、「別の案」で違う演奏を比べたりできます。</button>
+<button type="button" aria-pressed="false" data-area="49,92,23,5"><strong><span>03</span>主旋律と聴いてから配置</strong>「旋律も聴く」をオンにして試聴します。「伴奏を配置」を押すと、選んだパートごとに編集可能なトラックができます。</button></div><p class="tip"><b>TIP</b>6/8 は 3＋3、5/8 は 3＋2、7/8 は 2＋2＋3 でベースとドラムの強拍を合わせます。パートを外しても、ほかのパートの揺れ方は変わりません。</p>
+</section>
+<section id="DrumRoll">
+<div class="section-title"><b>07</b> <span class="topic">ドラム</span><kbd>B</kbd></div>
+<h2>マスをなぞってビートを作る</h2><p>ドラムキットを選ぶとピアノロールに楽器名が並びます。B で開く「ビート」から既存のパターンも使えます。</p>
+<figure><div class="frame"><button class="photo" type="button" aria-label="ドラムの操作画面を拡大">
+<img src="{{DrumRoll}}" width="1440" height="900" alt="07　ドラム　マスをなぞってビートを作る" loading="eager">
+<span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
+<div class="steps"><button type="button" aria-pressed="false" data-area="1,58,33,32"><strong><span>01</span>打楽器を聴き分ける</strong>左端の楽器名で確認します。4/4 ならキックを 1、3 拍目、スネアを 2、4 拍目に置いてみましょう。</button>
+<button type="button" aria-pressed="false" data-area="1,52,56,6"><strong><span>02</span>連打を作る</strong>「入力」で閉ハイハットの行を横にドラッグします。間隔はグリッドで、入力時の音量は「強さ」で変えられます。</button>
+<button type="button" aria-pressed="false" data-area="11,61,54,11"><strong><span>03</span>強弱を付ける</strong>Shift で強く、Ctrl で弱く入力します。打点の上で Ctrl + ホイールを回して調整し、右ドラッグで消去します。</button></div><p class="tip"><b>TIP</b>ホイールで横に、Alt + ホイールで縦に移動できます。「ビート表示」を押すと通常のノート表示で長さや発音位置を細かく編集できます。</p>
+</section>
+<section id="Motion">
+<div class="section-title"><b>08</b> <span class="topic">中間点・移動方法</span><kbd>Shift + A</kbd></div>
+<h2>音量やパンの変化を描く</h2><p>音量をゆっくり上げてから揺らしたり、左右へ行き来するパンを作ったりできます。</p>
+<figure><div class="frame"><button class="photo" type="button" aria-label="中間点・移動方法の操作画面を拡大">
+<img src="{{Motion}}" width="1440" height="900" alt="08　中間点・移動方法　音量やパンの変化を描く" loading="eager">
+<span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
+<div class="steps"><button type="button" aria-pressed="false" data-area="74,23,24,17"><strong><span>01</span>変えたい数値を開く</strong>対象のアイテムを押して「プロパティ」の ◇ 音量 を選びます。パン、音程にもそれぞれ別の中間点を追加できます。</button>
+<button type="button" aria-pressed="false" data-area="5,62,66,28"><strong><span>02</span>点を置いて動かす</strong>グラフの上をクリックして点を追加します。右クリックで削除、Alt で自由配置できます。タイムラインの ◆ でも位置を調整できます。</button>
+<button type="button" aria-pressed="false" data-area="1,91,39,5"><strong><span>03</span>次の点までの動きを選ぶ</strong>左側の点を選び、値と「移動方法」を指定します。「加減速移動」で緩やかに、「振動」で繰り返し変化します。</button></div><p class="tip"><b>TIP</b>「有効」をオフにすると元の数値で聴けます。音程は 100 ct が半音、1,200 ct が 1 オクターブです。</p>
+</section>
+<section id="MotionSynth">
+<div class="section-title"><b>09</b> <span class="topic">シンセと効果</span><kbd>Shift + F3</kbd></div>
+<h2>音色を演奏中に変える</h2><p>シンセのフィルターを開いたり、サビだけディレイを強くしたりできます。</p>
+<figure><div class="frame"><button class="photo" type="button" aria-label="シンセと効果の操作画面を拡大">
+<img src="{{MotionSynth}}" width="1440" height="900" alt="09　シンセと効果　音色を演奏中に変える" loading="eager">
+<span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
+<div class="steps"><button type="button" aria-pressed="false" data-area="74,10,25,30"><strong><span>01</span>音色を決める</strong>「シンセサイザー」で音を作ります。波形の混合や共鳴など、動かしたいパラメーターの ◇ を押して中間点を開きます。</button>
+<button type="button" aria-pressed="false" data-area="74,51,25,19"><strong><span>02</span>エフェクトも動かす</strong>F5 で効果を加えます。たとえばローパスの「周波数」の ◇ から時間とともに高域が開く変化を描けます。</button>
+<button type="button" aria-pressed="false" data-area="1,54,27,7"><strong><span>03</span>対象を確認する</strong>グラフの上で、アイテム、シンセ、効果と数値を選び直せます。選んだ対象ごとに点と動きが残ります。</button></div><p class="tip"><b>TIP</b>対応する VST エフェクトではプラグインがホストに公開している数値を選べます。効果を重ねるときは「適用量」も試しましょう。</p>
+</section>
+<section id="MotionPen">
+<div class="section-title"><b>10</b> <span class="topic">ペン入力</span><kbd>Shift + A</kbd></div>
+<h2>フィルターの動きを描く</h2><p>指でつまみを回すように、グラフをなぞって細かい変化を作れます。ここではローパスの周波数を変化させます。</p>
+<figure><div class="frame"><button class="photo" type="button" aria-label="ペン入力の操作画面を拡大">
+<img src="{{MotionPen}}" width="1440" height="900" alt="10　ペン入力　フィルターの動きを描く" loading="eager">
+<span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
+<div class="steps"><button type="button" aria-pressed="false" data-area="38,55,16,5"><strong><span>01</span>ペン入力をオンにする</strong>周波数の ◇ から「中間点・移動方法」を開きます。「ペン入力」をオンにし、細かく描くときは「スナップ」を外します。</button>
+<button type="button" aria-pressed="false" data-area="1,60,71,30"><strong><span>02</span>変えたい区間をなぞる</strong>左から右へ、上げたい部分を山形に描きます。途中で引き返して描き直せます。ドラッグ中の Esc で中止し、確定後は Ctrl + Z でまとめて戻せます。</button>
+<button type="button" aria-pressed="false" data-area="74,57,25,11"><strong><span>03</span>数値で仕上げる</strong>◆ のあるノブやスライダーは赤線の位置に追従します。調整すると、ドラッグ開始時の位置に中間点ができます。元の設定値を変えるときは「有効」を外してください。</button></div><p class="tip"><b>TIP</b>周波数と時間は「対数目盛」で小さい値も調整できます。Ctrl ＋ ホイールで縦軸を拡大し、左の目盛をダブルクリックすると全体表示に戻ります。</p>
+</section>
+<section id="MotionRange">
+<div class="section-title"><b>11</b> <span class="topic">中間点の範囲選択</span><kbd>Ctrl + D</kbd></div>
+<h2>1 拍ぶんのうねりを繰り返す</h2><p>「中間点・移動方法」で、音量が小さくなってからふくらみ、同じ値に戻る山を作ります。山をまとめて動かしたり、隣に複製したりできます。</p>
+<figure><div class="frame"><button class="photo" type="button" aria-label="中間点の範囲選択の操作画面を拡大">
+<img src="{{MotionRange}}" width="1440" height="900" alt="11　中間点の範囲選択　1 拍ぶんのうねりを繰り返す" loading="eager">
+<span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
+<div class="steps"><button type="button" aria-pressed="false" data-area="43,55,12,5"><strong><span>01</span>範囲選択をオンにする</strong>「ペン入力」の隣にある「範囲選択」にチェックを入れます。通常モードでも空き部分を Shift ＋ ドラッグすれば選択できます。</button>
+<button type="button" aria-pressed="false" data-area="21,61,18,32"><strong><span>02</span>山の両端をドラッグで囲む</strong>色の付いた範囲が選択中です。ドラッグでまとめて移動します。Shift を押すと縦だけ、Ctrl を押すと横だけに動きます。Esc で選択を解除できます。</button>
+<button type="button" aria-pressed="false" data-area="0,92,32,6"><strong><span>03</span>先頭を調整して複製</strong>位置と値は範囲内の先頭の点を示します。ここで数値を変えると他の点も同じ量だけ動きます。Ctrl + D で選択範囲の終わりからもう 1 回繰り返します。</button></div><p class="tip"><b>TIP</b>Ctrl + C → 別の位置に赤線を置く → Ctrl + V で同じ間隔のまま貼り付けられます。両端を含め、貼り付け先の範囲内の点を置き換えます。</p>
+</section>
+<section id="Presets">
+<div class="section-title"><b>12</b> <span class="topic">マイプリセット</span></div>
+<h2>作った音をほかの曲でも使う</h2><p>シンセ音色、エフェクトチェーン、マスタリングを種類ごとに保存できます。</p>
+<figure><div class="frame"><button class="photo" type="button" aria-label="マイプリセットの操作画面を拡大">
+<img src="{{Presets}}" width="1440" height="900" alt="12　マイプリセット　作った音をほかの曲でも使う" loading="eager">
+<span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
+<div class="steps"><button type="button" aria-pressed="false" data-area="1,55,71,6"><strong><span>01</span>保存する種類を選ぶ</strong>音を作ったアイテムをクリックします。ここでは「エフェクトチェーン」を選び、右の効果の順序を確認します。</button>
+<button type="button" aria-pressed="false" data-area="1,60,35,5"><strong><span>02</span>名前を付けて保存する</strong>「中間点も保存」を選ぶと音の変化も記録できます。「今の設定を保存」を押し、覚えやすい名前を入力します。</button>
+<button type="button" aria-pressed="false" data-area="61,67,11,14"><strong><span>03</span>別のプロジェクトで使う</strong>使いたいアイテムを選びます。「置換」で効果を入れ替えるか、「追加」で元の効果に重ねられます。</button></div><p class="tip"><b>TIP</b>「長さに合わせて読込」で中間点の間隔を合わせられます。別の PC には .otopreset を移し「ファイルから読込」を使います。VST 本体は別途必要です。</p>
+</section>
+<section id="Expression">
+<div class="section-title"><b>13</b> <span class="topic">UTAU ／ 感情</span><kbd>Ctrl + U</kbd></div>
+<h2>1 音の中で歌い方を変える</h2><p>UTAU エディターでは、歌声アイテムの選択した音符だけに表情を付けられます。</p>
+<figure><div class="frame"><button class="photo" type="button" aria-label="UTAU ／ 感情の操作画面を拡大">
+<img src="{{Expression}}" width="1440" height="900" alt="13　UTAU ／ 感情　1 音の中で歌い方を変える" loading="eager">
+<span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
+<div class="steps"><button type="button" aria-pressed="false" data-area="1,52,70,33"><strong><span>01</span>伸ばす音を選ぶ</strong>F10 で UTAU エディターを開きます。「範囲選択」で伸ばしたい音を囲み、「歌唱表現」を押します。</button>
+<button type="button" aria-pressed="false" data-area="1,12,44,9"><strong><span>02</span>2 つの歌い方を選ぶ</strong>「感情カーブ」で左を「ささやく」、右を「力強く」にします。「悲しい」「楽しい」「切ない」「怒り」も試せます。</button>
+<button type="button" aria-pressed="false" data-area="1,21,71,27"><strong><span>03</span>変化の仕方を描く</strong>「カーブ例」か手描きで曲線を作ります。「変更前」「変更後」を聴き比べてから「反映する」を押します。</button></div><p class="tip"><b>TIP</b>歌い方をフレーズ全体で変化させたいときは、複数の音符を選んで「選択範囲を 1 つのカーブに」をオンにします。 同じ範囲を選び直すと、元の点と移動方法をそのまま編集できます。画面の歌声は説明用です。実際の歌声にはご自身の音源を登録してください。</p>
+</section>
+<section id="Breaths">
+<div class="section-title"><b>14</b> <span class="topic">UTAU ／ 自動ブレス</span><kbd>Ctrl + U</kbd></div>
+<h2>歌詞の合間に息継ぎを入れる</h2><p>歌詞の句読点や改行、音符の間の休みから、息継ぎを置ける場所を探します。</p>
+<figure><div class="frame"><button class="photo" type="button" aria-label="UTAU ／ 自動ブレスの操作画面を拡大">
+<img src="{{Breaths}}" width="1440" height="900" alt="14　UTAU ／ 自動ブレス　歌詞の合間に息継ぎを入れる" loading="eager">
+<span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
+<div class="steps"><button type="button" aria-pressed="false" data-area="1,12,46,14"><strong><span>01</span>息継ぎの場所を探す</strong>「自動ブレス」を選びます。歌詞の区切りを優先したいときは「区切り・休符だけ」を使います。</button>
+<button type="button" aria-pressed="false" data-area="5,25,62,14"><strong><span>02</span>息の長さと声量を調整する</strong>「長さと強弱を自動調整」で小さな息と大きな息を使い分けます。語尾を短くするかも選べます。</button>
+<button type="button" aria-pressed="false" data-area="1,37,56,12"><strong><span>03</span>候補を確認して配置する</strong>候補数と位置を見て「変更後」を試聴します。「配置する」を押した後は、ブレスの音符を動かして編集できます。</button></div><p class="tip"><b>TIP</b>区切りを変えるには、音符を選び「選択末尾で区切る」か「選択内の区切りを外す」を押します。休符がなくても抑揚が付け直されます。手で置いた息は残ります。</p>
+</section>
+<section id="Chorus">
+<div class="section-title"><b>15</b> <span class="topic">UTAU ／ ハモリ</span><kbd>Ctrl + U</kbd></div>
+<h2>主旋律にコーラスを重ねる</h2><p>歌声のメロディを残し、サビだけに上下のハモリを足してみましょう。</p>
+<figure><div class="frame"><button class="photo" type="button" aria-label="UTAU ／ ハモリの操作画面を拡大">
+<img src="{{Chorus}}" width="1440" height="900" alt="15　UTAU ／ ハモリ　主旋律にコーラスを重ねる" loading="eager">
+<span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
+<div class="steps"><button type="button" aria-pressed="false" data-area="1,12,50,14"><strong><span>01</span>範囲とパートを決める</strong>音符を囲み「ハモリ」を選びます。声部を選び、調を指定するか推定します。作ったコード進行も利用できます。</button>
+<button type="button" aria-pressed="false" data-area="5,25,62,13"><strong><span>02</span>左右の広がりを決める</strong>主旋律も試聴し、ハモリを少し控えめにします。2 声を作るときは広がりを加えると主旋律が際立ちます。</button>
+<button type="button" aria-pressed="false" data-area="1,43,45,6"><strong><span>03</span>歌声トラックを作る</strong>試聴して「トラック追加」を押します。追加後の歌詞、音程、音量はトラックごとに直せます。</button></div><p class="tip"><b>TIP</b>歌詞だけでなく音域も確認してください。高すぎる声は、下のハモリやオクターブを選んで聴き比べましょう。</p>
+</section>
+<section id="Humanize">
+<div class="section-title"><b>16</b> <span class="topic">UTAU ／ 人間らしさ</span><kbd>Ctrl + U</kbd></div>
+<h2>発音と音程に自然な揺れを作る</h2><p>同じフレーズを重ねるとき、片方だけをほんの少しずらすと声を聴き分けやすくなります。</p>
+<figure><div class="frame"><button class="photo" type="button" aria-label="UTAU ／ 人間らしさの操作画面を拡大">
+<img src="{{Humanize}}" width="1440" height="900" alt="16　UTAU ／ 人間らしさ　発音と音程に自然な揺れを作る" loading="eager">
+<span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
+<div class="steps"><button type="button" aria-pressed="false" data-area="1,12,43,14"><strong><span>01</span>調整する音符を選ぶ</strong>選択範囲を確認し「人間らしさ」を開きます。まずは控えめな設定から試します。</button>
+<button type="button" aria-pressed="false" data-area="5,25,62,9"><strong><span>02</span>発音と音程を分けて調整</strong>「発音タイミング」と「音程の揺れ」は独立しています。発音をそろえたいときはタイミングの値を 0 にします。</button>
+<button type="button" aria-pressed="false" data-area="1,33,40,16"><strong><span>03</span>違うパターンを聴く</strong>「別のパターン」を押し、変更後を試聴します。気に入った組み合わせだけを反映できます。</button></div><p class="tip"><b>TIP</b>保存したパターンは再生のたびに同じように鳴ります。手動で音程を描きたいときは Ctrl + F10 で「手動調声」を開きます。</p>
+</section>
+<section id="Record">
+<div class="section-title"><b>17</b> <span class="topic">録音</span></div>
+<h2>曲に合わせて声や楽器を録る</h2><p>画面はテスト信号による録音例です。伴奏を流すときは、ヘッドホンを使うとマイクへの回り込みを抑えられます。</p>
+<figure><div class="frame"><button class="photo" type="button" aria-label="録音の操作画面を拡大">
+<img src="{{Record}}" width="1440" height="900" alt="17　録音　曲に合わせて声や楽器を録る" loading="eager">
+<span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
+<div class="steps"><button type="button" aria-pressed="false" data-area="1,53,57,8"><strong><span>01</span>入力機器と開始位置を選ぶ</strong>タイムラインの空白で赤線を移します。「録音」でマイク、チャンネル、サンプルレート、予備拍を指定します。</button>
+<button type="button" aria-pressed="false" data-area="1,60,70,14"><strong><span>02</span>録音して試聴する</strong>「録音開始」で入力を開きます。レベルを見ながら演奏し「録音終了」を押します。「試聴・停止」でテイクを確認します。</button>
+<button type="button" aria-pressed="false" data-area="1,90,54,6"><strong><span>03</span>曲に配置する</strong>名前と追加先を選び「録音を追加」を押します。単独のファイルが欲しいときは「WAVで保存」を使います。</button></div><p class="tip"><b>TIP</b>未保存のテイクがあると上部が黄色になります。入力が見つからないときは、接続と Windows のマイク設定を確認し、再検出を押します。</p>
+</section>
+<section id="Master">
+<div class="section-title"><b>18</b> <span class="topic">マスタリング</span></div>
+<h2>曲全体の音量と響きを整える</h2><p>各トラックのバランスをミキサーで決めた後、曲全体の処理に進みます。</p>
+<figure><div class="frame"><button class="photo" type="button" aria-label="マスタリングの操作画面を拡大">
+<img src="{{Master}}" width="1440" height="900" alt="18　マスタリング　曲全体の音量と響きを整える" loading="eager">
+<span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
+<div class="steps"><button type="button" aria-pressed="false" data-area="1,52,27,6"><strong><span>01</span>プリセットで方向を決める</strong>「マスター処理」をオンにし、プリセットを選びます。時々オフに戻して、処理前との違いを確かめます。</button>
+<button type="button" aria-pressed="false" data-area="1,67,70,23"><strong><span>02</span>音質と広がりを調整する</strong>低域・中域・高域、コンプレッサー、左右の幅、出力上限を少しずつ調整します。GR は音量を抑えた量です。</button>
+<button type="button" aria-pressed="false" data-area="30,52,24,6"><strong><span>03</span>曲を解析して出力を補正</strong>「曲全体を解析」で LUFS の目安を確認します。目標を決めて「出力を補正」を押し、もう一度解析します。</button></div><p class="tip"><b>TIP</b>「音量の推移」で区間ごとの変化を確認し、「ピークへ」で最大の推定ピークへ移動できます。推定ピークは 4 倍補間でサンプルの間の音量を計算した目安です。</p>
+</section>
+<section id="Visualizer">
+<div class="section-title"><b>19</b> <span class="topic">楽曲ビジュアライザー</span></div>
+<h2>曲に合わせて光る映像を作る</h2><p>曲を再生しながら、音に反応する映像の変化を確かめます。</p>
+<figure><div class="frame"><button class="photo" type="button" aria-label="楽曲ビジュアライザーの操作画面を拡大">
+<img src="{{Visualizer}}" width="1440" height="900" alt="19　楽曲ビジュアライザー　曲に合わせて光る映像を作る" loading="eager">
+<span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
+<div class="steps"><button type="button" aria-pressed="false" data-area="1,10,22,5"><strong><span>01</span>形と配色を選ぶ</strong>8 種類の映像から好みの形を選び、配色を変えます。トラックの色も使えます。</button>
+<button type="button" aria-pressed="false" data-area="22,10,28,5"><strong><span>02</span>動きと光を整える</strong>感度や滑らかさを調整し、光や星を切り替えます。静かな部分と音が大きな部分の両方で確かめます。</button>
+<button type="button" aria-pressed="false" data-area="1,45,49,5"><strong><span>03</span>曲名や作者名を入れる</strong>タイトル、アーティスト、区間名や再生バーを調整します。「動画 MP4」から保存の設定に進めます。</button></div><p class="tip"><b>TIP</b>「歌詞字幕…」で歌詞を出せます。区間名にはタイムスタンプの名前を表示します。音符が鍵盤へ降る演出は F7 で開きます。</p>
+</section>
+<section id="LyricsFilm">
+<div class="section-title"><b>20</b> <span class="topic">歌詞字幕</span><kbd>Ctrl + E</kbd></div>
+<h2>歌声と同じタイミングで字幕を見せる</h2><p>「楽曲ビジュアライザー」の「歌詞字幕」か、書き出し画面の「MP4」から開きます。UTAU や歌詞付き MIDI の音符を使います。</p>
+<figure><div class="frame"><button class="photo" type="button" aria-label="歌詞字幕の操作画面を拡大">
+<img src="{{LyricsFilm}}" width="866" height="590" alt="20　歌詞字幕　歌声と同じタイミングで字幕を見せる" loading="eager">
+<span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
+<div class="steps"><button type="button" aria-pressed="false" data-area="1,7,80,8"><strong><span>01</span>表示方法を選ぶ</strong>歌詞を出すトラックを選びます。歌う位置まで色を付ける場合は「色送り」、行ごとに切り替える場合は「1 行表示」にします。</button>
+<button type="button" aria-pressed="false" data-area="38,37,60,54"><strong><span>02</span>漢字や空白を入れる</strong>右に 1 フレーズずつ表示用の歌詞を入力します。空欄では読みを表示します。「歌詞メモから」でメモをコピーできます。</button>
+<button type="button" aria-pressed="false" data-area="1,14,98,24"><strong><span>03</span>色の進み方を確かめる</strong>左の行を選んで、表示例の下にあるバーを動かします。「決定」後は、書き出し画面の「試写」で音と一緒に確認できます。</button></div><p class="tip"><b>TIP</b>音符に合わせて「君||の|歌|」と入れると、「き・み」で「君」、「う・た」で「歌」の色が変わります。字幕を編集しても実際の発音と歌詞メモは変わりません。</p>
+</section>
+<section id="ExportFilm">
+<div class="section-title"><b>21</b> <span class="topic">書き出し</span><kbd>Ctrl + E</kbd></div>
+<h2>聴かせたい範囲だけを書き出す</h2><p>動画と音声の出力を同じ画面で選べます。まずは短い区間を指定して、仕上がりを確かめましょう。</p>
+<figure><div class="frame"><button class="photo" type="button" aria-label="書き出しの操作画面を拡大">
+<img src="{{ExportFilm}}" width="857" height="562" alt="21　書き出し　聴かせたい範囲だけを書き出す" loading="eager">
+<span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
+<div class="steps"><button type="button" aria-pressed="false" data-area="1,8,31,63"><strong><span>01</span>ファイル形式と範囲を選ぶ</strong>WAV、MP3、MP4 を選びます。MP4 は横長・縦長・正方形、解像度、フレームレート、表示する情報も選べます。</button>
+<button type="button" aria-pressed="false" data-area="37,8,61,37"><strong><span>02</span>出力トラックを選ぶ</strong>「全体ミックス」は再生中のバランスです。指定した音をまとめるなら「選択ミックス」、別々のファイルなら「トラック別」です。</button>
+<button type="button" aria-pressed="false" data-area="37,46,61,37"><strong><span>03</span>試写してから書き出す</strong>MP4 は下のバーで開始位置を決め「試写」で最大 8 秒間確認します。「保存先を選択…」で書き出します。</button></div><p class="tip"><b>TIP</b>余韻を残したいときは「余韻」を増やします。トラック別で元の音量バランスを残したいときは、ピークをそろえる処理とマスタリングの設定も確認します。</p>
+</section>
+<footer><span>OtoRoom 0.0.16　・　初期キーで説明しています。現在の割り当ては F1 で確認できます。</span><a href="#home">目次へ ↑</a></footer>
+</article></main>
+<dialog aria-labelledby="zoom-name"><div><strong id="zoom-name"></strong><button autofocus>閉じる　Esc</button></div><div class="imagebox"><img alt="" title="クリックで元の大きさと全体表示を切り替えます"></div></dialog>
+<script>
+const one=(s,root=document)=>root.querySelector(s), all=(s,root=document)=>Array.from(root.querySelectorAll(s))
+const links=all("nav a"), chapters=all("section"), search=one("#find"), none=one("#none"), modal=one("dialog"), big=one("img",modal)
+const clean=q=>q.trim().normalize("NFKC").toLowerCase()
+function filter(){
+  const parts=clean(search.value).split(/\s+/)
+  let count=0
+  chapters.forEach((section,i)=>{
+    links[i].hidden=!parts.every(p=>clean(section.textContent).includes(p))
+    if(!links[i].hidden)count++
+  })
+  all("nav h3").forEach(n=>n.hidden=!!clean(search.value))
+  none.hidden=count!==0
+}
+search.addEventListener("input",filter)
+search.addEventListener("keydown",e=>{
+  if(e.key==="Enter")links.find(a=>!a.hidden)?.click()
+  if(e.key==="Escape"){ search.value=""; filter() }
+})
+let last=-1
+function current(){
+  let which=0
+  for(let i=0;i<chapters.length;i++)if(chapters[i].getBoundingClientRect().top<innerHeight*.35)which=i
+  if(which===last)return
+  links[last]?.removeAttribute("aria-current")
+  const anchor=links[which]
+  anchor.setAttribute("aria-current","location")
+  last=which
+  if(innerWidth>850&&!document.activeElement.closest("aside")&&!one("aside").matches(":hover")){
+    const panel=one("aside"), r=anchor.getBoundingClientRect()
+    if(r.bottom>panel.getBoundingClientRect().bottom-20)panel.scrollTop+=r.bottom-innerHeight+48
+    if(r.top<panel.getBoundingClientRect().top+10)panel.scrollTop-=panel.getBoundingClientRect().top-r.top+60
+  }
+}
+addEventListener("scroll",current,{passive:true})
+addEventListener("resize",current)
+current()
+function zoom(section){
+  const photo=one(".photo img",section)
+  if(!modal.showModal){photo.scrollIntoView();return}
+  big.src=photo.src
+  big.alt=photo.alt
+  big.classList.remove("full")
+  one("#zoom-name").textContent=photo.alt
+  modal.showModal()
+}
+big.addEventListener("click",()=>big.classList.toggle("full"))
+one("dialog button").addEventListener("click",()=>modal.close())
+modal.addEventListener("click",e=>{if(e.target===modal)modal.close()})
+chapters.forEach(section=>{
+  let fixed=-1
+  const rect=one(".rect",section), buttons=all(".steps button",section)
+  const paint=i=>{
+    rect.classList.toggle("on",i>=0)
+    if(i<0)return
+    const [x,y,w,h]=buttons[i].dataset.area.split(",")
+    Object.assign(rect.style,{left:x+"%",top:y+"%",width:w+"%",height:h+"%"})
+    rect.dataset.number=String(i+1)
+  }
+  one(".photo",section).addEventListener("click",()=>zoom(section))
+  buttons.forEach((b,i)=>{
+    b.addEventListener("mouseenter",()=>paint(i))
+    b.addEventListener("mouseleave",()=>paint(fixed))
+    b.addEventListener("focus",()=>paint(i))
+    b.addEventListener("blur",()=>paint(fixed))
+    b.addEventListener("click",()=>{
+      fixed=fixed===i?-1:i
+      buttons.forEach((q,j)=>q.setAttribute("aria-pressed",String(j===fixed)))
+      paint(fixed)
+      if(fixed>=0&&one(".photo",section).getBoundingClientRect().top<53)one(".photo",section).scrollIntoView({block:"start"})
+    })
+  })
+})
+</script>
+</body></html>

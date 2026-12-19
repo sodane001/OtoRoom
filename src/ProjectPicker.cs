@@ -50,6 +50,7 @@ internal sealed class ProjectPicker:Window
         title.Put(Divider(),margin:4);
         title.Put(Label(saving?"名前を付けて保存":"プロジェクト",13,Muted,true));
         var caption=title.Put(Row(),Dock.Right);WindowChrome.SetIsHitTestVisibleInChrome(caption,true);
+        if(!saving)caption.Put(Btn("チュートリアル",()=>new Tutorial(this).ShowDialog(),"基本の操作を確認",116,26,Edge),margin:8);
         caption.Put(UI.Icon("\uE921",()=>WindowState=WindowState.Minimized,"最小化",43,11));
         caption.Put(UI.Icon("\uE8BB",Cancel,"閉じる",44,12));
         title.Put(Label(UI.Version+"   DEV",11,Muted,false,Mono)).HorizontalAlignment=HorizontalAlignment.Right;

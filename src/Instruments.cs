@@ -213,7 +213,8 @@ public static class Instruments
         new("雨音",122,"効果音","自然 環境音 雨 rain",60,2000,16000),
         new("サイレン",125,"効果音","警報 緊急 上下 siren",72,800,12000),
         ..SynthBank.Entries.Select(e=>e.Info),
-        ..DrumExpansion.All.Select(e=>e.Info)
+        ..DrumExpansion.All.Select(e=>e.Info),
+        ..Patches.EnsembleBank.All.Select(e=>e.Info)
     ];
 
     // Each entry is a playable, transposed two-second example using its own synthesis path.

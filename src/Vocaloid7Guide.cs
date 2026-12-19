@@ -41,7 +41,7 @@ public partial class Studio
         Step("03","ピアノロールで歌詞と音符を確認する",
             "歌声アイテムを選択してピアノロールを開きます。自動で反映されないときは再生を止めて更新ボタンを押します。「表示」から VPRX や MIDI の音符を参照することもできます。参照は表示専用です。");
         Step("04","OtoRoom で再生・停止する",
-            $"現在の曲は {Song.Bpm} BPM、{Song.Numerator}/{Song.Denominator} 拍子です。アイテムの先頭が歌声の開始位置です。テンポがずれる場合は両方の BPM をそろえます。OtoRoom 側に追従させるには、VOCALOID7 の環境設定 → 詳細で Bridge 接続の許可を外し、保存してプラグインを読み直し、ローカルテンポをオフにします。");
+            $"再生位置は {Song.TempoAt(PositionTick)} BPM、{Song.MeasureAt(PositionTick).Signature} 拍子です。アイテムの先頭が歌声の開始位置です。テンポがずれる場合は両方の BPM をそろえます。OtoRoom 側に追従させるには、VOCALOID7 の環境設定 → 詳細で Bridge 接続の許可を外し、保存してプラグインを読み直し、ローカルテンポをオフにします。");
         Step("05","OtoRoom のメロディを渡す",
             "ノートまたはアイテムを選び、歌詞付き MIDI を保存します。VOCALOID7 の「ファイル → インポート → MIDI ファイル」で読み込み、歌詞の文字コードは UTF-8 を選びます。ARA と Cubase 専用のノート・歌詞の双方向同期には対応していません。");
         var bar=root.Put(new DockPanel());

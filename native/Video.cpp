@@ -32,7 +32,7 @@ static ComPtr<IMFMediaType> video(int w,int h,int fps,bool out)
     MF_OK(MFSetAttributeRatio(t.Get(),MF_MT_FRAME_RATE,fps,1));
     MF_OK(MFSetAttributeRatio(t.Get(),MF_MT_PIXEL_ASPECT_RATIO,1,1));
     if(out){
-        MF_OK(t->SetUINT32(MF_MT_AVG_BITRATE,(w==1920?10000000:w==1280?6000000:3500000)*(fps==60?3:2)/2));
+        MF_OK(t->SetUINT32(MF_MT_AVG_BITRATE,(w*h>=1080*1080?10000000:w*h>=720*720?6000000:3500000)*(fps==60?3:2)/2));
         MF_OK(t->SetUINT32(MF_MT_MPEG2_PROFILE,77)); // AVC Main
     } else {
         MF_OK(t->SetUINT32(MF_MT_DEFAULT_STRIDE,w*4));
@@ -142,7 +142,15 @@ static void encodeVideo(const wchar_t* path,int w,int h,int fps,int frames)
     DWORD v=0,a=0;
     MF_OK(writer->AddStream(video(w,h,fps,true).Get(),&v));
     MF_OK(writer->AddStream(sound(true).Get(),&a));
-    MF_OK(writer->SetInputMediaType(v,video(w,h,fps,false).Get(),nullptr));
+    // Reordered B pictures shift the first presentation timestamp by one
+    // video frame in the MF MP4 sink. Keep PCM timing unchanged and request
+    // in-order pictures on just the H.264 encoder (retain AVC Main).
+    ComPtr<IMFAttributes> motion;
+    MF_OK(MFCreateAttributes(&motion,1));
+    MF_OK(motion->SetUINT32(MF_LOW_LATENCY,TRUE));
+    auto source=video(w,h,fps,false);
+    HRESULT hr=writer->SetInputMediaType(v,source.Get(),motion.Get());
+    if(FAILED(hr))MF_OK(writer->SetInputMediaType(v,source.Get(),nullptr));
     MF_OK(writer->SetInputMediaType(a,sound(false).Get(),nullptr));
     MF_OK(writer->BeginWriting());
     for(i64 i=0;i<frames;i++){
@@ -169,7 +177,10 @@ int wmain(int argc,wchar_t** argv)
             else encodeMp3(argv[2],rate,channels,kbps,samples);
         }else{
             int w=_wtoi(argv[2]),h=_wtoi(argv[3]),fps=_wtoi(argv[4]),frames=_wtoi(argv[5]);
-            if((w!=960&&w!=1280&&w!=1920)||h!=w*9/16||(fps!=24&&fps!=30&&fps!=60)||frames<1)result=2;
+            bool wide=(w==960||w==1280||w==1920)&&h==w*9/16;
+            bool tall=(h==960||h==1280||h==1920)&&w==h*9/16;
+            bool square=w==h&&(w==540||w==720||w==1080);
+            if((!wide&&!tall&&!square)||(fps!=24&&fps!=30&&fps!=60)||frames<1)result=2;
             else encodeVideo(argv[1],w,h,fps,frames);
         }
     } catch(...) { result=5; }

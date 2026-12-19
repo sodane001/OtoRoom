@@ -36,7 +36,9 @@ public sealed class LibraryView:DockPanel
     readonly LibraryItem[] catalog;
     readonly StackPanel rows=new();
     readonly TextBox search;
-    readonly Button filter,star;
+    readonly Button filter,star,latest;
+    const string Additions="0.0.16";
+    internal void FilterAdditions()=>SelectCategory(category==Additions?"":Additions);
     readonly Button? newSynths,synthGroup;
     readonly ScrollViewer scroll;
     readonly TextBlock caption=Label("",12,Muted);
@@ -60,6 +62,7 @@ public sealed class LibraryView:DockPanel
         star=query.Put(Icon("\uE734",()=>{favorites=!favorites;Refresh();},"お気に入りだけを表示",27,14),Dock.Right);
         filter=query.Put(UI.Drop("全分類 ▾",GroupMenu,"カテゴリ・タグで絞り込む"),Dock.Right);
         filter.Background=B(Edge);filter.Width=94;filter.Height=26;filter.Padding=new(4,0,4,0);
+        latest=query.Put(Btn(Label("新着",11.5,Accent,true),FilterAdditions,"0.0.16 で加わった"+(sounds?"楽器":"エフェクト")+"だけを表示 / 解除",40,25,Edge),Dock.Right,2);
         var find=query.Put(new Grid{Margin=new(0,0,4,0)});
         search=find.Put(new TextBox{FontFamily=Face,FontSize=12.5,Height=26,MaxLength=70,Padding=new(5,0,19,0)});
         var prompt=find.Put(Label("名前・タグを検索",11.5,Muted));
@@ -126,6 +129,7 @@ public sealed class LibraryView:DockPanel
             menu.Items.Add(opt);
         }
         Option("すべての分類","");
+        Option("0.0.16 の新着",Additions);
         foreach(var group in catalog.Select(item=>item.Category).Distinct())Option(group,group);
         var custom=catalog.SelectMany(i=>Tags(owner.Library.Labels.GetValueOrDefault(i.Id,""))).Distinct().ToArray();
         if(custom.Length>0)menu.Items.Add(new Separator{Opacity=.3});
@@ -139,7 +143,8 @@ public sealed class LibraryView:DockPanel
         {
             string labels=owner.Library.Labels.GetValueOrDefault(item.Id,"");
             if(favorites&&!owner.Library.Stars.Contains(item.Id))continue;
-            if(category!=""&&category!=item.Category&&!(category.StartsWith('#')&&Tags(labels).Contains(category[1..])))continue;
+            if(category==Additions){if(item.Index<(sounds?Patches.EnsembleBank.Start:StudioEffects.Start))continue;}
+            else if(category!=""&&category!=item.Category&&!(category.StartsWith('#')&&Tags(labels).Contains(category[1..])))continue;
             if(newOnly&&!SynthBank.Contains(item.Index))continue;
             string role=sounds?Instruments.All[item.Index].Role:"";
             if(synthRole!=""&&role!=synthRole)continue;
@@ -189,6 +194,7 @@ public sealed class LibraryView:DockPanel
             if(!newOnly)newSynths.Background=B(Edge);
             if(synthRole=="")synthGroup.Background=B(Edge);
         }
+        Mark(latest,category==Additions);
         star.Content=Glyph(favorites?"\uE735":"\uE734",14,favorites?"#F8CA6D":Muted);
         foreach(var item in Matching(search.Text))
         {
@@ -203,7 +209,7 @@ public sealed class LibraryView:DockPanel
             bool favorite=owner.Library.Stars.Contains(item.Id);
             var fav=row.Put(Icon(favorite?"\uE735":"\uE734",()=>{owner.Favorite(item.Id);Refresh(true);},
                 favorite?"お気に入りから削除":"お気に入りに追加",24,13,favorite?"#FFCE70":Muted),Dock.Right);
-            if(sounds)row.Put(Icon("\uE710",()=>owner.ApplySound(idx,true),"この音源でアイテムを追加",23,12,Muted),Dock.Right);
+            if(sounds)row.Put(Icon("\uE710",()=>owner.ApplySound(idx,true),"この音源でアイテムを追加　"+item.Name,23,12,Muted),Dock.Right);
             row.Put(Btn(Label("#",15,Muted),()=>{owner.EditLibraryTags(item);Refresh(true);},"自分のタグを編集",21,25),Dock.Right);
             var body=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
             var name=body.Put(new DockPanel());
@@ -251,7 +257,7 @@ public partial class Studio
         Workspace.AddPanel("sounds","音源","\uE8D6",SoundBrowser,Row());
         var bar=rack.Put(new DockPanel{Height=34,Background=B(Header)},Dock.Top);
         bar.Put(HintFor(Btn(Pair("\uE710","追加",Ink,12),BrowseEffects,"エフェクトを追加",67,24,"#465359"),"fx"),Dock.Right,5);
-        var presets=bar.Put(UI.Drop("セット ▾",PresetMenu,"エフェクトの組み合わせを保存・追加"),Dock.Right);
+        var presets=bar.Put(UI.Drop("チェーン ▾",PresetMenu,"エフェクトの組み合わせを保存・追加"),Dock.Right);
         presets.Padding=new(4,0,4,0);presets.Height=24;presets.FontSize=12;
         bar.Put(fxCount,Dock.Right,3);
         bar.Put(fxName,margin:5);
@@ -285,7 +291,7 @@ public partial class Studio
     {
         try
         {
-            Audio.Audition(index,!testing,Song.Bpm);
+            Audio.Audition(index,!testing,Song.TempoAt(PositionTick));
             SoundBrowser.UpdatePreview();
             string detail=Instruments.All[index].Detail;
             Status(Audio.PreviewSound==index?$"試聴中　{Sounds[index]}　・　{(detail==""?"もう一度押すと停止":detail)}":"試聴を停止しました");

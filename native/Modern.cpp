@@ -73,7 +73,8 @@ struct Modern final:Plugin,IHostApplication,IComponentHandler,IComponentHandler2
     std::atomic<int> restart{0};
     std::vector<ParameterInfo> infos;
     std::unordered_map<ParamID,size_t> indices;
-    std::vector<double> pending,returned;
+    std::vector<double> pending,returned,baseline;
+    std::vector<unsigned char> automated;
     Changes incoming,outgoing;
     NoteEvents notes;
     EmptyEvents events;
@@ -112,22 +113,22 @@ struct Modern final:Plugin,IHostApplication,IComponentHandler,IComponentHandler2
     tresult PLUGIN_API isActionSupported(int32 action) override{
         return bus->allowTransport&&!rendering&&action>=Locate&&action<=PlaybackStopAndLocate?kResultOk:kResultFalse;
     }
-    tresult queueTransport(int action,double position){
+    tresult queueTransport(int action,double position,bool samples=false){
         if(!bus->allowTransport||rendering||InterlockedCompareExchange(&bus->transportAction,-1,0)!=0)return kResultFalse;
-        bus->transportQuarter=position;
+        bus->transportUsesSamples=samples;bus->transportQuarter=position;
         InterlockedExchange(&bus->transportAction,action+1);return kResultOk;
     }
     tresult PLUGIN_API requestAction(int32 action,TransportPosition* position) override{
         if(isActionSupported(action)!=kResultOk)return kResultFalse;
-        double q=0;
+        double q=0;bool samples=false;
         if(action==Locate||action==LocateAndPlaybackStart||action==PlaybackStopAndLocate){
             if(!position)return kInvalidArgument;
-            if(position->type==TransportPositionType::Samples)q=position->samples*double(bus->bpm)/(60.*Rate);
+            if(position->type==TransportPositionType::Samples){samples=true;q=double(position->samples);}
             else if(position->type==TransportPositionType::QuarterNotes)q=position->quarterNotes;
             else return kInvalidArgument;
-            if(!std::isfinite(q)||q<0||q>1e6)return kInvalidArgument;
+            if(!std::isfinite(q)||q<0||q>(samples?2.e9:1e6))return kInvalidArgument;
         }
-        return queueTransport(action,q);
+        return queueTransport(action,q,samples);
     }
     tresult PLUGIN_API requestOpenEditor(FIDString name) override{
         if(name&&strcmp(name,ViewType::kEditor)!=0)return kResultFalse;
@@ -256,6 +257,8 @@ struct Modern final:Plugin,IHostApplication,IComponentHandler,IComponentHandler2
             }
         }
         pending.assign(infos.size(),-1);returned.assign(infos.size(),-1);
+        automated.assign(infos.size(),0);baseline.assign(infos.size(),0);
+        for(size_t j=0;j<infos.size();++j)baseline[j]=normal(ctrl->getParamNormalized(infos[j].id));
         incoming.reserve((int)infos.size());outgoing.reserve((int)infos.size());
         if(!state.empty()){
             int n=stored.get<int>();
@@ -328,7 +331,8 @@ struct Modern final:Plugin,IHostApplication,IComponentHandler,IComponentHandler2
         for(auto& i:infos)if(!(i.flags&ParameterInfo::kIsReadOnly))count++;
         p.put(count);
         for(auto& i:infos)if(!(i.flags&ParameterInfo::kIsReadOnly)){
-            p.put(i.id);p.put(normal(ctrl->getParamNormalized(i.id)));
+            auto j=indices[i.id];
+            p.put(i.id);p.put(automated[j]?baseline[j]:normal(ctrl->getParamNormalized(i.id)));
         }
         return p.data;
     }
@@ -362,8 +366,23 @@ struct Modern final:Plugin,IHostApplication,IComponentHandler,IComponentHandler2
         incoming.count=outgoing.count=0;
         {
             std::lock_guard lock(valuesLock);
-            for(size_t i=0;i<pending.size();i++)if(pending[i]>=0){
-                incoming.append(infos[i].id,pending[i]);pending[i]=-1;
+            // Re-send the unautomated controller value once after a lane is removed.
+            // A new ramp below updates this same queue rather than duplicating it.
+            for(size_t i=0;i<pending.size();i++)if(pending[i]>=0||automated[i]){
+                if(pending[i]>=0)baseline[i]=pending[i];
+                incoming.append(infos[i].id,baseline[i]);pending[i]=-1;automated[i]=0;
+            }
+        }
+        for(int i=0;i<std::clamp(bus->rampCount,0,MaxRamps);++i){
+            auto r=bus->ramps[i];
+            auto it=indices.find(r.id);
+            if(it==indices.end()||(infos[it->second].flags&ParameterInfo::kIsReadOnly))continue;
+            int32 index=0;
+            if(incoming.addParameterData(r.id,index)){
+                automated[it->second]=1;
+                auto& param=incoming.changes[index];
+                param.first=normal(r.first);param.value=normal(r.last);param.set=true;
+                param.ramp=n>1&&param.first!=param.value;param.offset=param.ramp?n-1:0;
             }
         }
         ProcessContext clock{};
@@ -372,9 +391,9 @@ struct Modern final:Plugin,IHostApplication,IComponentHandler,IComponentHandler2
         if(!bus->stopped)clock.state|=ProcessContext::kPlaying;
         clock.sampleRate=Rate;clock.projectTimeSamples=bus->frame;clock.tempo=bus->bpm;
         clock.timeSigNumerator=bus->num;clock.timeSigDenominator=bus->den;
-        clock.projectTimeMusic=clock.projectTimeSamples*clock.tempo/(60.*Rate);
+        clock.projectTimeMusic=bus->musical?bus->musicalQuarter:clock.projectTimeSamples*clock.tempo/(60.*Rate);
         double beats=4.*bus->num/bus->den;
-        clock.barPositionMusic=std::floor(clock.projectTimeMusic/beats)*beats;
+        clock.barPositionMusic=bus->musical?bus->barQuarter:std::floor(clock.projectTimeMusic/beats)*beats;
         ProcessData block;
         block.numSamples=n;block.processMode=rendering?kOffline:kRealtime;block.symbolicSampleSize=kSample32;
         block.numInputs=(int)input.buses.size();block.inputs=input.buses.data();
@@ -405,7 +424,7 @@ struct Modern final:Plugin,IHostApplication,IComponentHandler,IComponentHandler2
             for(int i=0;i<outgoing.count;i++){
                 auto& q=outgoing.changes[i];
                 auto it=indices.find(q.id);
-                if(q.set&&it!=indices.end())returned[it->second]=q.value;
+                if(q.set&&it!=indices.end()&&!automated[it->second])returned[it->second]=baseline[it->second]=q.value;
             }
         }
         int rightIndex=output.buses[output.main].numChannels>1?1:0;

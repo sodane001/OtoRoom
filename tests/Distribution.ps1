@@ -14,6 +14,17 @@ Confirm-OtoRoomPackage $setup
 Confirm-OtoRoomPackage $samples
 Confirm-OtoRoomPackage $examples
 Confirm-OtoRoomPackage $source
+foreach ($file in '図解ガイド.html','リリースノート.md') {
+    $path=(Resolve-Path -LiteralPath "dist/OtoRoom-$version-$file").Path
+    Confirm-OtoRoomPackage $path
+    if ((Get-FileHash -LiteralPath $path).Hash -ne (Get-FileHash -LiteralPath "build/OtoRoom/$file").Hash) { throw "Installed document differs from standalone document $file" }
+}
+$guide=Get-Content -Raw -LiteralPath 'build/OtoRoom/図解ガイド.html'
+if ($guide.Contains('{{') -or $guide -match 'src="(?!data:image/png;base64,)' -or
+        ([regex]::Matches($guide,'data:image/png;base64,').Count -ne 22) -or
+        ([regex]::Matches($guide,'data-area=').Count -ne 63) -or
+        -not $guide.Contains("OtoRoom $version")) { throw 'Invalid chapter images or annotations in offline guide' }
+Write-Output "OK   $version documentation with 21 embedded studio screens and 63 controls"
 if ((Test-Path -LiteralPath "dist/OtoRoom-$version-ひかりのつぶ.otoroom") -or (Test-Path -LiteralPath "dist/OtoRoom-$version-VOCALOID7-Demo.zip")) {throw "Unexpected demo package"}
 if($Rebuild) {
     $fresh = Join-Path (Resolve-Path 'build').Path "SourceCheck-$version"
@@ -23,10 +34,12 @@ if($Rebuild) {
     try {
         dotnet run --project tests -c Release -- vst
         if ($LASTEXITCODE -ne 0) {throw 'Rebuilding the source archive failed'}
-        foreach ($suite in 'extended','mcp','vocaloid7','utau','voice8','project9','roll11','tune11','synth12','studio13','studio14','dock'){
+        foreach ($suite in 'extended','mcp','vocaloid7','utau','voice8','project9','roll11','tune11','synth12','studio13','studio14','studio16','dock'){
             dotnet run --project tests -c Release --no-build -- $suite
             if ($LASTEXITCODE -ne 0) {throw "Source archive test failed ($suite)"}
         }
+        & '.\installer\WriteGuide.ps1'
+        if (-not (Test-Path -LiteralPath 'build/OtoRoom/図解ガイド.html')) {throw 'Could not rebuild offline guide'}
         Write-Output "OK   clean source rebuild and isolated VST tests ($fresh)"
     } finally { Pop-Location }
 }
@@ -43,13 +56,15 @@ Write-Output "OK   $version installer and sample archive checksums"
 $zip = [System.IO.Compression.ZipFile]::OpenRead($samples)
 try {
     $names = @(Get-Content -LiteralPath 'checks/Samples/全音色を再生.m3u8' | Where-Object { $_.EndsWith('.wav') })
-    if ($names.Count -ne 268 -or $zip.Entries.Count -ne $names.Count + 4) { throw 'Sample count mismatch' }
+    if ($names.Count -ne 352 -or $zip.Entries.Count -ne $names.Count + 5) { throw 'Sample count mismatch' }
+    $added = @(Get-Content -LiteralPath 'checks/Samples/0.0.16 新楽器を再生.m3u8' | Where-Object { $_.EndsWith('.wav') })
+    if ($added.Count -ne 84 -or ($added -join '|') -ne ($names[268..351] -join '|')) { throw 'New instrument playlist mismatch' }
     $synths = @(Get-Content -LiteralPath 'checks/Samples/追加シンセを再生.m3u8' | Where-Object { $_.EndsWith('.wav') })
     if ($synths.Count -ne 56 -or ($synths -join '|') -ne ($names[200..255] -join '|')) { throw 'Added synth playlist mismatch' }
     $drums = @(Get-Content -LiteralPath 'checks/Samples/ドラムを再生.m3u8' | Where-Object { $_.EndsWith('.wav') })
     if ($drums.Count -ne 26 -or ($drums[14..25] -join '|') -ne ($names[256..267] -join '|')) { throw 'Drum playlist mismatch' }
     $hashes = @{}
-    foreach ($file in @('全音色を再生.m3u8','追加シンセを再生.m3u8','ドラムを再生.m3u8','音色一覧.txt') + $names) {
+    foreach ($file in @('全音色を再生.m3u8','追加シンセを再生.m3u8','ドラムを再生.m3u8','0.0.16 新楽器を再生.m3u8','音色一覧.txt') + $names) {
         $entry = $zip.GetEntry($file)
         if ($null -eq $entry) { throw "Missing $file" }
         $stream = $entry.Open()

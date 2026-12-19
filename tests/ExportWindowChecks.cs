@@ -43,7 +43,7 @@ static partial class Studio14Checks
             Check(dialog.Result is {Start:384,End:1152,Output:TrackOutput.Selected,BitRate:320},"timestamp segment ends at next marker and quality is applied");
             Photo("ExportMP3");
             Select(dialog.RangeMenu().Items,"小節を指定…");
-            var boxes=Find<TextBox>(dialog).ToArray();boxes[0].Text="3";boxes[1].Text="2";
+            var boxes=Find<TextBox>(dialog).Where(b=>b.IsVisible).ToArray();boxes[0].Text="3";boxes[1].Text="2";
             Check(!dialog.Ready,"backwards range is blocked");
             boxes[1].Text="4";
             Check(dialog.Result is {Start:768,End:1536},"bar range includes last bar");

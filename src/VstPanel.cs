@@ -128,6 +128,7 @@ public partial class Studio
         }
         bool add=fx==null;
         if(add&&!instrument&&target.Count>=32){Status("エフェクトは各リスト 32 個までです。");return null;}
+        if(Recorder?.Active==true){Status("録音を終了してから VST を起動してください。");return null;}
         fx??=registration.Make();
         using var cts=loading=CancellationTokenSource.CreateLinkedTokenSource(token);Busy(true);
         VstSession? next=null;

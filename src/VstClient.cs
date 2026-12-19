@@ -94,7 +94,7 @@ public sealed record VstControl(uint Id,int Steps,double Value,double Default,st
         string.IsNullOrWhiteSpace(Unit)||display.EndsWith(Unit,StringComparison.OrdinalIgnoreCase)?display:display+" "+Unit;
 }
 
-public sealed class VstSession:IDisposable
+public sealed partial class VstSession:IDisposable
 {
     const int AudioOffset=4096,DataOffset=8192,Capacity=8*1024*1024;
     const int EventsOffset=DataOffset+Capacity;
@@ -119,6 +119,24 @@ public sealed class VstSession:IDisposable
     public int ProcessId=>process.Id;
     public VstControl[] Controls {get;private set;}=[];
     public int Bpm=120,Numerator=4,Denominator=4;
+    sealed record ClockOrigin(TempoClock Clock,int Tick,int Frame);
+    ClockOrigin? origin;
+    internal void SetClock(TempoClock clock,int start)=>origin=new(clock,start,clock.Frame(start));
+    void WriteTime(int frame)
+    {
+        int bpm=Bpm,num=Numerator,den=Denominator;
+        var local=origin;
+        bool mapped=local?.Clock.Variable==true;
+        if(mapped){
+            var timing=local!.Clock;int at=frame+local.Frame;
+            int tick=timing.FloorTick(at);var meter=timing.At(tick);
+            bpm=timing.Tempo(tick);num=meter.Numerator;den=meter.Denominator;
+            double exact=timing.Frame(tick)==at?tick:timing.Tick(at);
+            map.Write(1120,(exact-local.Tick)/Beat);
+            map.Write(1128,Math.Max(0,meter.Start-local.Tick)/(double)Beat);
+        }
+        map.Write(1116,mapped?1:0);map.Write(24,bpm);map.Write(28,num);map.Write(32,den);
+    }
     public bool Offline;
     static EventWaitHandle Signal(string name)=>new(false,EventResetMode.AutoReset,name);
     VstSession()
@@ -309,6 +327,8 @@ public sealed class VstSession:IDisposable
         if(request<=0)return null;
         Thread.MemoryBarrier();
         double quarter=map.ReadDouble(1104);
+        if(map.ReadInt32(1140)!=0)quarter=origin is {} local?
+            (local.Clock.Tick(quarter+local.Frame)-local.Tick)/Beat:quarter*Bpm/(60.0*Synth.Rate);
         Thread.MemoryBarrier();map.Write(1100,0);
         if(!double.IsFinite(quarter)||quarter<0||quarter>1e6)return null;
         return (request-1,quarter);
@@ -323,19 +343,29 @@ public sealed class VstSession:IDisposable
     public void ProcessBlock(float[] samples,int count,int frame,double mix)=>ProcessMidi(samples,count,frame,mix,[],0);
     internal void ProcessMidi(float[] samples,int count,int frame,double mix,MidiMessage[] events,int used,bool stopped=false)
     {
-        if(disposed||fault!=null||count==0||mix<=0)return;
+        var motion=automation;
+        if(disposed||fault!=null||count==0||mix<=0&&motion?.Mix==null)return;
         if(count<0||count>wet.Length||count>samples.Length||count%2!=0)throw new ArgumentOutOfRangeException(nameof(count));
         try{
             map.WriteArray(AudioOffset,samples,0,count);
             map.Write(EventsOffset,used);
             if(used>0)map.WriteArray(EventsOffset+8,events,0,used);
-            map.Write(16,count/2);map.Write(20,0);map.Write(24,Bpm);map.Write(28,Numerator);
-            map.Write(32,Denominator);map.Write(36,frame);map.Write(40,reset);map.Write(60,stopped?1:0);audio.Set();
+            map.Write(16,count/2);map.Write(20,0);WriteTime(frame);
+            map.Write(1136,motion?.Ramps.Length??0);
+            if(motion?.Ramps.Length>0){
+                motion.Evaluate(frame,count/2);
+                map.WriteArray(1144,motion.Ramps,0,motion.Ramps.Length);
+            }
+            map.Write(36,frame);map.Write(40,reset);map.Write(60,stopped?1:0);audio.Set();
             if(!done.WaitOne(Offline?5000:Sequencer&&capturing?3000:250)||map.ReadInt32(20)!=1)
                 throw new IOException("プラグインが応答しないため、処理をバイパスしました。");
             map.ReadArray(AudioOffset,wet,0,count);
             for(int i=0;i<count;i++)if(!float.IsFinite(wet[i]))throw new IOException("VST の出力が不正です。");
-            for(int i=0;i<count;i++)samples[i]=(float)Math.Clamp(samples[i]+(wet[i]-samples[i])*mix,-8,8);
+            for(int i=0;i<count;i+=2){
+                double amount=motion?.Mix!=null?motion.Level(frame+i/2):mix;
+                samples[i]=(float)Math.Clamp(samples[i]+(wet[i]-samples[i])*amount,-8,8);
+                samples[i+1]=(float)Math.Clamp(samples[i+1]+(wet[i+1]-samples[i+1])*amount,-8,8);
+            }
         }
         catch(Exception e){fault=e.Message;if(Offline)throw;}
     }

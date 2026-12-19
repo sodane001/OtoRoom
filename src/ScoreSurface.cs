@@ -77,7 +77,7 @@ public sealed partial class ScoreSurface:FrameworkElement
     }
     void Reveal(int tick)
     {
-        int bar=anchorBar=Math.Clamp(tick/Song.Bar,0,Song.Bars-1);
+        int bar=anchorBar=Math.Clamp(Song.Clock.BarIndex(tick),0,Song.Bars-1);
         if(bar<first||bar>=first+capacity)first=bar/capacity*capacity;
         first=Math.Clamp(first,0,Song.Bars-1);
     }
@@ -101,7 +101,7 @@ public sealed partial class ScoreSurface:FrameworkElement
     }
     public Point? StaffPoint(int tick,int pitch)
     {
-        foreach(var m in measures)if(m.Index==tick/Song.Bar&&m.Accept(pitch))
+        foreach(var m in measures)if(m.Index==Song.Clock.BarIndex(tick)&&m.Accept(pitch))
             return new(m.X(tick),m.Y(Step(pitch,false,m.Drums)));
         return null;
     }
@@ -112,7 +112,7 @@ public sealed partial class ScoreSurface:FrameworkElement
         foreach(var m in measures)
         {
             if(!m.Bounds.Contains(p))continue;
-            int tick=m.Index*m.Bar+Math.Clamp((int)Math.Round((p.X-m.StartX)/m.Px),0,m.Bar-1);
+            int tick=m.Start+Math.Clamp((int)Math.Round((p.X-m.StartX)/m.Px),0,m.Bar-1);
             s.Seek(tick);return;
         }
     }

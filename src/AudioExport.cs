@@ -6,7 +6,7 @@ internal enum TrackOutput { Mix,Selected,Separate }
 internal sealed record AudioExportOptions(
     AudioEncoding Format=AudioEncoding.Wave16,int Rate=Synth.Rate,int Channels=2,int BitRate=192,
     TrackOutput Output=TrackOutput.Mix,int[]? Tracks=null,bool RespectMix=false,
-    int Start=0,int? End=null,int TailMs=2000,bool Normalize=false)
+    int Start=0,int? End=null,int TailMs=2000,bool Normalize=false,bool UseMastering=true)
 {
     internal bool Mp3=>Format==AudioEncoding.Mp3;
     internal string Extension=>Mp3?".mp3":".wav";
@@ -32,7 +32,7 @@ internal sealed record AudioExportOptions(
         int to=End??s.Duration;
         if(Start<0||Start>=to||to>s.Duration||TailMs is <0 or >10000)
             throw new InvalidDataException("曲の範囲内で、終了を開始より後にしてください。");
-        if(to*s.FramesPerTick+Tail>int.MaxValue-Synth.Rate*2||Frames(s)>int.MaxValue)
+        if(s.Clock.Sample(to)+Tail>int.MaxValue-Synth.Rate*2||Frames(s)>int.MaxValue)
             throw new InvalidDataException("書き出す時間が長すぎます。範囲を短くしてください。");
         if(!Mp3&&Bytes(s)>=uint.MaxValue-100)
             throw new InvalidDataException("WAV の上限 4 GB を超えます。範囲を短くしてください。");
@@ -62,6 +62,7 @@ internal sealed class AudioExportPlan
         Options=options;
         Indices=options.Validate(source);
         Snapshot=source.Copy();
+        if(!options.UseMastering)Snapshot.Mastering=null;
         int to=options.End??source.Duration;
         for(int i=0;i<Snapshot.Tracks.Count;i++){
             var t=Snapshot.Tracks[i];t.Solo=false;
@@ -86,12 +87,12 @@ internal sealed class AudioExportPlan
     internal Song Mix(int job)
     {
         var s=Snapshot;
-        var mix=new Song{Bpm=s.Bpm,Bars=s.Bars,Master=s.Master,Numerator=s.Numerator,Denominator=s.Denominator,Tracks=[]};
+        var mix=s.TimingCopy();
         foreach(int i in Separate?[Indices[job]]:Indices){
             var t=s.Tracks[i];
             var bus=new Track{Name=t.Name,Volume=t.Volume,Pan=t.Pan,
-                Items=t.Items.Where(m=>!m.Mute&&m.Gain>0&&t.Volume>0).ToList(),
-                Clips=t.Clips.Where(c=>!c.Mute&&c.Gain>0&&t.Volume>0).ToList()};
+                Items=t.Items.Where(m=>!m.Mute&&m.Audible&&t.Volume>0).ToList(),
+                Clips=t.Clips.Where(c=>!c.Mute&&c.Audible&&t.Volume>0).ToList()};
             if(bus.Items.Count==0)bus.Items.Add(new());
             mix.Tracks.Add(bus);
         }

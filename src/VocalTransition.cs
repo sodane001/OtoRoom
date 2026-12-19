@@ -23,7 +23,7 @@ internal sealed partial class VocalTake
         return -1;
     }
 
-    bool Bridge(TakeKey outgoing,double[] source,double[] hz,float[] output,int early,double[]? air)
+    bool Bridge(TakeKey outgoing,double[] source,double[] hz,float[] output,int early,double[]? air,double[]? tract)
     {
         if(outgoing.Alias==null||early<Ms(34))return false;
         VocalTake other;
@@ -63,7 +63,7 @@ internal sealed partial class VocalTake
                 source[j]=j;
             }
             for(int i=length;i<source.Length;i++)source[i]+=length;
-            if(!Synthesize(data,rows,source,hz,output,air))
+            if(!Synthesize(data,rows,source,hz,output,air,tract))
                 throw new InvalidDataException("単独音の母音を合成できませんでした。");
             return true;
         }finally{ArrayPool<float>.Shared.Return(data);}

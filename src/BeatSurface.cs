@@ -25,7 +25,7 @@ internal sealed class BeatSurface(BeatEditor editor,ScrollViewer viewport):Frame
         if(p.X<x||p.Y<y+Head||p.Y>=Height||p.X>=Left+Grid.Columns*CellWidth)return(-1,-1);
         return ((int)((p.Y-Head)/RowHeight),p.X<x+Left?-1:(int)((p.X-Left)/CellWidth));
     }
-    static string ColorFor(int key)=>key switch{
+    internal static string ColorFor(int key)=>key switch{
         35 or 36=>"#FF937F",37 or 38 or 39 or 40=>"#FFCA76",42 or 44 or 46=>Accent,
         41 or 43 or 45 or 47 or 48 or 50=>"#88C8FF",49 or 51 or 52 or 53 or 55 or 57 or 59=>"#D2ADF6",
         _=>"#ADC887"

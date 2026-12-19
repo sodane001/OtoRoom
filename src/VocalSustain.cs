@@ -7,11 +7,17 @@ internal sealed partial class VocalTake
 {
     const int Window=12*Rate;
     internal const int Capacity=3*Window;
+    // A looping middle must not repeat an emotion sweep or a manual bend.
+    // For authored envelopes, cover up to four minutes with the same small
+    // synthesis windows. Extremely long drones retain the bounded loop path.
+    internal static int RenderLength(int total,VoiceCurve curve)=>
+        total<=20*Window&&(curve.Morphing||curve.PitchMotion!=null||curve.Tune.Pitch!=null)
+            ?total:Min(Capacity,total);
     internal static double Age(double sample,int extra)=>sample<Capacity/2?sample:sample+extra;
-    bool Synthesize(float[] parameters,int rows,double[] source,double[] pitch,float[] output,double[]? air)
+    bool Synthesize(float[] parameters,int rows,double[] source,double[] pitch,float[] output,double[]? air,double[]? tract)
     {
         int count=output.Length;
-        if(count<=Window)return RenderExpressiveVoice(parameters,rows,fft,source,pitch,source.Length,output,count,air)==1;
+        if(count<=Window)return RenderStyledVoice(parameters,rows,fft,source,pitch,source.Length,output,count,air,tract)==1;
         // The final window must have enough room to settle. Align block
         // boundaries to analysis frames and include the previous overlap.
         int parts=(int)Ceiling(count/(11.0*Rate));
@@ -22,7 +28,7 @@ internal sealed partial class VocalTake
             int length=j==parts-1?count-offset:stride+overlap;
             int at=(int)(offset/Step),n=1+(int)Ceiling(length/Step);
             var wave=new float[length];
-            if(RenderExpressiveVoice(parameters,rows,fft,source[at..(at+n)],pitch[at..(at+n)],n,wave,length,air?[at..(at+n)])!=1)return false;
+            if(RenderStyledVoice(parameters,rows,fft,source[at..(at+n)],pitch[at..(at+n)],n,wave,length,air?[at..(at+n)],tract?[at..(at+n)])!=1)return false;
             if(j==0){wave.CopyTo(output,0);continue;}
             int aligned=VocalSustain.Stitch(output,offset,wave,0,pitch[at+5]);
             Array.Copy(wave,aligned,output,offset+aligned,length-aligned);
@@ -31,7 +37,7 @@ internal sealed partial class VocalTake
     }
 }
 
-// Only a note longer than 36 s needs a loop. Keep the real attacks and
+// Long, unmodulated notes use a loop. Keep the real attacks and
 // releases, including their automation. Repeat a phase-matched interval
 // in the middle, where a sustained vowel changes most slowly.
 internal sealed class VocalSustain

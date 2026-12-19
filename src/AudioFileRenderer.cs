@@ -72,7 +72,8 @@ internal static class AudioFileRenderer
             raw.Write(MemoryMarshal.AsBytes(data.AsSpan(0,n)));
         });
         raw.Position=0;
-        float gain=peak>1e-7f?MathF.Pow(10,-1/20f)/peak:1;
+        float target=song.Mastering is {Enabled:true} tone?Min(-1,tone.Ceiling*.1f):-1;
+        float gain=peak>1e-7f?MathF.Pow(10,target/20f)/peak:1;
         cancel.ThrowIfCancellationRequested();
         WriteFile(accept=>{
             for(int at=0;at<total;){

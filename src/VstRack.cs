@@ -23,10 +23,10 @@ public sealed class VstRack:IDisposable
     }
     internal static bool Muted(Song song,Effect target)
     {
-        if(!target.Enabled||target.Mix==0)return true;
+        if(!target.Enabled||!target.Audible)return true;
         bool solo=song.Tracks.Any(t=>t.Solo);
         return !song.Tracks.Any(t=>!t.Mute&&t.Volume>0&&(!solo||t.Solo)&&
-            t.Items.Any(m=>m.Generator==target&&!m.Mute&&m.Gain>0));
+            t.Items.Any(m=>m.Generator==target&&!m.Mute&&m.Audible));
     }
     public IReadOnlyDictionary<Effect,VstSession> Sessions=>running;
     public static IEnumerable<Effect> Effects(Song song)=>song.Tracks
@@ -72,10 +72,16 @@ public sealed class VstRack:IDisposable
     }
     public void Prepare(Song song,CancellationToken token=default)
     {
+        var generators=song.Tracks.SelectMany(t=>t.Items).Where(m=>m.Generator!=null).ToDictionary(m=>m.Generator!,m=>m.From);
+        var entries=new Dictionary<Effect,int>(generators);
+        foreach(var track in song.Tracks){
+            foreach(var m in track.Items)foreach(var fx in m.Effects)if(fx.External!=null)entries[fx]=m.From;
+            foreach(var c in track.Clips)foreach(var fx in c.Effects)if(fx.External!=null)entries[fx]=c.Tick;
+        }
         foreach(var fx in Effects(song))
         {
             token.ThrowIfCancellationRequested();
-            if(Offline&&(!fx.Enabled||fx.Mix==0||Vocaloid7.IsEditor(fx)&&Muted(song,fx)))continue;
+            if(Offline&&(!fx.Enabled||!fx.Audible||Vocaloid7.IsEditor(fx)&&Muted(song,fx)))continue;
             if(!running.ContainsKey(fx)&&!unavailable.ContainsKey(fx))
             {
                 var patch=fx.External!;
@@ -91,6 +97,8 @@ public sealed class VstRack:IDisposable
             if(Get(fx) is {} host)
             {
                 if(Offline&&Vocaloid7.IsEditor(fx)&&!host.Offline)host.RenderMode(true);
+                host.SetClock(song.Clock,generators.GetValueOrDefault(fx));
+                host.Automate(fx,song.Clock,entries.GetValueOrDefault(fx));
                 host.Bpm=song.Bpm;host.Numerator=song.Numerator;host.Denominator=song.Denominator;host.Offline=Offline;
             }
         }

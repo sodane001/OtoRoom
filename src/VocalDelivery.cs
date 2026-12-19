@@ -9,14 +9,31 @@ public sealed record VocalDelivery(VoiceStyle? Style=null,int? Strength=null,int
     internal static readonly VocalDelivery Strong=new(VoiceStyle.Strong,118,120),
         Whisper=new(VoiceStyle.Whisper,100,78),Emotional=new(VoiceStyle.Emotional,108,104),
         Soft=new(VoiceStyle.Soft,85,72),Natural=new(VoiceStyle.Natural,100),Straight=new(VoiceStyle.Manual);
+    internal static readonly VocalDelivery Sad=new(VoiceStyle.Sad,103,84),Happy=new(VoiceStyle.Happy,98,106),
+        Wistful=new(VoiceStyle.Wistful,112,94),Angry=new(VoiceStyle.Angry,120,118);
+    internal static readonly VocalDelivery[] Expressive=[Whisper,Soft,Natural,Emotional,Strong,Sad,Happy,Wistful,Angry];
+    internal static VocalDelivery Of(VoiceStyle style)=>style switch{
+        VoiceStyle.Sad=>Sad,VoiceStyle.Happy=>Happy,VoiceStyle.Wistful=>Wistful,VoiceStyle.Angry=>Angry,
+        VoiceStyle.Soft=>Soft,VoiceStyle.Strong=>Strong,VoiceStyle.Whisper=>Whisper,
+        VoiceStyle.Emotional=>Emotional,VoiceStyle.Manual=>Straight,_=>Natural
+    };
+    internal string Description=>Style switch{
+        VoiceStyle.Sad=>"息まじりの声で、力を抜きながら語尾を下げます。",
+        VoiceStyle.Happy=>"明るく弾んだ発音で、音の頭と語尾を少し持ち上げます。",
+        VoiceStyle.Wistful=>"ためてから声を膨らませ、深い揺れと余韻を残します。",
+        VoiceStyle.Angry=>"鋭く踏み込み、芯の強い発音で短く切ります。",
+        VoiceStyle.Whisper=>"母音に息を混ぜます。自動調声の強さで息の量を調整できます。",
+        VoiceStyle.Emotional=>"声を膨らませ、長く伸ばす音にビブラートを添えます。",_=>Hint
+    };
     internal string Label=>Style switch{
+        VoiceStyle.Sad=>"悲しい",VoiceStyle.Happy=>"楽しい",VoiceStyle.Wistful=>"切ない",VoiceStyle.Angry=>"怒り",
         VoiceStyle.Whisper=>"ささやく",VoiceStyle.Emotional=>"感情を込めて",
         VoiceStyle.Strong=>"力強く",VoiceStyle.Soft=>"弱く",VoiceStyle.Natural=>"自然に",VoiceStyle.Manual=>"自動調声オフ",_=>"アイテムの歌い方"};
     internal string Hint=>Label+(Style!=VoiceStyle.Manual&&Strength!=null?$"　調声 {Strength}%":"")+$"　声量 {Power}%";
-    internal string Color=>Style==VoiceStyle.Whisper?"#167482":Style==VoiceStyle.Emotional?"#B53969":Power>100?"#D1530F":Power<100?"#2657C9":Style switch{
-        VoiceStyle.Strong=>"#D1530F",VoiceStyle.Soft=>"#2657C9",VoiceStyle.Manual=>"#665780",_=>"#087451"};
-    internal string Mark=>Style==VoiceStyle.Whisper?"囁":Style==VoiceStyle.Emotional?"情":Power>100?"強":Power<100?"弱":Style switch{
-        VoiceStyle.Strong=>"強",VoiceStyle.Soft=>"弱",VoiceStyle.Manual=>"切",_=>"自"};
+    internal string Color=>Style switch{VoiceStyle.Sad=>"#495695",VoiceStyle.Happy=>"#BD6817",VoiceStyle.Wistful=>"#874889",VoiceStyle.Angry=>"#B82F29",_=>Style==VoiceStyle.Whisper?"#167482":Style==VoiceStyle.Emotional?"#B53969":Power>100?"#D1530F":Power<100?"#2657C9":Style switch{
+        VoiceStyle.Strong=>"#D1530F",VoiceStyle.Soft=>"#2657C9",VoiceStyle.Manual=>"#665780",_=>"#087451"}};
+    internal string Mark=>Style switch{VoiceStyle.Sad=>"悲",VoiceStyle.Happy=>"楽",VoiceStyle.Wistful=>"切",VoiceStyle.Angry=>"怒",_=>Style==VoiceStyle.Whisper?"囁":Style==VoiceStyle.Emotional?"情":Power>100?"強":Power<100?"弱":Style switch{
+        VoiceStyle.Strong=>"強",VoiceStyle.Soft=>"弱",VoiceStyle.Manual=>"切",_=>"自"}};
 }
 
 public sealed partial class Note
@@ -129,6 +146,11 @@ public partial class Studio
             ("ささやく","息を含んだ声・声量 78%",()=>_=ApplyDelivery(_=>VocalDelivery.Whisper)),
             ("感情を込めて","抑揚と余韻・声量 104%",()=>_=ApplyDelivery(_=>VocalDelivery.Emotional)),
             ("自動調声オフ","手動の値で歌う",()=>_=ApplyDelivery(_=>VocalDelivery.Straight)),
+            ("悲しい","息まじりの語尾",()=>_=ApplyDelivery(_=>VocalDelivery.Sad)),
+            ("楽しい","弾んだ歌い出し",()=>_=ApplyDelivery(_=>VocalDelivery.Happy)),
+            ("切ない","深い揺れと余韻",()=>_=ApplyDelivery(_=>VocalDelivery.Wistful)),
+            ("怒り","鋭いアタック",()=>_=ApplyDelivery(_=>VocalDelivery.Angry)),
+            ("歌唱表現…","感情カーブ・ブレス・ハモリ",()=>OpenExpression()),
             ("-","",null),
             ("だんだん強く","声量 75 → 125%",ramp?()=>_=RampDelivery(true):null),
             ("だんだん弱く","声量 125 → 75%",ramp?()=>_=RampDelivery(false):null),
@@ -137,7 +159,7 @@ public partial class Studio
             ("-","",null),("調整して聴き比べ…","変更前・変更後",OpenDeliveryEditor),
             ("歌声だけを試聴",ShortcutText("voiceSolo"),PlayVoiceSelection));
         int i=1;
-        foreach(var d in new[]{VocalDelivery.Strong,VocalDelivery.Soft,VocalDelivery.Natural,VocalDelivery.Whisper,VocalDelivery.Emotional,VocalDelivery.Straight}){
+        foreach(var d in new[]{VocalDelivery.Strong,VocalDelivery.Soft,VocalDelivery.Natural,VocalDelivery.Whisper,VocalDelivery.Emotional,VocalDelivery.Straight,VocalDelivery.Sad,VocalDelivery.Happy,VocalDelivery.Wistful,VocalDelivery.Angry}){
             var option=(MenuItem)menu.Items[i++];
             option.IsChecked=selection.All(n=>n.Delivery==d);
         }

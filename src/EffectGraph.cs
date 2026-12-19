@@ -17,6 +17,7 @@ internal sealed partial class EffectUnit
             "tilt"=>Pole(coefficient)/threshold+(1-Pole(coefficient))*threshold,
             "radio"=>1.56*(1-Pole(coefficient))*Pole(threshold),
             _ when dsp is FilterBankFx bank=>bank.Response(z),
+            _ when dsp is PrecisionFx newer=>newer.Response(z),
             _ when dsp is ShelfFx shelf=>shelf.First.Response(z)*shelf.Second.Response(z),
             _=>Complex.One
         };
@@ -28,7 +29,17 @@ sealed partial class EffectGraph:FrameworkElement
 {
     readonly Effect fx;
     readonly string tint;
-    public Dial? Frequency,Second;
+    public Dial? Frequency,Second,Mix;
+    long lastAutomation;
+    internal void FollowAutomation(bool playing)
+    {
+        long now=Environment.TickCount64;
+        if(playing&&!filter&&now-lastAutomation<115)return;
+        lastAutomation=now;InvalidateVisual();
+    }
+    int CurrentA=>Frequency?.Value??fx.A;
+    int CurrentB=>Second?.Value??fx.B;
+    int CurrentMix=>Mix?.Value??fx.Mix;
     readonly bool filter;
     Dial? drag;
     bool dual;
@@ -54,7 +65,7 @@ sealed partial class EffectGraph:FrameworkElement
     internal void StartGesture(Point p,bool reset=false)
     {
         if(Frequency==null)return;
-        drag=(DualCut&&Abs(p.X-X(fx.B))<Abs(p.X-X(fx.A))||fx.Kind=="smile"&&p.X>ActualWidth/2)?Second:Frequency;
+        drag=(DualCut&&Abs(p.X-X(CurrentB))<Abs(p.X-X(CurrentA))||fx.Kind=="smile"&&p.X>ActualWidth/2)?Second:Frequency;
         dual=!DualCut&&fx.Kind!="smile"&&Second!=null;
         if(reset){
             drag?.Apply(drag.Spec.Initial);if(dual)Second!.Apply(Second.Spec.Initial);EndGesture();
@@ -113,14 +124,16 @@ sealed partial class EffectGraph:FrameworkElement
             d.DrawEllipse(B(color),new Pen(B("#14161A"),1.2),new Point(x,ResponseY(hz)),4.1,4.1);
         }
         if(fx.Kind=="smile"){Mark(75,tint);Mark(12500,"#FFD699");}
-        else{Mark(fx.A,tint);if(DualCut)Mark(fx.B,"#FFD699");}
-        if(fx.Kind=="humfilter")for(int h0=2;h0<=6;h0++)Mark(fx.A*h0,"#FFD699");
+        else{Mark(CurrentA,tint);if(DualCut)Mark(CurrentB,"#FFD699");}
+        if(fx.Kind=="humfilter")for(int h0=2;h0<=6;h0++)Mark(CurrentA*h0,"#FFD699");
     }
     protected override void OnRender(DrawingContext d)
     {
         double w=ActualWidth,h=ActualHeight;if(w<60||h<24)return;
         d.Rect("#171B1E",0,0,w,h);
-        var unit=new EffectUnit(fx);
+        var current=CurrentA==fx.A&&CurrentB==fx.B&&CurrentMix==fx.Mix?fx:
+            new Effect{Kind=fx.Kind,Enabled=fx.Enabled,A=CurrentA,B=CurrentB,Mix=CurrentMix};
+        var unit=new EffectUnit(current);
         if(filter){Response(d,unit,w,h);return;}
         for(int i=1;i<16;i++)d.Rect("#293137",w*i/16,0,1,h);
         for(int i=1;i<4;i++)d.Rect("#293137",0,h*i/4,w,1);
@@ -144,7 +157,7 @@ sealed partial class EffectGraph:FrameworkElement
                 sample[2*j]=v;sample[2*j+1]=stereo&&!envelope?(float)(.36*Cos(.071*a)):v;
                 Put(dryL,x,v);Put(dryR,x,sample[2*j+1]);
             }
-            if(fx.Enabled&&fx.Mix>0)unit.Process(sample,2*end,frame);
+            if(fx.Enabled&&CurrentMix>0)unit.Process(sample,2*end,frame);
             for(int j=0;j<end;j++){
                 int x=(frame+j)*width/count;
                 Put(left,x,sample[2*j]);Put(right,x,sample[2*j+1]);

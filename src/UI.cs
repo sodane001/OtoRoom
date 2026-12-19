@@ -21,6 +21,7 @@ public partial class App:Application
         }
         if(MainWindow!=null)return;
         ShutdownMode=ShutdownMode.OnExplicitShutdown;
+        if(Tutorial.Run(e.Args)){Shutdown();return;}
         ProjectPicker? start=null;
         string? path=e.Args.Length>0?e.Args[0]:null;
         if(path!=null&&Directory.Exists(path))path=ProjectFolder.Find(path);
@@ -38,7 +39,7 @@ public static class UI
     public static readonly string Version=typeof(UI).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
     public const string Bg="#282A2D", Base="#151617",Header="#343639",Field="#1D1F21",Edge="#414346",Ink="#F0F0F0",Muted="#B9BEC3",Accent="#61DDCA",Dark="#112824",Hot="#FF7174";
     public static readonly FontFamily Face=new("Segoe UI, Yu Gothic UI"),Icons=new("Segoe Fluent Icons, Segoe MDL2 Assets"),Mono=new("Consolas");
-    static readonly Dictionary<string,SolidColorBrush> brushes=[];
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string,SolidColorBrush> brushes=new();
     public static SolidColorBrush B(string hex)
     {
         if(!brushes.TryGetValue(hex,out var b)){b=new((Color)ColorConverter.ConvertFromString(hex));b.Freeze();brushes[hex]=b;}
@@ -100,9 +101,12 @@ public static class UI
     {
         if(w>0&&h>0)dc.DrawRectangle(B(c),null,new Rect(x,y,w,h));
     }
-    static readonly Dictionary<(string,string,double,bool,FontFamily,double),FormattedText> textCache=[];
+    // Brushes are frozen. FormattedText, in contrast, can cache dispatcher-
+    // specific glyph runs. Each offline renderer keeps an independent cache.
+    [ThreadStatic] static Dictionary<(string,string,double,bool,FontFamily,double),FormattedText>? glyphs;
     public static void Txt(this DrawingContext dc,string text,double x,double y,double size=12,string color=Muted,bool bold=false,FontFamily? font=null,double max=0)
     {
+        var textCache=glyphs??=[];
         var k=(text,color,size,bold,font??Face,max);
         if(!textCache.TryGetValue(k,out var ft))
         {

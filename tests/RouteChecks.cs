@@ -41,7 +41,7 @@ static class RouteChecks
         Verify(studio.Song.Numerator==7&&studio.Song.Denominator==8,"meter picker 7/8");
         studio.Undo();
         int n=studio.Current.Effects.Count;
-        Invoke((MenuItem)Menu(studio,"PresetMenu").Items[0]);
+        Invoke(Menu(studio,"PresetMenu").Items.OfType<MenuItem>().Single(i=>i.Header as string=="ボーカルを整える"));
         Verify(studio.Current.Effects.Count==n+3,"FX preset through menu");
         studio.Undo();
         studio.OpenSounds();studio.UpdateLayout();
@@ -50,7 +50,7 @@ static class RouteChecks
         var listen=Views<Button>(studio.SoundBrowser).Single(b=>b.ToolTip as string=="試聴 / 停止　尺八");
         Press(listen);
         Verify(studio.Audio.PreviewSound==33&&studio.Current.Sound==0,"search and preview button");
-        Press(Views<Button>(studio.SoundBrowser).Single(b=>b.ToolTip as string=="この音源でアイテムを追加"));
+        Press(Views<Button>(studio.SoundBrowser).Single(b=>b.ToolTip as string=="この音源でアイテムを追加　尺八"));
         Verify(studio.Current.Sound==33&&studio.Song.Tracks.Count==5&&studio.Current.Items.Count>1,"add instrument item to same track");
         studio.Undo();input.Clear();studio.Workspace.Activate("track");studio.UpdateLayout();
         studio.BrowseEffects();studio.UpdateLayout();

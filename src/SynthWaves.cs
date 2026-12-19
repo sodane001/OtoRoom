@@ -45,6 +45,16 @@ internal sealed class WaveVoice:NoteVoice
             waves[i]=p.Frame(f);tuning[i]=f;
         }
     }
+    double bendPhase,leftPhase,rightPhase;
+    int head=-1,activeStep=-1,activeBand=-1;
+    WaveFrame currentBand;
+    TempoClock? tempo;
+    int startTick,firstFrame;
+    internal override void Sync(TempoClock clock,int tick)
+    {
+        if(p.Pulse==null)return;
+        startTick=tick;firstFrame=clock.Frame(tick);tempo=clock;
+    }
     // All oscillator phases are functions of note-relative time. Playback,
     // seeking into a sustained note and different buffer sizes stay aligned.
     public override void Render(float[] work,int index,int age,int count)
@@ -53,14 +63,25 @@ internal sealed class WaveVoice:NoteVoice
         for(int i=0;i<count;i++,index+=2){
             int frame=age+i;
             double t=frame*Dsp.Inv;
-            double gain=level*Dsp.Adsr(t,holdTime,p.Attack,p.Decay,p.Sustain,p.Release*Dsp.T60);
-            if(frame>hold&&gain<1e-6){Done=true;return;}
-            int part=0;
+            double gain=level*Envelope(frame,t,holdTime,p.Attack,p.Decay,p.Sustain,p.Release*Dsp.T60);
+            if(frame>hold&&gain<1e-6&&Rig is not {ModulateEnvelope:true}){Done=true;return;}
+            int part=0,sequence=0;
             double local=t;
             if(pulse!=null){
-                int step=(int)(Min(frame,hold-1)/stepFrames);
-                double inside=frame-step*stepFrames;
-                double u=Min(1,(Min(frame,hold-1)-step*stepFrames)/stepFrames);
+                double stepFrames=this.stepFrames;
+                int step;
+                double offsetFrames;
+                if(tempo!=null){
+                    int tick=tempo.FloorTick(firstFrame+Min(frame,hold-1));
+                    step=Max(0,(tick-startTick)/pulse.Ticks);
+                    int start=startTick+step*pulse.Ticks;
+                    offsetFrames=tempo.Frame(start)-firstFrame;
+                    stepFrames=Max(1,tempo.Frame(start+pulse.Ticks)-firstFrame-offsetFrames);
+                }else{
+                    step=(int)(Min(frame,hold-1)/stepFrames);offsetFrames=step*stepFrames;
+                }
+                double inside=frame-offsetFrames;
+                double u=Min(1,(Min(frame,hold-1)-offsetFrames)/stepFrames);
                 part=step%tuning.Length;
                 gain*=pulse.Strength[step%pulse.Strength.Length];
                 if(pulse.Pump){
@@ -71,24 +92,39 @@ internal sealed class WaveVoice:NoteVoice
                     double rise=Min(1,u*stepFrames/(Dsp.Rate*.003));
                     double fall=Clamp((pulse.Open-u)*stepFrames/(Dsp.Rate*.011),0,1);
                     gain*=rise*fall;
-                    if(pulse.Intervals.Length>1||pulse.Decay>0)local=inside*Dsp.Inv;
+                    if(pulse.Intervals.Length>1||pulse.Decay>0){local=inside*Dsp.Inv;sequence=step;}
                     if(pulse.Decay>0)gain*=Exp(-local/pulse.Decay);
                 }
-                if(gain==0)continue;
+                if(gain==0&&Rig==null)continue;
             }
             double x=Clamp(baseMix+p.Sweep*Exp(-local/p.Time)+p.Motion*Sin(Tau*(p.Rate*t+offset)),0,1);
             double y=.5-.5*Cos(Tau*(p.Orbit*t+offset*.4));
             double phase=tuning[part]*local;
+            bool moving=Rig!=null&&(Rig.ModulatePitch||IsLayer&&Rig.Spread!=null);
+            double leftOsc=phase*down,rightOsc=phase*up;
+            if(moving){
+                double hz=Clamp(tuning[part]*PitchRatio(frame),8,17400);
+                double width=IsLayer&&Rig!.Spread is {} spread?Pow(2,spread.Value(Rig.Tick(origin+frame))/1200):up;
+                if(head!=frame||activeStep!=sequence){
+                    bendPhase=hz*local;leftPhase=bendPhase/width;rightPhase=bendPhase*width;
+                    activeStep=sequence;
+                }
+                phase=bendPhase;leftOsc=leftPhase;rightOsc=rightPhase;head=frame+1;
+                bendPhase+=hz*Dsp.Inv;leftPhase+=hz*Dsp.Inv/width;rightPhase+=hz*Dsp.Inv*width;
+                int band=WaveTables.Band(hz*1.025);
+                if(activeBand!=band){currentBand=p.Frame(hz);activeBand=band;}
+            }
             if(p.Vib!=0){
                 double depth=Clamp((t-.09)/.24,0,1)*p.Vib*.00057762;
-                phase+=tuning[part]*depth*Sin(Tau*p.VibRate*t)/(Tau*p.VibRate);
+                double delta=tuning[part]*depth*Sin(Tau*p.VibRate*t)/(Tau*p.VibRate);
+                phase+=delta;leftOsc+=delta*down;rightOsc+=delta*up;
             }
-            ref readonly var table=ref waves[part];
+            ref readonly var table=ref (moving?ref currentBand:ref waves[part]);
             double center=table.Sample(phase,x,y);
             double l=center,r=center;
             if(stereo!=0){
-                l+=stereo*(table.Sample(phase*down+.15,Clamp(x-.09,0,1),y)-center);
-                r+=stereo*(table.Sample(phase*up-.13,Clamp(x+.09,0,1),y)-center);
+                l+=stereo*(table.Sample((moving?leftOsc:phase*down)+.15,Clamp(x-.09,0,1),y)-center);
+                r+=stereo*(table.Sample((moving?rightOsc:phase*up)-.13,Clamp(x+.09,0,1),y)-center);
             }
             if(p.Sub!=0){
                 double low=p.Sub*Sin(PI*phase);
@@ -128,7 +164,7 @@ internal sealed class GrainVoice:NoteVoice
     readonly int hop;
     readonly double hz,holdTime,level,velocity;
     readonly uint seed;
-    int last=int.MinValue;
+    int last=int.MinValue;double anchorPhase;bool started;
     public GrainVoice(GrainPatch p,double hz,double velocity,int hold,uint seed,double level)
     {
         this.p=p;this.hz=hz;this.velocity=velocity;this.seed=seed;this.level=level;
@@ -141,7 +177,7 @@ internal sealed class GrainVoice:NoteVoice
         ref var g=ref grains[id&(Count-1)];
         g.Start=id*hop;
         int position=(id%p.Intervals.Length+p.Intervals.Length)%p.Intervals.Length;
-        double f=hz*Pow(2,(p.Intervals[position]+rng.Next()*p.Scatter*.01)/12);
+        double f=hz*Pow(2,(p.Intervals[position]+rng.Next()*p.Scatter*.01)/12)*PitchRatio(Max(0,g.Start+hop*Count/2));
         while(f>18000)f*=.5;
         int band=WaveTables.Band(f);
         g.A=WaveTables.Wave(p.Source,band);g.B=WaveTables.Wave(p.End,band);
@@ -159,9 +195,15 @@ internal sealed class GrainVoice:NoteVoice
                 Spawn(id);last=id;
             }
             double t=frame*Dsp.Inv;
-            double gain=level*Dsp.Adsr(t,holdTime,p.Attack,p.Decay,p.Sustain,p.Release*Dsp.T60);
-            if(t>holdTime&&gain<1e-6){Done=true;return;}
-            double l=p.Anchor*Sin(Tau*t*hz),r=l;
+            double gain=level*Envelope(frame,t,holdTime,p.Attack,p.Decay,p.Sustain,p.Release*Dsp.T60);
+            if(t>holdTime&&gain<1e-6&&Rig is not {ModulateEnvelope:true}){Done=true;return;}
+            double phaseAnchor=t*hz;
+            if(Rig is {ModulatePitch:true}){
+                double f=hz*PitchRatio(frame);
+                if(!started){anchorPhase=t*f;started=true;}
+                phaseAnchor=anchorPhase;anchorPhase+=f*Dsp.Inv;
+            }
+            double l=p.Anchor*Sin(Tau*phaseAnchor),r=l;
             for(int j=0;j<Count;j++){
                 ref readonly var g=ref grains[j];
                 int elapsed=frame-g.Start;

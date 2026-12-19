@@ -51,6 +51,7 @@ internal sealed class HarmonyView:DockPanel
         tint=arp?"#88C5FF":Accent;
         var top=this.Put(new DockPanel{Height=31,Background=B(Header)},Dock.Top);
         top.Put(Btn(arp?"コード ›":"アルペジオ ›",()=>s.Workspace.Activate(arp?"chord":"arp"),"コードの選択は両方のウィンドウに反映されます",arp?69:95,24,Edge),Dock.Right,4);
+        if(!arp)top.Put(Btn("＋ 進行",()=>s.AddDegree(s.ChosenChord),"選択したコードをコード進行の末尾に追加",65,24,Edge),Dock.Right,1);
         title=top.Put(Label("",14,tint,true),margin:7);
         var bottom=this.Put(new DockPanel{Margin=new(5,4,5,5)},Dock.Bottom);
         place=bottom.Put(Btn("＋ 配置",Insert,"ピアノロールにノートを配置",78,28,arp?"#31557A":"#315957"),Dock.Right);
@@ -132,8 +133,8 @@ internal sealed class HarmonyView:DockPanel
         ((Panel)roots[0].Parent).Visibility=((Panel)kinds[0].Parent).Visibility=selected?Visibility.Collapsed:Visibility.Visible;
         var pitches=selected?s.Selected.Select(n=>n.Pitch).Distinct().Order().ToArray():chord.Keys();
         name=selected?"選択音":chord.Symbol;
-        int bar=s.Song.Bar,beat=s.Song.Pulse;
-        duration=new[]{bar,bar*2,bar*4,beat*4,beat*3,beat*2,beat,beat/2,s.LengthTicks}[length];
+        int start=At(s.PositionTick),beat=s.Song.MeasureAt(start).Pulse;
+        duration=new[]{s.Song.BarSpan(start,1),s.Song.BarSpan(start,2),s.Song.BarSpan(start,4),beat*4,beat*3,beat*2,beat,beat/2,s.LengthTicks}[length];
         int vel=velocity==0?s.DefaultVel:velocity;
         steps=arp?pattern.Generate(pitches,duration,vel):pitches.Select(k=>new Note{Pitch=k,Velocity=vel,Length=duration}).ToList();
         if(arp)name+="  "+ArpSettings.Label(pattern.Step);

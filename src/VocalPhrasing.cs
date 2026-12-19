@@ -7,8 +7,12 @@ namespace OtoRoom;
 internal readonly record struct VocalPhrasing(int Offset,int Span,bool Cadence,int Index,
     int Emphasis,int Contour,bool SoftAttack,bool Repeated)
 {
+    internal VocalGesture Gesture {get;init;}
+    internal VocalContour Envelope {get;init;}
     internal bool Rearticulate {get;init;}
     internal bool RepeatedVowel {get;init;}
+    internal short Impulse {get;init;}
+    internal short Soften {get;init;}
     // Only the entrances and releases of a longer run affect its shape.
     // Distance is bounded so edits at the far end of a long passage do not
     // invalidate every cached syllable.
@@ -27,32 +31,44 @@ internal readonly record struct VocalPhrasing(int Offset,int Span,bool Cadence,i
         string s=Kana.Hiragana(note.Lyric?.Trim()??"あ");
         return s.Length>0&&"あいうえおんまみむめもなにぬねのわやゆよー-".Contains(s[0]);
     }
-    internal static VocalPhrasing[] Plan(MusicItem part,Note[] order,Func<int,int> clock)
+    internal static VocalPhrasing[] Plan(MusicItem part,Note[] order,Func<int,int> clock,VocalTiming[]? times=null)
     {
+        int Start(int i)=>times==null?clock(order[i].Tick):times[i].Start;
+        int End(int i)=>times==null?clock(order[i].End):times[i].End;
         var map=new VocalPhrasing[order.Length];
+        var metronome=clock.Target switch{Song song=>song.Clock,TempoClock c=>c,_=>null};
         if((part.VoiceStyle==VoiceStyle.Manual||part.Expression==0)&&!order.Any(n=>n.Delivery!=null))return map;
         for(int first=0;first<order.Length;){
             if(VoiceCurve.Rest(order[first])||Stop(order[first])||VocalBreath.Is(order[first])){first++;continue;}
             int last=first;
-            while(last+1<order.Length&&!Stop(order[last+1])&&VoiceCurve.Linked(order[last],order[last+1],clock))last++;
+            // A punctuation mark can split the expression even when there is
+            // no space for a physical breath. Never split across an explicit tie.
+            bool pause=false;
+            while(last+1<order.Length&&!Stop(order[last+1])&&VoiceCurve.Linked(order[last],order[last+1],clock)){
+                pause|=order[last].PhraseBreak;
+                if(pause&&!Tie(order[last+1]))break;
+                last++;
+            }
+            bool startsAfterMark=first>0&&map[first-1].Envelope.Resolves&&VoiceCurve.Linked(order[first-1],order[first],clock);
+            bool marked=pause||order[last].PhraseBreak;
             bool shape=false;
             for(int i=first+1,count=1;i<=last;i++){
                 if(!Tie(order[i])&&++count>=3){shape=true;break;}
             }
-            int entry=clock(order[first].Tick),exit=clock(order[last].End);
+            int entry=Start(first),exit=End(last);
             int ordinal=0;string previousVowel="-";
             for(int index=first;index<=last;){
                 int finish=index;
                 while(finish<last&&Tie(order[finish+1]))finish++;
-                var n=order[index];int onset=clock(n.Tick);
-                int span=Max(1,clock(order[finish].End)-onset);
+                var n=order[index];int onset=Start(index);
+                int span=Max(1,End(finish)-onset);
                 int from=index==first?0:n.Pitch-order[index-1].Pitch;
                 int to=finish==last?0:order[finish+1].Pitch-order[finish].Pitch;
                 bool repeated=index!=first&&from==0;
                 int direction=from==0?Sign(to):Sign(from);
                 // Local accents follow a leap or a longer stressed syllable.
                 // The next breath never changes a previous phrase's shape.
-                double previous=index==first?span:Max(1,onset-clock(order[index-1].Tick));
+                double previous=index==first?span:Max(1,onset-Start(index-1));
                 int emphasis=(index==first?21:0)+Clamp(from*6,-17,32)
                     +(from>0&&to<0?17:0)+(int)Clamp((span/previous-1)*26,-18,28)
                     +(ordinal%2==0?6:-6)+(repeated?-12:0)
@@ -63,15 +79,18 @@ internal readonly record struct VocalPhrasing(int Offset,int Span,bool Cadence,i
                 bool repeatedVowel=repeatVowel&&order[index-1].Lyric is {Length:1} priorLyric&&
                     Kana.Hiragana(priorLyric)==Kana.Hiragana(n.Lyric!);
                 previousVowel=Kana.Vowel(n.Lyric??"あ");
+                var gesture=VocalGesture.Plan(order,index,finish,span,from,to,index==first,finish==last,ordinal,metronome);
                 for(int i=index;i<=finish;i++)
-                    map[i]=new(Max(0,clock(order[i].Tick)-onset),span,finish==last,
+                    map[i]=new(Max(0,Start(i)-onset),span,finish==last,
                         ordinal%11,Clamp(emphasis,-55,80),direction,Resonant(n),repeated){
-                            Rearticulate=repeatVowel,RepeatedVowel=repeatedVowel,
+                            Gesture=gesture,Rearticulate=repeatVowel,RepeatedVowel=repeatedVowel,
                             Before=shape?Clamp(onset-entry,0,Synth.Rate):0,
                             After=shape?Clamp(exit-onset-span,0,Synth.Rate):0
                         };
                 index=finish+1;ordinal++;
             }
+            VocalContour.Shape(order,map,first,last,startsAfterMark,marked);
+            VocalRepetition.Shape(order,map,first,last,metronome);
             first=last+1;
         }
         return map;
@@ -104,7 +123,8 @@ internal readonly partial record struct VoiceCurve
             if(!Continuous)return VowelStart+Min(.49,Body*(Held?.40:EndsPhrase?.52:.59));
             if(VibratoAnchor is {} held)return held.Onset;
             double lead=Phrase.Lead/(double)Synth.Rate;
-            double delay=Style switch{VoiceStyle.Emotional=>.405,VoiceStyle.Whisper=>.69,VoiceStyle.Soft=>.58,VoiceStyle.Strong=>.39,_=>.49};
+            double delay=CycleDelay??(Morphing?Emotion!.Delay:VoiceMood.For(Style).Delay);
+            delay*=1-.0032*Phrase.Gesture.Speed;
             return lead+Min(delay,Max(.001,Phrase.Duration-lead)*(Phrase.Cadence?.47:.56));
         }
     }
@@ -112,6 +132,7 @@ internal readonly partial record struct VoiceCurve
     internal double Depth{
         get{
             if(Vibrato!=0)return Vibrato;
+            if(Morphing)return Cross(Length*.72,AsLow.Depth,AsHigh.Depth);
             if(Tune.Straight||Auto==0||Breath)return 0;
             double body=Continuous?GestureSpan-Phrase.Lead/(double)Synth.Rate:Body;
             double amount=Continuous?(Phrase.Cadence?23:18)*(1+.2*Phrase.Accent):
@@ -190,7 +211,7 @@ internal readonly partial record struct VoiceCurve
     // Keep the outgoing vowel at the written velocity until the new
     // articulation. Very short notes never borrow more than their pre-roll.
     internal double JoinLevelSeconds=>Phrased&&JoinFrames>0?
-        Min(JoinFrames/Rate,Clamp(GlideSeconds,OpenVowel?.055:.066,.095)):Max(.012,GlideSeconds);
+        Min(JoinFrames/Rate,Clamp(GlideSeconds,OpenVowel?.055:.066,OpenVowel?.084:.092)):Max(.012,GlideSeconds);
     internal double ShapedLevel(double seconds)
     {
         double power=(LocalPower??100)*.01;
@@ -198,19 +219,19 @@ internal readonly partial record struct VoiceCurve
             double a=tail.Prior.ShapedLevel(seconds+tail.DistanceFrames/(double)Synth.Rate);
             return a+(ShapedLevel(0)-a)*Ease(1+seconds/JoinLevelSeconds);
         }
+        if(Morphing)return Cross(seconds,AsLow.ShapedLevel(seconds),AsHigh.ShapedLevel(seconds));
         if(!Phrased)return power;
         double t=Clamp(seconds,0,Length),age=Phrase.Age+t;
         double body=Max(.001,Phrase.Duration),u=age/body;
-        double attack=Style switch{VoiceStyle.Whisper=>.126,VoiceStyle.Emotional=>.096,VoiceStyle.Soft=>.10,VoiceStyle.Strong=>.038,_=>.064};
-        double stress=Style switch{VoiceStyle.Whisper=>.104,VoiceStyle.Emotional=>.296,VoiceStyle.Soft=>.13,VoiceStyle.Strong=>.285,_=>.203};
-        double opening=Style switch{VoiceStyle.Whisper=>-.165,VoiceStyle.Emotional=>-.118,VoiceStyle.Soft=>-.19,VoiceStyle.Strong=>.064,_=>-.064};
+        var mood=VoiceMood.For(Style);
+        double attack=mood.Rise,stress=mood.Stress,opening=mood.Opening;
         double accent=Phrase.Accent;
         double shape=accent*stress+opening*(1-Ease(age/Min(body*.32,attack)))+BreathShape(age,false);
         if(Phrase.Rearticulate)
-            shape-=.26*Ease(body/.19)*(1-Ease(age/Min(body*.30,.064)));
+            shape-=.26*(1-.01*Phrase.Soften)*Ease(body/.19)*(1-Ease(age/Min(body*.30,.064)));
         if(Phrase.RepeatedVowel)
-            shape-=(Style==VoiceStyle.Strong?.31:Style==VoiceStyle.Soft?.12:.21)*Ease(body/.136)*(1-Ease(age/Min(body*.17,.036)));
-        shape+=Swell(age,body);
+            shape-=(Style==VoiceStyle.Strong?.31:Style==VoiceStyle.Soft?.12:.21)*(1-.01*Phrase.Soften)*Ease(body/.136)*(1-Ease(age/Min(body*.17,.036)));
+        shape+=Swell(age,body)+ExpressionVolume(age,body)+GestureLevel(age,body)+LineLevel(u)+RepeatedLevel(u);
         shape+=(.051+accent*.078)*Sin(PI*Clamp(u,0,1));
         shape+=.015*Sin(Tau*1.29*age+.25*Phrase.Index)*Ease(age/.19);
         if(Phrase.Cadence)shape-=(.12+.14*Ease(body/.56))*Ease((u-.64)/.36);
@@ -223,16 +244,18 @@ internal readonly partial record struct VoiceCurve
         if(!Phrased)return 0;
         if(seconds<0&&Tail is {} tail){
             double before=tail.Prior.ShapedLevel(seconds+tail.DistanceFrames/Rate);
-            double color=tail.Prior.Brightness(before);
+            double color=tail.Prior.Brightness(before,seconds+tail.DistanceFrames/(double)Synth.Rate);
             return color+(Brightness(ShapedLevel(0))-color)*Ease(1+seconds/JoinLevelSeconds);
         }
-        double shade=Style switch{VoiceStyle.Whisper=>-.045,VoiceStyle.Emotional=>-.078,VoiceStyle.Soft=>-.22,VoiceStyle.Strong=>.025,_=>-.092};
+        if(Morphing)return Cross(seconds,AsLow.Brightness(effort,seconds),AsHigh.Brightness(effort,seconds));
+        double shade=VoiceMood.For(Style).Shade;
         return Clamp(shade*Auto+1.05*(effort-1),-.42,.068);
     }
     internal int ReleaseFrames(int baseline)
     {
         if(!Phrased||!EndsPhrase)return baseline;
-        double time=Style switch{VoiceStyle.Whisper=>.144,VoiceStyle.Emotional=>.112,VoiceStyle.Strong=>.054,VoiceStyle.Soft=>.116,_=>.083};
+        if(Morphing)return (int)Round(Cross(Length,AsLow.ReleaseFrames(baseline),AsHigh.ReleaseFrames(baseline)));
+        double time=VoiceMood.For(Style).Tail;
         return Max(baseline,(int)Round(Synth.Rate*Min(time,Body*.225)*Ease(Auto)));
     }
 }

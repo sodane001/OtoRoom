@@ -8,7 +8,7 @@ public sealed record Knob(string Name,int Low,int High,int Initial,string Unit="
 }
 public sealed record EffectInfo(string Key,string Name,string Category,string Description,string Tags,int Mix,Knob A,Knob? B=null);
 
-public sealed class Effect
+public sealed partial class Effect
 {
     public string Kind {get;set;}="room";
     public bool Enabled {get;set;}=true;
@@ -20,8 +20,8 @@ public sealed class Effect
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public VstPatch? External {get;set;}
     [JsonIgnore] public EffectInfo Info=>External is {} ext?new("vst",ext.Name,ext.Format,
         ext.Format+"　"+ext.Vendor,"外部エフェクト",100,new("適用量",0,100,100," %")):Effects.ByKey[Kind];
-    public Effect Copy(){var fx=(Effect)MemberwiseClone();fx.External=External?.Copy();return fx;}
-    public bool Valid()=>Kind!=null&&Labels is {Length:<=100}&&Mix is >=0 and <=100&&
+    public Effect Copy(){var fx=(Effect)MemberwiseClone();fx.External=External?.Copy();fx.Automation=Automation.CopyLanes();return fx;}
+    public bool Valid()=>this.ValidMotion()&&Kind!=null&&Labels is {Length:<=100}&&Mix is >=0 and <=100&&
         (Kind=="vst"?External?.Valid()==true:External==null&&Effects.ByKey.TryGetValue(Kind,out var spec)&&
         A>=spec.A.Low&&A<=spec.A.High&&(spec.B==null||B>=spec.B.Low&&B<=spec.B.High));
     public static Effect Create(string key,int? mix=null)
@@ -128,7 +128,8 @@ public static class Effects
         new("phone","電話","フィルター","電話越しのような狭い帯域と軽い歪みにします。","通話 ローファイ 声 telephone",100,Percent("歪み",35),Percent("狭さ",40)),
         new("duckverb","ダッキングリバーブ","空間","音が鳴っている間は残響を控え、すき間で響かせます。ボーカルをくっきり保てます。","残響 ボーカル 明瞭 ducking reverb",35,Percent("残響の長さ",60),Percent("ダッキング",70)),
         new("dist","ディストーション","歪み","低域を締めた硬いクリッピングで、ロック向けの鋭い歪みを作ります。","ギター ロック ハード distortion",100,Percent("歪み",55),Percent("明るさ",45)),
-        ..ExpandedEffects.All
+        ..ExpandedEffects.All,
+        ..StudioEffects.All.Select(slot=>slot.Info)
     ];
     public static readonly Dictionary<string,EffectInfo> ByKey=All.ToDictionary(e=>e.Key);
 }
@@ -162,12 +163,17 @@ internal sealed partial class EffectUnit
 
     public void Clear()
     {
-        External?.Reset();Array.Clear(ring);Array.Clear(comb);Array.Clear(stages);dsp?.Clear();
+        updateAt=-1;External?.Reset();Array.Clear(ring);Array.Clear(comb);Array.Clear(stages);dsp?.Clear();
         zL=zR=z2L=z2R=holdL=holdR=level=phase=prevL=prevR=feedL=feedR=0;cursor=0;envelope=1;
     }
     public void Configure(Effect e)
     {
-        a=e.A;b=e.B;wet=e.Mix*.01;
+        initialA=e.A;initialB=e.B;wet=initialWet=e.Mix*.01;updateAt=-1;
+        SetValues(initialA,initialB);
+    }
+    void SetValues(double first,double second)
+    {
+        a=first;b=second;
         dsp?.Configure(a,b);
         switch(kind)
         {
@@ -214,8 +220,8 @@ internal sealed partial class EffectUnit
     }
     public void Process(float[] data,int count,int frame)
     {
-        if(wet==0)return;
-        if(kind=="vst"){External?.ProcessBlock(data,count,frame,wet);return;}
+        if(automationClock==null&&wet==0)return;
+        if(kind=="vst"){External?.ProcessBlock(data,count,frame,initialWet);return;}
         // Avoid denormal tails costing more than the active EQ on silent
         // vocal items. The bound is below -500 dB relative to full scale.
         if(kind is "low" or "high" or "band" or "peak" or "notch"&&
@@ -225,6 +231,7 @@ internal sealed partial class EffectUnit
         }
         for(int i=0;i<count;i+=2)
         {
+            if(automationClock!=null)Movement(automationClock,frame+i/2);
             double l=data[i],r=data[i+1],x=l,y=r;
             if(dsp!=null)dsp.Run(l,r,out x,out y);
             else switch(kind)
@@ -234,6 +241,9 @@ internal sealed partial class EffectUnit
                     int p=(cursor+frames-dt)%frames;
                     int q=kind=="slap"?(cursor+frames-dt-(int)(b*8))%frames:p;
                     double dl=ring[2*p],dr=ring[2*q+1],f=kind=="slap"?0:b*.01;
+                    if(automatedA!=null||kind=="slap"&&automatedB!=null){
+                        double ms=Rate*a/1000;dl=Tap(ms,0);dr=Tap(ms+(kind=="slap"?b*8:0),1);
+                    }
                     // Repeats lose highs and lows, like an analog delay.
                     zL+=(dl-zL)*coefficient;zR+=(dr-zR)*coefficient;
                     z2L+=(zL-z2L)*threshold;z2R+=(zR-z2R)*threshold;

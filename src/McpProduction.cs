@@ -75,8 +75,8 @@ public partial class Studio
         switch(op){
             case "remove":Edit(()=>Song.Materials.Remove(m));break;
             case "rename":string name=a.Str("name");Edit(()=>m.Name=name);break;
-            case "preview":if(m.Audio!=null)Audio.AuditionClip(m.Audio,!testing);else Audio.AuditionScore(m.Parts,m.Bpm,!testing);break;
-            case "place":Require(PlaceMaterial(i,Target(a),a.Int("tick",PositionTick,0,Limit-1)),"Cannot place material here");break;
+            case "preview":if(m.Audio!=null)Audio.AuditionClip(m.Audio,!testing);else Audio.TryMidi(m,!testing);break;
+            case "place":Require(PlaceMaterial(i,Target(a),a.Int("tick",PositionTick,0,Limit-1),a.Flag("useTempo")),"Cannot place material here");break;
         }
     }
     void McpLabels(JsonObject a)
@@ -99,7 +99,7 @@ public partial class Studio
             case "pause":if(Audio.Playing)PlayPause();break;
             case "stop":Stop();break;
             case "silence":Audio.StopPreview();break;
-            case "audition":Audio.Audition(sound,!testing,Song.Bpm);break;
+            case "audition":Audio.Audition(sound,!testing,Song.TempoAt(PositionTick));break;
             case "preview":Audio.Preview(Current,pitch,velocity,!testing,Selected.FirstOrDefault());break;
         }
         Transport();
@@ -107,6 +107,7 @@ public partial class Studio
     void McpSong(string op,JsonObject a)
     {
         if(op=="new"){
+            Require(!Recorder.Pending,"Finish or discard the current recording first");
             Require(FlushVst(),CaptureIssue);Require(saved==revision,"Save the current project first");
             New();return;
         }

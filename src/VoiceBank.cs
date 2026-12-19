@@ -29,7 +29,7 @@ public static class Kana
             parts.Add(m.Value);
         return parts.ToArray();
     }
-    internal static string[] SingingWords(string value,VoiceBank? bank,int pitch)
+    internal static string[] SingingWords(string value,VoiceBank? bank,int pitch,ISet<int>? breaks=null)
     {
         string text=value.Trim();
         if(text.Length==0)return [];
@@ -37,7 +37,8 @@ public static class Kana
         var words=new List<string>();
         // Brackets preserve a multi-character alias (for example [a か]).
         // Otherwise Japanese words are split by mora, including after spaces.
-        foreach(Match m in Regex.Matches(text,@"\[([^\[\]\r\n]+)\]|[^\s,、|。！？!?\[\]]+")){
+        foreach(Match m in Regex.Matches(text,@"\[([^\[\]\r\n]+)\]|([,、|。！？!?\r\n]+)|[^\s,、|。！？!?\[\]]+")){
+            if(m.Groups[2].Success){if(words.Count>0)breaks?.Add(words.Count-1);continue;}
             string word=m.Groups[1].Success?m.Groups[1].Value.Trim():m.Value;
             if(word.Length==0)continue;
             bool kana=word.All(c=>c is >= 'ぁ' and <= 'ゖ' or >= 'ァ' and <= 'ヺ' or 'ー');

@@ -6,6 +6,25 @@ public sealed partial class MusicItem
 {
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public SynthTone? Tone {get;set;}
+    internal bool ToneMoves=>Automation?.Any(l=>l.Enabled&&Motion.Synth.ContainsKey(l.Key))==true;
+    // Use a frozen playhead value for the designer waveform and keyboard.
+    // Regular playback follows the complete curves with MotionPatch.
+    internal SynthTone? ToneAt(int position)
+    {
+        if(!ToneMoves)return Tone;
+        int tick=Clamp(position-From,0,Max(0,End-From));
+        int? Read(string key)=>Automation.Active(key) is {} lane?(int)Round(lane.Value(tick)):null;
+        var tone=Tone??SynthTone.Original;
+        int? cutoff=Read("Cutoff"),res=Read("Resonance"),rate=Read("Rate"),depth=Read("Depth");
+        return tone with{
+            Blend=Read("Blend")??tone.Blend,Spread=Read("Spread")??tone.Spread,Drive=Read("Drive")??tone.Drive,
+            Octave=Read("Octave")??tone.Octave,Fine=Read("Fine")??tone.Fine,Volume=Read("Volume")??tone.Volume,
+            Attack=Read("Attack")??tone.Attack,Decay=Read("Decay")??tone.Decay,
+            Sustain=Read("Sustain")??tone.Sustain,Release=Read("Release")??tone.Release,
+            Cutoff=cutoff??tone.Cutoff,Resonance=res??tone.Resonance,Rate=rate??tone.Rate,Depth=depth??tone.Depth,
+            Filter=tone.Filter==0&&(cutoff??res??rate??depth)!=null?1:tone.Filter
+        };
+    }
 }
 
 // All edit values live on the music item. Factory patches and other items
@@ -100,6 +119,7 @@ sealed class ToneVoice:NoteVoice
         drive=1+tone.Drive*.09;trim=1/Sqrt(drive);
     }
     internal override void Schedule(int start){source?.Schedule(start);layer?.Schedule(start);}
+    internal override void Sync(TempoClock map,int tick){source?.Sync(map,tick);layer?.Sync(map,tick);}
     double Filter(ref Svf state,double value)=>tone.Filter switch{
         1=>state.Low(value),2=>state.High(value),3=>state.Band(value),4=>state.Notch(value),_=>value
     };
@@ -138,10 +158,11 @@ public sealed partial class Synth
     }
     internal void UpdateTone(MusicItem part)
     {
-        var patch=DesignedPatch.For(part);
+        var patch=MotionPatch.Create(part,timebase);
         lock(gate){
             foreach(var track in tracks)if(track.Owner==part)track.Retune(patch);
-            if(previewSound==DesignPreview&&designTarget==part)preview?.Retune(patch);
+            if(previewSound==DesignPreview&&designTarget==part)
+                preview?.Retune(DesignedPatch.For(new MusicItem{Sound=part.Sound,Tone=part.ToneAt((int)Round(timebase.Tick(frame)))}));
         }
     }
     // Short, equal-time crossfade on sustained notes. Only the changed item's

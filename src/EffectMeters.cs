@@ -4,7 +4,7 @@ namespace OtoRoom;
 sealed partial class EffectGraph
 {
     bool Spectrum=>fx.Info.Category=="ピッチ"&&fx.Kind!="microshift"&&fx.Kind!="doubler";
-    bool Transfer=>fx.Kind is "clip" or "fuzz" or "dist" or "drive" or "oct" or "tube" or "fold" or "sinefold" or "diode" or "crush";
+    bool Transfer=>fx.Kind is "clip" or "fuzz" or "dist" or "drive" or "oct" or "tube" or "fold" or "sinefold" or "diode" or "crush" or "transistor" or "rectifier" or "thirdorder" or "magnetic" or "mulaw";
     void Handle(DrawingContext d,double w,double h)
     {
         if(Frequency==null)return;
@@ -40,7 +40,7 @@ sealed partial class EffectGraph
             double height=Clamp(value,0,1)*(h-23);
             double cx=(i+12.5)*pitchWidth;
             string c=i==0?"#F0D283":i<0?"#82C6FC":tint;
-            if(i==0||i==fx.A&&fx.Info.A.Unit==" 半音"||i==fx.B&&fx.Info.B?.Unit==" 半音")d.Rect("#343B43",cx-pitchWidth*.5,0,pitchWidth,h-15);
+            if(i==0||i==CurrentA&&fx.Info.A.Unit==" 半音"||i==CurrentB&&fx.Info.B?.Unit==" 半音")d.Rect("#343B43",cx-pitchWidth*.5,0,pitchWidth,h-15);
             d.Rect(c,cx-pitchWidth*.38,h-15-height,pitchWidth*.76,Max(1,height));
             if(i is -12 or -7 or 0 or 7 or 12)d.Txt(i==0?"A4":i>0?"+"+i:i.ToString(),Clamp(cx-7,1,w-20),h-7,9.5,c);
         }

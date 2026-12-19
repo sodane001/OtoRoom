@@ -74,10 +74,10 @@ internal sealed partial class DeliveryEditor
         header.Put(Label($"{notes.Length} 音",13,Accent,true)).Width=82;
         header.Put(Label(owner.Song.Position(notes[0].Tick)+"   –   "+owner.Song.Position(notes.Max(n=>n.End)),12,Muted),Dock.Right);
         header.Put(Label("選択した歌声",13,Ink,true));
-        var styles=this.Put(new UniformGrid{Columns=7,Height=32,Margin=new(0,6,0,1)});
-        choices=new VocalDelivery?[]{null,VocalDelivery.Soft,VocalDelivery.Natural,VocalDelivery.Strong,VocalDelivery.Whisper,VocalDelivery.Emotional,VocalDelivery.Straight}
+        var styles=this.Put(new UniformGrid{Columns=6,Rows=2,Height=62,Margin=new(0,6,0,1)});
+        choices=new VocalDelivery?[]{null,VocalDelivery.Soft,VocalDelivery.Natural,VocalDelivery.Strong,VocalDelivery.Whisper,VocalDelivery.Emotional,VocalDelivery.Sad,VocalDelivery.Happy,VocalDelivery.Wistful,VocalDelivery.Angry,VocalDelivery.Straight}
             .Select(d=>(d,styles.Put(Btn(Label(d?.Label??"元の歌い方",12,Ink,true),()=>Choose(d),
-                d?.Hint??"元の歌い方と自動調声の強さを保ちます。",double.NaN,30,Edge),margin:1))).ToArray();
+                d?.Description??"元の歌い方と自動調声の強さを保ちます。",double.NaN,30,Edge),margin:1))).ToArray();
         var guide=this.Put(new DockPanel{Height=28,Margin=new(1,3,1,0)});
         var readout=guide.Put(Label("",12,Accent,true),Dock.Right,3);
         readout.MaxWidth=244;
@@ -116,7 +116,7 @@ internal sealed partial class DeliveryEditor
         listen.Put(Btn("▷ 変更前",()=>_=Listen(false),"現在の歌い方を試聴",90,28,Edge),margin:2);
         after=listen.Put(Btn("▷ 変更後",()=>_=Listen(true),"調整した歌い方を試聴",90,28,"#355251"),margin:2);
         stop=listen.Put(Btn("■ 停止",Stop,"試聴または準備を中止",70,28,Edge),margin:2);
-        bool gaps=notes.Zip(notes.Skip(1),(a,b)=>owner.Song.Frame(b.Tick-a.End)).Any(f=>f>Synth.Rate*.75);
+        bool gaps=notes.Zip(notes.Skip(1),(a,b)=>owner.Song.FrameSpan(a.End,b.Tick)).Any(f=>f>Synth.Rate*.75);
         shorten=listen.Put(new CheckBox{Content="無音を短縮",FontSize=12,Foreground=B(Ink),
             Visibility=gaps?Visibility.Visible:Visibility.Collapsed,IsChecked=gaps,VerticalAlignment=VerticalAlignment.Center,
             ToolTip="試聴中だけ、0.75 秒を超える間隔を 0.2 秒に短縮します。音符の位置は変わりません。"},Dock.Right,4);
@@ -169,6 +169,7 @@ internal sealed partial class DeliveryEditor
             info.Text=!Valid?"自動調声は 0 ～ 150%、声量は 20 ～ 150% で指定してください。":
                 lane.Count>0?$"手描きの {lane.Count} 音は下の声量設定より優先します。右ドラッグで個別に解除できます。":
                 changes?selected?.Style switch{
+                    VoiceStyle.Sad or VoiceStyle.Happy or VoiceStyle.Wistful or VoiceStyle.Angry=>selected.Description,
                     VoiceStyle.Whisper=>"母音に息を混ぜます。自動調声の強さで息の量を調整できます。",
                     VoiceStyle.Emotional=>"声を膨らませ、長く伸ばす音にビブラートを添えます。",
                     _=>"適用する前に歌声だけを聴き比べられます。"}:"歌い方を選ぶか、グラフをドラッグして声量を調整してください。";

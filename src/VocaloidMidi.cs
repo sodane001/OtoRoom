@@ -31,8 +31,7 @@ public static class VocaloidMidi
         if(voices.Count==0)throw new InvalidDataException("メロディのノートがありません。");
         var midi=new MidiEventCollection(1,Ppq);
         midi.AddTrack();
-        midi.AddEvent(new TempoEvent((int)Math.Round(60000000.0/song.Bpm),0),0);
-        midi.AddEvent(new TimeSignatureEvent(0,song.Numerator,(int)Math.Log2(song.Denominator),96/song.Denominator,8),0);
+        MidiIO.WriteTime(midi,song,Ppq,origin);
         int track=0;
         foreach(var voice in voices){
             midi.AddTrack();track++;
@@ -107,7 +106,7 @@ public partial class Studio
         var caption=Label(Info());
         void Update(){
             var notes=sources[source].Notes;caption.Text=Info();caption.ToolTip=caption.Text;
-            preview.Text=$"{Song.Bpm} BPM　 {Song.Numerator}/{Song.Denominator} 拍子　 開始 {Position(notes[0].Tick)}　 歌詞あり {notes.Count(n=>!string.IsNullOrWhiteSpace(n.Lyric))} 音";
+            preview.Text=$"{Song.TempoAt(notes[0].Tick)} BPM　 {Song.MeasureAt(notes[0].Tick).Signature} 拍子　 開始 {Position(notes[0].Tick)}　 歌詞あり {notes.Count(n=>!string.IsNullOrWhiteSpace(n.Lyric))} 音";
         }
         var pick=panel.Put(UI.Drop("",()=>MenuOf(sources.Select<(string Label,Note[] Notes),(string,string,Action?)>((s,i)=>(s.Label,source==i?"✓":"",()=>{source=i;Update();})).ToArray())));
         pick.Background=B(Field);pick.HorizontalContentAlignment=HorizontalAlignment.Stretch;

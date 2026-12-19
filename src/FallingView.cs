@@ -20,6 +20,7 @@ public sealed class FallingView:FrameworkElement
         public bool ViewLight=>Item.ViewLight??Layer.ViewLight;
         public bool Drums=>Item.Drums;
         public List<Note> Notes=>Item.Notes;
+        public bool Plays(Note note)=>!Item.Vocal||VocalHarmony.Melody(note);
     }
     public readonly StackPanel Toolbar=Row();
     readonly Button track,lights,range,span,scope;
@@ -27,6 +28,11 @@ public sealed class FallingView:FrameworkElement
     int first,last,clockTick;
     long stamp;
     double playTick;
+    FilmLyrics? lyricStyle;
+    FilmScript? subtitles;
+    internal void SetCaptions(FilmLyrics? style,FilmScript? script){
+        lyricStyle=style;subtitles=script;InvalidateVisual();
+    }
     readonly List<Part> visible=[];
     readonly List<(int pitch,Part t,double since,int velocity)> hits=[];
     readonly List<(Rect rect,Part track)> legend=[];
@@ -35,14 +41,24 @@ public sealed class FallingView:FrameworkElement
     readonly Part?[] held=new Part?[128];
     readonly Dictionary<(string,string),Brush> gradients=[];
     readonly Dictionary<string,Brush> halos=[];
+    readonly Dictionary<(Brush,byte),Brush> lightsAt=[];
     static readonly int[] lengths=[2,4,6,8,12,16,24];
     static readonly string[] ranges=["自動","88 鍵","全音域"];
     static readonly string[] names=["ミント","藤","空","オレンジ","ローズ","若葉","コーラル","紫","水色","ライム","赤","ピンク","シアン","黄緑","黄","白"];
-    public FallingView(Studio studio,Song? copy=null,Preferences? prefs=null)
+    public FallingView(Studio studio,Song? copy=null,Preferences? prefs=null,int? filmTrack=null,int? exportSelection=null)
     {
         s=studio;snapshot=copy;options=prefs;
-        if(copy!=null){focus=copy.Tracks[s.Index];target=focus.Item;single=studio.View.Single;}
         ClipToBounds=true;SnapsToDevicePixels=false;
+        if(copy!=null){
+            // Film workers draw an immutable snapshot. They must not read
+            // the main window or create the interactive toolbar on their STA.
+            int selected=exportSelection??s.Index;
+            focus=copy.Tracks[filmTrack??Math.Min(selected,copy.Tracks.Count-1)];
+            target=focus.Item;single=filmTrack!=null;
+            track=lights=range=span=scope=null!;
+            IsHitTestVisible=false;
+            Refresh();return;
+        }
         Toolbar.Put(Btn(Pair("\uE714","MP4",Accent,12),s.ExportMovie,"ピアノロールビューを音声付きで書き出す"));
         track=Toolbar.Put(UI.Drop("",s.PerformanceTrackMenu,"色や光を変更する楽器"));
         Toolbar.Put(UI.Drop("色  ▾",Palette,"楽器ごとの色と発光を設定"));
@@ -52,7 +68,6 @@ public sealed class FallingView:FrameworkElement
         scope=Toolbar.Put(Btn("",()=>{single=!single;Refresh();},"表示を全トラックまたは選択中のトラックに切り替え"));
         range=Toolbar.Put(UI.Drop("",()=>Choices(ranges,P.ViewRange,i=>Change(()=>P.ViewRange=i)),"鍵盤の表示範囲"));
         span=Toolbar.Put(UI.Drop("",()=>Choices(lengths.Select(n=>$"{n} 拍先まで").ToArray(),Array.IndexOf(lengths,P.ViewBeats),i=>Change(()=>P.ViewBeats=lengths[i])),"表示する長さ（短いほど速く降ります）"));
-        if(copy!=null){Refresh();return;}
         IsVisibleChanged+=(_,_)=>{
             CompositionTarget.Rendering-=Frame;
             if(IsVisible){Sync(s.PositionTick,true);CompositionTarget.Rendering+=Frame;}
@@ -103,20 +118,24 @@ public sealed class FallingView:FrameworkElement
     }
     public void Refresh()
     {
-        if(snapshot==null)TrackLabel(track,s,true);Mark(lights,P.Glow);
-        range.Content=ranges[P.ViewRange]+"  ▾";span.Content=P.ViewBeats+" 拍  ▾";
-        scope.Content=single?"選択のみ":"全トラック";Mark(scope,single);
+        if(snapshot==null){
+            lyricStyle=Project.Visuals?.Lyrics;
+            subtitles=lyricStyle==null?null:new FilmScript(Project,lyricStyle,single?s.Index:null);
+            TrackLabel(track,s,true);Mark(lights,P.Glow);
+            range.Content=ranges[P.ViewRange]+"  ▾";span.Content=P.ViewBeats+" 拍  ▾";
+            scope.Content=single?"選択のみ":"全トラック";Mark(scope,single);
+        }
         visible.Clear();
         bool solo=Project.Tracks.Any(t=>t.Solo);
         foreach(var t in Project.Tracks)
             if(!t.Mute&&t.Volume!=0&&(!solo||t.Solo)&&(!single||t==Current))
-                foreach(var m in t.Items.Where(m=>m.Notes.Count>0&&!m.Mute&&m.Gain>0))visible.Add(new(t,m));
+                foreach(var m in t.Items.Where(m=>m.Notes.Count>0&&!m.Mute&&m.Audible&&(!m.Vocal||m.Notes.Any(VocalHarmony.Melody))))visible.Add(new(t,m));
         if(P.ViewRange==1){first=21;last=108;}
         else if(P.ViewRange==2){first=0;last=127;}
         else
         {
             int lo=54,hi=77;
-            foreach(var t in visible)foreach(var n in t.Notes){lo=Math.Min(lo,n.Pitch);hi=Math.Max(hi,n.Pitch);}
+            foreach(var t in visible)foreach(var n in t.Notes)if(t.Plays(n)){lo=Math.Min(lo,n.Pitch);hi=Math.Max(hi,n.Pitch);}
             first=Math.Max(0,(lo-3)/12*12);last=Math.Min(127,(hi+3)/12*12+11);
         }
         Sync(snapshot==null?s.PositionTick:0,true);
@@ -138,8 +157,8 @@ public sealed class FallingView:FrameworkElement
         if(tick>=s.Song.Duration){playTick=s.Song.Duration;return;}
         if(clockTick!=tick){clockTick=tick;stamp=Stopwatch.GetTimestamp();}
         // Interpolate between audio buffers. The output queue is about two buffers ahead.
-        double speed=Beat*s.Song.Bpm/60.0;
-        double next=tick+speed*(Math.Min(.035,Stopwatch.GetElapsedTime(stamp).TotalSeconds)-.052);
+        double speed=Beat*s.Song.TempoAt(tick)/60.0;
+        double next=s.Song.Clock.Tick(s.Song.Clock.Sample(tick)+Synth.Rate*(Math.Min(.035,Stopwatch.GetElapsedTime(stamp).TotalSeconds)-.052));
         if(next<playTick-speed*.13||next>playTick)playTick=Math.Clamp(next,0,s.Song.Duration);
     }
     static bool Black(int n)=>n%12 is 1 or 3 or 6 or 8 or 10;
@@ -164,6 +183,14 @@ public sealed class FallingView:FrameworkElement
         }
         return brush;
     }
+    Brush Light(Brush ink,byte strength)
+    {
+        if(strength==255)return ink;
+        if(lightsAt.TryGetValue((ink,strength),out var found))return found;
+        if(lightsAt.Count>1024)lightsAt.Clear();
+        var brush=ink.Clone();brush.Opacity*=strength/255d;brush.Freeze();
+        return lightsAt[(ink,strength)]=brush;
+    }
     public Rect? NoteBounds(Note note)
     {
         foreach(var item in bars)if(item.n==note)return item.rect;
@@ -180,7 +207,11 @@ public sealed class FallingView:FrameworkElement
         double head=h>135?25:0;
         int white=Enumerable.Range(first,last-first+1).Count(n=>!Black(n));
         double size=w/white,kh=Math.Min((h-head)*.29,Math.Clamp(size*3.7,44,122)),line=h-kh;
-        double horizon=Project.Pulse*P.ViewBeats,scale=(line-head)/horizon;
+        // The view spans musical beats, including when the next bar changes
+        // the unit of a beat. Approaching notes must never jump at the boundary.
+        var clock=Project.Clock;
+        double horizon=clock.ShiftPulses(playTick,P.ViewBeats),scale=(line-head)/P.ViewBeats;
+        double Y(int at)=>line-scale*(at>=playTick?clock.BeatsBetween(playTick,at):-clock.BeatsBetween(at,playTick));
         int ordinal=0;
         d.DrawRectangle(Gradient("#0D1119","#1C2430"),null,new(0,0,w,line));
         for(int p=first;p<=last;p++)
@@ -192,11 +223,11 @@ public sealed class FallingView:FrameworkElement
         }
         d.PushClip(new RectangleGeometry(new Rect(0,head,w,line-head)));
         var song=Project;
-        for(int at=(int)(playTick/song.Pulse)*song.Pulse;at<=Math.Min(song.Duration,playTick+horizon);at+=song.Pulse)
+        foreach(int at in song.Beats((int)playTick,(int)Math.Min(song.Duration,horizon)))
         {
-            double y=line-(at-playTick)*scale;bool main=at%song.Bar==0;
+            double y=Y(at);bool main=at==song.MeasureAt(at).Start;
             d.Rect(main?"#445569":"#293443",0,y,w,main?1:.7);
-            if(main&&at<song.Duration)d.Txt((at/song.Bar+1).ToString("00"),5,y-10,11,"#8495A8",true,Mono);
+            if(main&&at<song.Duration)d.Txt((song.Clock.BarIndex(at)+1).ToString("00"),5,y-10,11,"#8495A8",true,Mono);
         }
         foreach(var t in visible)
         {
@@ -204,18 +235,18 @@ public sealed class FallingView:FrameworkElement
             foreach(var n in t.Notes)
             {
                 int pitch=n.Pitch;
-                if(pitch<first||pitch>last||n.Tick>playTick+horizon||n.End<=playTick)continue;
+                if(pitch<first||pitch>last||n.Tick>horizon||n.End<=playTick||!t.Plays(n))continue;
                 bool active=n.Tick<=playTick;
                 var (x,width)=keys[pitch];
                 double pad=Math.Min(1.8,width*.09);
-                double a=line-(n.End-playTick)*scale,b=line-(n.Tick-playTick)*scale;
+                double a=Y(n.End),b=Y(n.Tick);
                 double length=Math.Max(3,b-a-1.6);
                 var r=new Rect(x+pad,b-length,width-pad*2,length);
                 bars.Add((r,n,t));
                 if(active)
                 {
                     held[pitch]=t;
-                    hits.Add((pitch,t,(playTick-n.Tick)/Beat*60/song.Bpm,n.Velocity));
+                    hits.Add((pitch,t,(song.Clock.Sample(playTick)-song.Clock.Sample(n.Tick))/Synth.Rate,n.Velocity));
                 }
                 d.DrawRoundedRectangle(Gradient(Alpha(c,active?"EE":"AA"),c),null,r,2,2);
                 d.Rect("#63FFFFFF",r.X+1,r.Top+1,r.Width-2,1);
@@ -252,18 +283,20 @@ public sealed class FallingView:FrameworkElement
             if(!t.ViewLight)continue;
             var (x,width)=keys[p];string c=t.StageTint;
             double center=x+width/2,doubleSize=Math.Clamp(size*1.9,22,66);
-            d.PushOpacity(P.ViewBrightness*.01*(.63+.37*vel/127.0));
-            d.DrawEllipse(Halo(c),null,new(center,line-1),doubleSize,doubleSize*.7);
-            d.DrawEllipse(Halo(c),null,new(center,line-1),doubleSize*1.36,4);
+            byte strength=(byte)Math.Clamp(Math.Round(2.55*P.ViewBrightness*(.63+.37*vel/127.0)),0,255);
+            d.DrawEllipse(Light(Halo(c),strength),null,new(center,line-1),doubleSize,doubleSize*.7);
+            d.DrawEllipse(Light(Halo(c),strength),null,new(center,line-1),doubleSize*1.36,4);
             for(int j=0;j<10;j++)
             {
                 double time=(age*(1+j%4*.07)+j*.112)%1;
                 double offset=Math.Sin((p*31+j)*15)*time*doubleSize*.76;
                 double r=(1-time)*(j%2==0?1.75:1.15);
-                d.DrawEllipse(B(j%3==0?"#FFFAFE":c),null,new(center+offset,line-2-time*doubleSize*1.32),r,r);
+                d.DrawEllipse(Light(B(j%3==0?"#FFFAFE":c),strength),null,new(center+offset,line-2-time*doubleSize*1.32),r,r);
             }
-            d.Pop();
         }
+        if(subtitles!=null)
+            LyricInk.Draw(d,lyricStyle,subtitles.Cue((int)Math.Round(Project.Clock.Sample(playTick))),w,h,
+                line-Math.Min(w,h)*.081,B(Accent));
         if(head>0)
         {
             d.Rect("#191C21",0,0,w,head);

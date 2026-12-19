@@ -101,17 +101,18 @@ struct Message final:IMessage {
     void PLUGIN_API setMessageID(FIDString s) override{id=s?s:"";}
     IAttributeList* PLUGIN_API getAttributes() override{return props;}
 };
-// The roll currently supplies one normalized point per parameter per audio block.
+// A block may carry the two endpoints of an automation ramp.
 struct PointQueue final:IParamValueQueue {
     STATIC_INTERFACE(IParamValueQueue)
-    ParamID id{};double value{};int32 offset{};bool set=false;
+    ParamID id{};double value{},first{};int32 offset{};bool set=false,ramp=false;
     ParamID PLUGIN_API getParameterId() override{return id;}
-    int32 PLUGIN_API getPointCount() override{return set?1:0;}
+    int32 PLUGIN_API getPointCount() override{return set?(ramp?2:1):0;}
     tresult PLUGIN_API getPoint(int32 i,int32& t,ParamValue& v) override{
-        if(i!=0||!set)return kResultFalse;t=offset;v=value;return kResultOk;
+        if(!set||i<0||i>=getPointCount())return kResultFalse;
+        t=ramp&&i==0?0:offset;v=ramp&&i==0?first:value;return kResultOk;
     }
     tresult PLUGIN_API addPoint(int32 t,ParamValue v,int32& i) override{
-        i=0;offset=t;value=room::normal(v);set=true;return kResultOk;
+        i=0;ramp=false;offset=t;value=room::normal(v);set=true;return kResultOk;
     }
 };
 struct Changes final:IParameterChanges {
@@ -124,11 +125,11 @@ struct Changes final:IParameterChanges {
     IParamValueQueue* PLUGIN_API addParameterData(const ParamID& id,int32& index) override{
         for(int i=0;i<count;i++)if(changes[i].id==id){index=i;return &changes[i];}
         if(count>=(int)changes.size())return nullptr;
-        index=count++;auto& q=changes[index];q.id=id;q.set=false;return &q;
+        index=count++;auto& q=changes[index];q.id=id;q.set=false;q.ramp=false;return &q;
     }
     void append(ParamID id,double value){
         if(count>=(int32)changes.size())return;
-        auto& q=changes[count++];q.id=id;q.set=true;q.value=value;q.offset=0;
+        auto& q=changes[count++];q.id=id;q.set=true;q.ramp=false;q.value=value;q.offset=0;
     }
 };
 struct NoteEvents final:IEventList {

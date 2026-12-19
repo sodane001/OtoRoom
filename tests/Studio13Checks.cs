@@ -117,7 +117,7 @@ static class Studio13Checks
 
     static void EffectsAudio()
     {
-        Check(Effects.All.Length>=120&&ExpandedEffects.All.Length==30,"120 effect types available");
+        Check(Effects.All.Length>=120&&ExpandedEffects.All.Length==30,$"{Effects.All.Length} effect types available");
         var fingerprints=new HashSet<int>();
         float[] probe=new float[2*Synth.Rate];
         for(int i=0;i<probe.Length/2;i++){
@@ -136,7 +136,7 @@ static class Studio13Checks
                 foreach(var c in Studio.QuickEffects(effect,bpm))
                     Require(c.Value>=effect.A.Low&&c.Value<=effect.A.High,"invalid shortcut "+fx.Kind);
         }
-        Check(true,"240 distinct preset slots and direct parameter choices fit every declared range");
+        Check(true,$"{Effects.All.Length*2} distinct preset slots and direct parameter choices fit every declared range");
         Check(Studio.QuickEffects(Effects.ByKey["delay"],120).Single(c=>c.Name=="付点8").Value==375&&
             Studio.QuickEffects(Effects.ByKey["pan"],120).Single(c=>c.Name=="1/4").Value==20,"time and rate from BPM use the correct units");
         foreach(var effect in ExpandedEffects.All){
@@ -307,7 +307,7 @@ static class Studio13Checks
             Require(graph.ActualWidth>180&&graph.Frequency!=null&&(graph.Second==null)==(info.B==null),"graph construction "+info.Key);
             if(info.Key is "twovoice" or "windoweq" or "dualtime" or "diode" or "formant")view("FX-"+info.Key);
         }
-        Check(true,"all 120 panels render with their dedicated controls");
+        Check(true,$"all {Effects.All.Length} panels render with their dedicated controls");
         var test=Effect.Create("dualtime");s.Chain.Clear();s.Chain.Add(test);s.ChooseEffect(test,false);view("");
         var pair=EffectPresets.Pair(test.Kind);
         Press(Named(s,pair.Item1.Name));view("");

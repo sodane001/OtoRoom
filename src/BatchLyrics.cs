@@ -2,7 +2,7 @@ namespace OtoRoom;
 
 internal enum LyricScope { Selection, Item, Track }
 internal enum LyricMode { Sequence, Same, Replace }
-internal sealed record LyricAssignment(Note Note,string Value);
+internal sealed record LyricAssignment(Note Note,string Value,bool Break=false);
 internal sealed record LyricBatch(Note[] Notes,List<LyricAssignment> Changes,int Assigned,int Left,string Error);
 
 public partial class Studio
@@ -23,13 +23,14 @@ public partial class Studio
     }
     internal LyricBatch PlanLyrics(LyricScope scope,LyricMode mode,string input,string find="",bool keepRests=true)
     {
-        var notes=VocalTargets(scope).Where(n=>!keepRests||!VoiceCurve.Rest(n)).ToArray();
+        var notes=VocalTargets(scope).Where(n=>!n.GeneratedBreath&&(!keepRests||!VoiceCurve.Rest(n))).ToArray();
         LyricBatch Error(string message)=>new(notes,[],0,0,message);
         if(notes.Length==0)return Error("変更できる歌声ノートがありません。");
         string text=input.Trim();find=find.Trim();
         if(text.Length==0)return Error("歌詞を入力してください。");
         if(mode==LyricMode.Replace&&find=="")return Error("探す歌詞を入力してください。");
-        var words=mode==LyricMode.Sequence?Kana.SingingWords(text,Item.ResolveVoice(),notes[0].Pitch):[text];
+        var breaks=new HashSet<int>();
+        var words=mode==LyricMode.Sequence?Kana.SingingWords(text,Item.ResolveVoice(),notes[0].Pitch,breaks):[text];
         if(words.Length==0||words.Any(w=>w.Length==0||w.Length>128||w.Any(char.IsControl)))
             return Error("1 音の歌詞は改行を含めず、1～128 文字で入力してください。");
         var edits=new List<LyricAssignment>();
@@ -38,7 +39,8 @@ public partial class Studio
             if(mode==LyricMode.Sequence&&count>=words.Length)break;
             if(mode==LyricMode.Replace&&(n.Lyric??"あ")!=find)continue;
             string next=mode==LyricMode.Sequence?words[count]:words[0];
-            if(n.Lyric!=next)edits.Add(new(n,next));
+            bool mark=mode==LyricMode.Sequence?breaks.Contains(count):n.PhraseBreak;
+            if(n.Lyric!=next||mark!=n.PhraseBreak)edits.Add(new(n,next,mark));
             count++;
         }
         return new(notes,edits,count,mode==LyricMode.Sequence?words.Length-count:0,
@@ -49,17 +51,18 @@ public partial class Studio
         if(plan.Error!=""||plan.Changes.Count==0||loading!=null||rendering!=null||VstBusy)return 0;
         var all=VocalTargets(LyricScope.Track).ToHashSet();
         if(plan.Notes.Any(n=>!all.Contains(n)))return 0;
-        var edits=plan.Changes.ToDictionary(p=>p.Note,p=>p.Value);
+        var edits=plan.Changes.ToDictionary(p=>p.Note);
+        void Set(Note from,Note to){to.Lyric=edits[from].Value;to.PhraseBreak=edits[from].Break;}
         if(Audio.PreviewSound==Synth.PhrasePreview)Audio.StopPreview();
         void Apply(){
             Checkpoint();past[^1]=past[^1] with{Selection=SelectionIndices()};
             Selected=plan.Notes.ToHashSet();ItemFocus=false;
-            foreach(var pair in edits)pair.Key.Lyric=pair.Value;
+            foreach(var note in edits.Keys)Set(note,note);
             remaining=[];remainingItem=null;
             Commit();RefreshVocal(true);
             Status($"歌詞を {edits.Count} 音で変更しました。"+(plan.Left==0?"":$"　未割り当て {plan.Left} 音分"));
         }
-        if(edits.Count>=8){if(!await WarmNotes(edits.Keys,(n,copy)=>copy.Lyric=edits[n],Apply))return 0;}
+        if(edits.Count>=8){if(!await WarmNotes(edits.Keys,Set,Apply))return 0;}
         else Apply();
         return edits.Count;
     }
@@ -129,7 +132,7 @@ internal sealed class BatchLyricsView:StackPanel
         MarkSet(target,(int)scope);MarkSet(modes,(int)mode);
         find.Visibility=mode==LyricMode.Replace?Visibility.Visible:Visibility.Collapsed;
         hint.Text=mode switch{
-            LyricMode.Sequence=>"かなを音符順に割り当てます。例　きょうは はれ　｜　[a か] は 1 音。入力のない音は残します。",
+            LyricMode.Sequence=>"かなを音符順に割り当てます。[a か] は 1 音。改行・句読点で抑揚を区切り、自動ブレスの目印を付けます。",
             LyricMode.Same=>"すべての対象に同じ歌詞を入れます。例　ら　｜　R で休符に変更できます。",
             _=>"上に探す歌詞、下に新しい歌詞を入力します。1 音の歌詞全体が一致した場合だけ変更します。"
         };
@@ -139,7 +142,7 @@ internal sealed class BatchLyricsView:StackPanel
             var line=preview.Put(new DockPanel{Height=22});
             line.Put(Label(studio.Song.Position(row.Note.Tick),11.5,Muted,false,Mono),margin:8).Width=106;
             line.Put(Label(row.Note.Lyric??"あ",12)).Width=152;
-            line.Put(Label(row.Value,12,"#FFB7DB",true));
+            line.Put(Label(row.Value+(row.Break?"　、":""),12,"#FFB7DB",true));
         }
         if(Plan.Changes.Count>80)preview.Put(Label("先頭 80 件を表示しています。",11,Muted));
         result.TextWrapping=TextWrapping.Wrap;

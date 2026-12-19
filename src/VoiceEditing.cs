@@ -9,6 +9,7 @@ public partial class Studio
     readonly Button remainingLink=Btn("",()=>{},"残りの歌詞を入力欄に戻します",double.NaN,22);
     MusicItem? remainingItem,previewItem;
     string[] remaining=[];
+    HashSet<int> remainingBreaks=[];
     bool wasPreviewing;
     PianoRoll? previousVoiceView;
     void WatchVoiceTab(PianoRoll target)
@@ -28,7 +29,7 @@ public partial class Studio
     {
         bool solo=song.Tracks.Any(t=>t.Solo);
         foreach(var t in song.Tracks.Where(t=>!t.Mute&&(!solo||t.Solo)&&t.Volume>0))
-            foreach(var m in t.Items.Where(m=>m.Vocal&&!m.Mute&&m.Gain>0&&m.Notes.Count>0))
+            foreach(var m in t.Items.Where(m=>m.Vocal&&!m.Mute&&m.Audible&&m.Notes.Count>0))
                 _=new VocalLine(m,song.Frame,token);
     }
     bool comparing;
@@ -82,6 +83,7 @@ public partial class Studio
         }
     }
     static string StyleName(VoiceStyle style)=>style switch{
+        VoiceStyle.Sad=>"悲しい",VoiceStyle.Happy=>"楽しい",VoiceStyle.Wistful=>"切ない",VoiceStyle.Angry=>"怒り",
         VoiceStyle.Whisper=>"ささやく",VoiceStyle.Emotional=>"感情を込めて",
         VoiceStyle.Soft=>"やわらか",VoiceStyle.Strong=>"はっきり",VoiceStyle.Manual=>"オフ",_=>"自然"
     };
@@ -152,7 +154,9 @@ public partial class Studio
         foreach(var (style,detail) in new[]{
             (VoiceStyle.Natural,"なめらかな音のつながり"),(VoiceStyle.Soft,"やさしい歌い出し"),
             (VoiceStyle.Strong,"くっきりしたアクセント"),(VoiceStyle.Whisper,"息を含んだやさしい声"),
-            (VoiceStyle.Emotional,"声の膨らみと余韻"),(VoiceStyle.Manual,"手動の調整だけを使う")})
+            (VoiceStyle.Emotional,"声の膨らみと余韻"),
+            (VoiceStyle.Sad,"息とともに下がる語尾"),(VoiceStyle.Happy,"弾む歌い出し"),
+            (VoiceStyle.Wistful,"深い揺れと余韻"),(VoiceStyle.Angry,"鋭い声の立ち上がり"),(VoiceStyle.Manual,"手動の調整だけを使う")})
             Option(StyleName(style),detail,Item.VoiceStyle==style,()=>
                 SetVoiceStyle(style,style!=VoiceStyle.Manual&&Item.Expression==0?100:Item.Expression));
         m.Items.Add(new Separator());
@@ -163,6 +167,7 @@ public partial class Studio
             if(Number("自動調声の強さ（%）",amount,0,150) is int n)SetVoiceStyle(current,n);
         });
         m.Items.Add(new Separator());
+        Option("歌唱表現を開く",ShortcutText("expression"),false,()=>OpenExpression());
         Option("手動調声を開く",ShortcutText("tune"),false,OpenTuner);
         Option("歌声だけを試聴",Selected.Count>0?"選択範囲":"全体",false,PlayVoiceSelection);
         var manual=new MenuItem{Header="音符ごとの調整",IsEnabled=Selected.Count!=0};
@@ -179,6 +184,40 @@ public partial class Studio
         Option("原音を選択…","",false,PickAlias);
         if(Audio.VoiceOf(Item)?.Missing.Count>0)Option("原音のない次の音符へ","",false,NextMissing);
         return m;
+    }
+    internal Note[] BreakTargets(bool mark)
+    {
+        var targets=new List<Note>();
+        foreach(var (item,notes) in VoiceGroups()){
+            if(!mark){targets.AddRange(notes.Where(n=>n.PhraseBreak));continue;}
+            // Ctrl selections can contain several disjoint lyric regions.
+            // A rest ends a group. Do not change intervening syllables.
+            var wanted=notes.ToHashSet();
+            Note? pending=null;
+            void Finish(){if(pending is {PhraseBreak:false})targets.Add(pending);pending=null;}
+            foreach(var n in item.Notes.OrderBy(x=>x.Tick)){
+                if(!wanted.Contains(n)||!VocalHarmony.Melody(n)){Finish();continue;}
+                if(pending!=null&&!VoiceCurve.Linked(pending,n,Song.Frame))Finish();
+                pending=n;
+            }
+            Finish();
+        }
+        return targets.ToArray();
+    }
+    internal async void MarkVoiceBreak(bool mark)
+    {
+        if(loading!=null||rendering!=null||VstBusy||Recorder.Active)return;
+        var notes=BreakTargets(mark);
+        if(notes.Length==0){Status(mark?"歌い終わりにする音符を選択してください。":"区切りのある音符を選択してください。");return;}
+        if(Audio.PreviewSound is Synth.PhrasePreview or Synth.ChorusPreview)Audio.StopPreview();
+        void Apply(){
+            Checkpoint();past[^1]=past[^1] with{Selection=SelectionIndices()};
+            foreach(var n in notes)n.PhraseBreak=mark;
+            Commit();RefreshVocal(true);
+            Status($"フレーズの区切りを {notes.Length} か所"+(mark?"に追加しました。":"から外しました。")+"　｜　Ctrl+Z で元に戻す");
+        }
+        if(notes.Length>=8||Current.AllNotes.Skip(40).Any())await WarmNotes(notes,(_,copy)=>copy.PhraseBreak=mark,Apply);
+        else Apply();
     }
     internal (MusicItem Item,Note[] Notes)[] VoiceGroups(bool whole=false)
     {
@@ -219,7 +258,7 @@ public partial class Studio
     void ContinueLyrics(TextBox input)
     {
         if(remainingItem!=Item||remaining.Length==0)return;
-        input.Text=KeepWords(remaining);input.Focus();input.SelectAll();
+        input.Text=string.Join(" ",remaining.Select((word,i)=>KeepWords([word])+(remainingBreaks.Contains(i)?"、":"")));input.Focus();input.SelectAll();
     }
     internal async Task<int> ApplyVocalText(TextBox input,bool advance)
     {

@@ -4,14 +4,14 @@ Set-Location -LiteralPath $PSScriptRoot
 function Confirm-BuildStep {
     if ($LASTEXITCODE -ne 0) { throw "コマンドが終了コード $LASTEXITCODE を返しました。" }
 }
-foreach ($script in Get-ChildItem -LiteralPath 'tests','native' -File -Filter '*.ps1') {
+foreach ($script in Get-ChildItem -LiteralPath 'tests','native','installer' -File -Filter '*.ps1') {
     $errors = $null
     [void][System.Management.Automation.Language.Parser]::ParseFile($script.FullName,[ref]$null,[ref]$errors)
     if ($errors) { throw ($script.Name + ' ' + ($errors.Message -join ' ')) }
 }
 dotnet run --project tests -c Release -- samples
 Confirm-BuildStep
-foreach ($suite in 'extended','mcp','vocaloid7','utau','voice8','project9','roll11','tune11','synth12','studio13','studio14','dock'){
+foreach ($suite in 'extended','mcp','vocaloid7','utau','voice8','project9','roll11','tune11','synth12','studio13','studio14','studio16','dock'){
     dotnet run --project tests -c Release --no-build -- $suite
     Confirm-BuildStep
 }
@@ -38,12 +38,14 @@ foreach ($name in 'RoomTrim','RoomKeys'){
 Copy-Item -LiteralPath build/native/RoomDrive.dll,build/OtoRoom/licenses/VST3.txt -Destination $exampleDir
 Copy-Item -LiteralPath 'native/Examples.txt' -Destination (Join-Path $exampleDir '使い方.txt')
 Copy-Item -LiteralPath README.md -Destination build/OtoRoom/
+Copy-Item -LiteralPath 'installer/ReleaseNotes.md' -Destination 'build/OtoRoom/リリースノート.md'
+& "$PSScriptRoot/installer/WriteGuide.ps1"
 & $Compiler /Q installer\OtoRoom.iss
 Confirm-BuildStep
 $version = (Get-Item build/OtoRoom/OtoRoom.exe).VersionInfo.ProductVersion
 $samples = "OtoRoom-$version-Samples.zip"
 $names = Get-Content -LiteralPath 'checks/Samples/全音色を再生.m3u8' | Where-Object { $_.EndsWith('.wav') }
-$files = @('checks/Samples/全音色を再生.m3u8','checks/Samples/追加シンセを再生.m3u8','checks/Samples/ドラムを再生.m3u8','checks/Samples/音色一覧.txt') + @($names | ForEach-Object {Join-Path 'checks/Samples' $_})
+$files = @('checks/Samples/全音色を再生.m3u8','checks/Samples/追加シンセを再生.m3u8','checks/Samples/ドラムを再生.m3u8','checks/Samples/0.0.16 新楽器を再生.m3u8','checks/Samples/音色一覧.txt') + @($names | ForEach-Object {Join-Path 'checks/Samples' $_})
 Compress-Archive -LiteralPath $files -DestinationPath "dist/$samples" -Force
 $examples = "OtoRoom-$version-VST-Examples.zip"
 $files = @('RoomTrim.vst3','RoomKeys.vst3','RoomDrive.dll','使い方.txt','VST3.txt') | ForEach-Object {Join-Path $exampleDir $_}
@@ -63,7 +65,11 @@ try {
         }
     } finally { $archive.Dispose() }
 } finally { $handle.Dispose() }
-$packages = @("OtoRoom-$version-Setup-x64.exe",$samples,$examples,$source)
+$notes = "OtoRoom-$version-リリースノート.md"
+$guide = "OtoRoom-$version-図解ガイド.html"
+Copy-Item -LiteralPath 'build/OtoRoom/リリースノート.md' -Destination "dist/$notes"
+Copy-Item -LiteralPath 'build/OtoRoom/図解ガイド.html' -Destination "dist/$guide"
+$packages = @("OtoRoom-$version-Setup-x64.exe",$samples,$examples,$source,$notes,$guide)
 foreach ($file in $packages) {
     $hash = (Get-FileHash -LiteralPath "dist/$file" -Algorithm SHA256).Hash
     "$hash  $file" | Set-Content -LiteralPath "dist/$file.sha256" -Encoding utf8NoBOM

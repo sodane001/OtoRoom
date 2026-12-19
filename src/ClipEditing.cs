@@ -110,7 +110,7 @@ public partial class Studio
         cancelBtn.Visibility=busy||rendering!=null?Visibility.Visible:Visibility.Collapsed;
         Workspace.IsEnabled=!busy;
         menusBar.IsEnabled=transportBar.IsEnabled=toolsTab.IsEnabled=!busy;
-        foreach(Window child in OwnedWindows)child.IsEnabled=!busy;
+        foreach(Window child in OwnedWindows)if(child is not ExportWindow)child.IsEnabled=!busy;
     }
     async void ImportAudio(string[] paths,int tick)
     {
@@ -142,7 +142,7 @@ public partial class Studio
     public void AddClips(List<AudioClip> clips)
     {
         if(clips.Count==0)return;
-        if(clips.Count+Song.Tracks.Count>64 || clips.Any(c=>c.Tick<0||c.Tick+Song.Ticks(c.Frames)>Limit))
+        if(clips.Count+Song.Tracks.Count>64 || clips.Any(c=>c.Tick<0||c.Tick>=Limit||Song.ClipEnd(c)>Limit))
             throw new InvalidDataException("追加すると 64 トラックまたは 512 小節を超えます。");
         int first=Song.Tracks.Count;
         Checkpoint();
@@ -160,7 +160,7 @@ public partial class Studio
     void InsertAudioCopy(AudioClip clip,int? position=null)
     {
         int at=position??Song.GridAt(PositionTick,GridTicks);
-        if(at<0||at+Song.Ticks(clip.Frames)>Limit){Status("512 小節を超えます。");return;}
+        if(at<0||at>=Limit||Song.Clock.ClipEnd(at,clip.Frames)>Limit){Status("512 小節を超えます。");return;}
         if(!Song.Sources.Any(a=>a.Key==clip.AssetKey)&&Song.Sources.Sum(a=>a.Cost)+clip.Source.Cost>AudioAsset.MemoryLimit)
         {Status("音声データの容量上限を超えます。");return;}
         var copy=clip.Copy();copy.Tick=at;
@@ -170,7 +170,7 @@ public partial class Studio
     void MoveAudioTo()
     {
         if(ClipSelection is not AudioClip clip)return;
-        if(AskTime(clip.Tick,Song.Ticks(clip.Frames)) is int at){Edit(()=>clip.Tick=at);Seek(at);}
+        if(AskTime(clip.Tick,0,clip.Frames) is int at){Edit(()=>clip.Tick=at);Seek(at);}
     }
     public void SplitAudio()
     {
@@ -178,12 +178,12 @@ public partial class Studio
         int at=PositionTick,cut=Song.Frame(at)-Song.Frame(clip.Tick);
         if(cut<1||cut>=clip.Frames){Status("分割する位置に再生カーソルを合わせてください。");return;}
         Edit(()=>{
-            var right=clip.Copy();right.Tick=at;right.In+=cut;right.Frames-=cut;right.FadeIn=0;
+            var right=clip.Copy();right.TrimMotion(clip.Tick-at);right.Tick=at;right.In+=cut;right.Frames-=cut;right.FadeIn=0;
             clip.Frames=cut;clip.FadeOut=0;
             Current.Clips.Add(right);ClipSelection=right;
         });
     }
-    public ContextMenu ClipMenu()=>MenuOf(("再生位置で分割",ShortcutText("split"),SplitAudio),("位置を指定…","",MoveAudioTo),
+    public ContextMenu ClipMenu()=>MenuOf(("中間点・移動方法",ShortcutText("motion"),()=>OpenMotion()),("再生位置で分割",ShortcutText("split"),SplitAudio),("位置を指定…","",MoveAudioTo),
         ("長さを変更…",ShortcutText("itemLength"),SetItemLength),
         ("複製",ShortcutText("duplicate"),()=>Paste(true)),("コピー",ShortcutText("copy"),()=>CopyNotes()),("削除",ShortcutText("delete"),DeleteNotes),
         ("タグを編集…","",()=>{if(ClipSelection!=null)EditClipTags(ClipSelection);}),

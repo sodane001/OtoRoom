@@ -78,13 +78,13 @@ public partial class Studio
     }
     Action EffectShortcuts(Effect fx,EffectGraph graph,string tint)
     {
-        var info=fx.Info;var choices=QuickEffects(info,Song.Bpm).ToArray();
+        var info=fx.Info;var choices=QuickEffects(info,Song.TempoAt(PositionTick)).ToArray();
         if(choices.Length<2)return ()=>{};
         bool synced=info.A.Name is "間隔" or "断片" or "区間" or "速さ";
         var grid=controlRack.Put(new UniformGrid{Rows=1,Columns=choices.Length,Margin=new(0,3,0,0)});
         var buttons=new List<(Button Btn,int Value)>();
         foreach(var c in choices){
-            string hint=(synced?$"現在の {Song.Bpm} BPM から換算　{c.Name.Replace("三","三連符")}　":"")+info.A.Name+"  "+info.A.Display(c.Value);
+            string hint=(synced?$"現在の {Song.TempoAt(PositionTick)} BPM から換算　{c.Name.Replace("三","三連符")}　":"")+info.A.Name+"  "+info.A.Display(c.Value);
             var btn=grid.Put(Btn(c.Name,()=>{graph.Frequency?.Apply(c.Value);graph.Frequency?.Finish();},hint,double.NaN,22,Field));
             btn.FontSize=11;btn.Padding=new(0);btn.Margin=new(.5,0,.5,0);buttons.Add((btn,c.Value));
         }

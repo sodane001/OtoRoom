@@ -85,6 +85,7 @@ static class CoreChecks
             File.WriteAllLines(Path.Combine(bank,"音色一覧.txt"),["OtoRoom "+UI.Version+"　内蔵音源の試聴サンプル","各 2.5 秒、44.1 kHz、16 bit ステレオ。再生リストで連続して試聴できます。","",..index],new System.Text.UTF8Encoding(true));
             File.WriteAllLines(Path.Combine(bank,"全音色を再生.m3u8"),["#EXTM3U",..tracks.Select(row=>row.Name)]);
             File.WriteAllLines(Path.Combine(bank,"追加シンセを再生.m3u8"),["#EXTM3U",..tracks.Skip(SynthBank.Start).Take(SynthBank.Entries.Length).Select(row=>row.Name)]);
+            File.WriteAllLines(Path.Combine(bank,"0.0.16 新楽器を再生.m3u8"),["#EXTM3U",..tracks.Skip(Patches.EnsembleBank.Start).Select(row=>row.Name)]);
             File.WriteAllLines(Path.Combine(bank,"ドラムを再生.m3u8"),["#EXTM3U",..tracks.Where(row=>row.Info.Kit).Select(row=>row.Name)]);
         }
         Ok(hashes.Count+" distinct audition phrases");

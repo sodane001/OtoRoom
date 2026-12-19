@@ -56,7 +56,7 @@ public partial class Studio
             Require(start+Item.End-Item.From<=Limit,"Out of range");MovePart(dest,start,op=="duplicate");return;
         }
         bool add=op=="add";
-        var m=add?new MusicItem{Tick=start,Span=Math.Min(Limit-start,Bar*Prefs.ItemBars)}:Item;
+        var m=add?new MusicItem{Tick=start,Span=Math.Min(Limit-start,Song.BarSpan(start,Prefs.ItemBars))}:Item;
         int existing=m.End-m.From;
         int length=a.Int("length",existing,0,Limit-start);
         Require(length>0||existing==0,"Length must be positive");
@@ -94,7 +94,7 @@ public partial class Studio
         if(op=="select")return;
         if(op=="delete"){DeleteNotes();return;}
         if(op=="preview"){Audio.AuditionClip(clip,!testing);return;}
-        int at=a.Int("tick",op=="duplicate"?clip.Tick+Song.Ticks(clip.Frames):op=="split"?PositionTick:clip.Tick,0,Limit-1);
+        int at=a.Int("tick",op=="duplicate"?Song.ClipEnd(clip):op=="split"?PositionTick:clip.Tick,0,Limit-1);
         if(op=="split"){
             Require(at>clip.Tick&&Song.Frame(at)-Song.Frame(clip.Tick)<clip.Frames,"Split must fall inside audio");
             Seek(at);SplitAudio();return;
@@ -102,7 +102,7 @@ public partial class Studio
         int dest=a.Id("toTrack",Song.Tracks.Count,Index);
         var c=op=="duplicate"?clip.Copy():clip;
         int offset=a.Int("in",c.In,0,c.Source.Frames-1),size=a.Int("frames",c.Frames,1,c.Source.Frames-offset);
-        Require(at+Song.Ticks(size)<=Limit,"Audio exceeds song limit");
+        Require(Song.Clock.ClipEnd(at,size)<=Limit,"Audio exceeds song limit");
         int gain=a.Int("gain",c.Gain,0,200),pan=a.Int("pan",c.Pan,-100,100),fadeIn=a.Int("fadeIn",c.FadeIn,0,10000),fadeOut=a.Int("fadeOut",c.FadeOut,0,10000);
         string name=a.Str("name",c.Name),tags=a.Str("tags",c.Tags,100);
         Edit(()=>{
@@ -121,7 +121,7 @@ public partial class Studio
         n.Velocity=a.Int("velocity",n.Velocity,1,127);n.Flat=a.Flag("flat",n.Flat);
         if(a.Flag("resetTuning"))n.ClearTuning();
         if(a.Flag("clearDelivery")){n.Delivery=null;n.LongVowel=false;}
-        n.LongVowel=a.Flag("longVowel",n.LongVowel);
+        n.PhraseBreak=a.Flag("phraseBreak",n.PhraseBreak);n.LongVowel=a.Flag("longVowel",n.LongVowel);
         if(a.ContainsKey("voiceStyle")||a.ContainsKey("expression")||a.ContainsKey("power")){
             var d=n.Delivery??new();
             if(a.ContainsKey("voiceStyle")){

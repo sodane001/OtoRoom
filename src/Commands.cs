@@ -21,15 +21,16 @@ public partial class Studio
     ContextMenu Files()=>MenuOf(("プロジェクトを選択・作成…",ShortcutText("new"),ChooseProject),("開く…",ShortcutText("open"),()=>Browse()),
         ("作業フォルダーを開く","",file!=null?ShowWorkFolder:null),("バックアップ","",Work!=null?BackupMenu:null),("-","",null),
         ("素材を読み込む（MP3・WAV・MIDI）…",ShortcutText("materials"),BrowseMaterials),("歌声シーケンスを読み込む（UST）…",ShortcutText("ustIn"),ImportUst),("MP3・WAV を直接配置…",ShortcutText("import"),BrowseAudio),("VSTエフェクトを読み込む…",ShortcutText("vstImport"),BrowseVst),("VST3フォルダーを読み込む…",ShortcutText("vstFolder"),BrowseVstFolder),("-","",null),("保存",ShortcutText("save"),()=>Save()),("名前を付けて保存…",ShortcutText("saveAs"),()=>Save(true)),
-        ("-","",null),("MIDI を素材に追加…",ShortcutText("midiIn"),BrowseMidiMaterials),("MIDI を曲として開く…","",()=>Browse(true)),("MIDI を書き出す…",ShortcutText("midiOut"),ExportMidi),("音声を書き出す（WAV・MP3）…",ShortcutText("export"),ExportAudio),("ピアノロールビューを MP4 に書き出す…",ShortcutText("video"),ExportMovie),
+        ("-","",null),("MIDI を素材に追加…",ShortcutText("midiIn"),BrowseMidiMaterials),("MIDI を曲として開く…","",()=>Browse(true)),("MIDI を書き出す…",ShortcutText("midiOut"),ExportMidi),("書き出す（WAV・MP3・MP4）…",ShortcutText("export"),ExportAudio),("ピアノロールビューを MP4 に書き出す…",ShortcutText("video"),ExportMovie),("楽曲ビジュアライザーを書き出す…","",()=>ExportVideoSettings(false)),
         ("-","",null),("終了","Alt+F4",Close));
     ContextMenu WindowsMenu()=>MenuOf(("ウィンドウ一覧",ShortcutText("tools"),ShowTools),("すべて表示","",Workspace.ShowAll),("レイアウトを初期化","",()=>Workspace.Restore()),
         ("音域を中央に表示",ShortcutText("center"),Roll.Center),("ズームをリセット","",()=>{Roll.Zoom(0);Timeline.Zoom(0);}));
-    void ChangeBpm(){if(Number("テンポ（BPM）",Song.Bpm,30,300) is int bpm)Tempo(bpm);}
+    void ChangeBpm(){if(Number("テンポ（BPM）",Song.TempoAt(PositionTick),30,300) is int bpm)Tempo(bpm);}
     void BeatPattern()
     {
         if(ClipSelection!=null)SelectAudio(null);
-        int at=Math.Min(PositionTick/Bar*Bar,Limit-Bar);
+        var measure=Song.MeasureAt(Math.Min(PositionTick,Limit-1));
+        int at=measure.Start;
         if(!Current.Drums)
         {
             int drums=Song.Tracks.FindIndex(t=>t.Drums);
@@ -37,10 +38,15 @@ public partial class Studio
         }
         if(!Current.Drums)return;
         Edit(()=>{
-            Selected.Clear();int start=Current.Notes.Count;Song.AddBeat(Current,at,Song.Numerator,Song.Denominator);
+            Selected.Clear();int start=Current.Notes.Count;Song.AddBeat(Current,at,measure.Numerator,measure.Denominator);
+            for(int i=Current.Notes.Count-1;i>=start;i--){
+                var note=Current.Notes[i];
+                if(note.Tick>=measure.End)Current.Notes.RemoveAt(i);
+                else note.Length=Math.Min(note.Length,measure.End-note.Tick);
+            }
             Selected.UnionWith(Current.Notes.Skip(start));
         });
-        Roll.Center();Seek(at+Bar);
+        Roll.Center();Seek(measure.End);
     }
     Window Dialog(string text,FrameworkElement content,int width)
     {
@@ -55,7 +61,7 @@ public partial class Studio
         actions.Put(Btn(Label("決定",13,Dark,true),()=>window.DialogResult=true,null,75,30,Accent),margin:4).IsDefault=true;
         window.Content=panel;return window;
     }
-    string? Prompt(string name,string value,int max)
+    internal string? Prompt(string name,string value,int max)
     {
         var input=new TextBox{Text=value,MaxLength=max,Height=32};
         var dlg=Dialog(name,input,330);

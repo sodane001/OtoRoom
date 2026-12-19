@@ -73,7 +73,10 @@ static class VoiceTuningChecks
         Check(panel.CurrentNote==Current()&&chart.IsVisible&&chart.ActualHeight>80,"dockable chart follows roll selection");
         Check(chart.Begin(chart.Cell(435,43)),"new control point");
         chart.Drag(chart.Cell(502,58),true);
-        var intended=new PitchPoint(500,(int)Math.Round(60-Actual().Cents(Actual().Length*.5)));
+        // Adding a curve puts pitch in manual mode, suppressing the learned deviation.
+        var manualBase=Actual() with{Tune=Actual().Tune with{Pitch=new([new(0,0)])}};
+        var intended=new PitchPoint(500,(int)Math.Round(60-manualBase.TotalCents(Actual().Length*.5)));
+        Check(Math.Abs(panel.DisplayCurve.TotalCents(Actual().Length*.5)-60)<.51,"preview follows pointer under manual pitch precedence");
         Check(chart.Dragging&&Current().Tuning==null&&panel.DisplayCurve.Tune.Pitch.Points.Single()==intended,"live preview and grid snap without a commit");
         chart.End();layout("");
         Check(!chart.Dragging&&Current().Tune.Pitch.Points.Single().At==500&&Math.Abs(Actual().Cents(Actual().Length*.5)-60)<1,"chart agrees with rendered curve");

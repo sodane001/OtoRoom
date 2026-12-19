@@ -38,7 +38,7 @@ public sealed partial class ScoreSurface
     void PaintMeasure(DrawingContext d,StaffBar m)
     {
         double sp=m.Space;
-        int begin=m.Bar*m.Index,end=begin+m.Bar;
+        int begin=m.Start,end=begin+m.Bar;
         var groups=T.Notes.Where(n=>n.Tick<end&&n.End>begin&&m.Accept(n.Pitch))
             .GroupBy(n=>Math.Max(n.Tick,begin)).OrderBy(g=>g.Key);
         var events=new List<Chord>();int until=begin;
@@ -55,7 +55,8 @@ public sealed partial class ScoreSurface
         }
         if(events.Count==0){Rest(d,m,begin,m.Bar,true);return;}
         if(until<end)Rest(d,m,until,end-until);
-        int beat=Song.Denominator==8&&Song.Numerator>=6&&Song.Numerator%3==0?Song.Pulse*3:Math.Max(Song.Pulse,Beat);
+        var meter=Song.MeasureAt(begin);
+        int beat=meter.Denominator==8&&meter.Numerator>=6&&meter.Numerator%3==0?meter.Pulse*3:Math.Max(meter.Pulse,Beat);
         var alterations=new Dictionary<int,int>();
         for(int i=0;i<events.Count;)
         {
@@ -96,7 +97,7 @@ public sealed partial class ScoreSurface
             int step=Step(n,m.Drums),alteration=n.Pitch-Natural(step);
             shift=step-1==last&&!shift;last=step;
             double y=m.Y(step),x=c.X+(shift?(c.Up?1:-1)*1.08*sp:0);
-            var v=Closest(Math.Min(n.End,m.Bar*(m.Index+1))-c.Tick);
+            var v=Closest(Math.Min(n.End,m.Start+m.Bar)-c.Tick);
             string ink=s.Selected.Contains(n)?Blue:Print;
             if(!m.Drums&&edits.GetValueOrDefault(step)!=alteration)
             {
@@ -113,7 +114,7 @@ public sealed partial class ScoreSurface
             heads.Add((n,new Point(x,y),Math.Max(4,sp*.68)));
             if(v.Dot)d.DrawEllipse(B(ink),null,new(x+sp*.97,y-((step-m.BottomStep)%2==0?sp*.5:0)),sp*.16,sp*.16);
             double dir=c.Up?1:-1;
-            if(n.End>(m.Index+1)*m.Bar)Tie(d,x+sp*.58,m.Bounds.Right-.22*sp,y+dir*.55*sp,sp*dir,ink);
+            if(n.End>m.Start+m.Bar)Tie(d,x+sp*.58,m.Bounds.Right-.22*sp,y+dir*.55*sp,sp*dir,ink);
             if(n.Tick<c.Tick)Tie(d,m.Bounds.Left+.13*sp,x-sp*.51,y+dir*.55*sp,sp*dir,ink);
         }
     }

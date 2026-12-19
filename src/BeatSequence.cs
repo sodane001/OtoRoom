@@ -93,7 +93,8 @@ internal sealed class BeatSequence
     internal static BeatSequence Read(Song song,MusicItem part)
     {
         var grid=part.BeatGrid is {Valid:true} hint?hint:new BeatLayout(24,50);
-        var result=new BeatSequence(song.Numerator,song.Denominator,grid.Step,grid.Swing);
+        var meter=song.MeasureAt(part.From);
+        var result=new BeatSequence(meter.Numerator,meter.Denominator,grid.Step,grid.Swing);
         int first=part.From;
         foreach(var n in part.Notes.Where(n=>n.Pitch is >=35 and <=81&&n.Tick>=first&&n.Tick<first+result.Bar))
             result.Accent(n.Pitch,result.Nearest(n.Tick-first),n.Velocity);

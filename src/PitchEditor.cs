@@ -21,8 +21,11 @@ internal sealed class PitchEditor(TuningPanel panel):FrameworkElement
     bool moved;
     int minX,maxX;
     VoiceCurve Target=>panel.DisplayCurve;
-    VoiceCurve Baseline=>Target with{Tune=Target.Tune with{Pitch=null}};
-    double BaseAt(int x)=>Baseline.Cents(x*.001*Target.Length);
+    // A hand-drawn pitch disables several automatic ornaments. Measure
+    // corrections against the same curve the renderer uses after commit.
+    static readonly PitchEnvelope Flat=new([new(0,0)]);
+    VoiceCurve Baseline=>Target with{Tune=Target.Tune with{Pitch=Flat}};
+    double BaseAt(int x)=>Baseline.TotalCents(x*.001*Target.Length);
     static string Signed(double c)=>c.ToString("+0;-0;0");
     internal void SetScale(int value)
     {
@@ -32,9 +35,9 @@ internal sealed class PitchEditor(TuningPanel panel):FrameworkElement
     {
         if(panel.CurrentNote==null)return;
         var c=Target;
-        double max=Enumerable.Range(0,81).Max(i=>Abs(c.Cents(c.Length*i/80)));
+        double max=Enumerable.Range(0,81).Max(i=>Abs(c.TotalCents(c.Length*i/80)));
         if(c.Tune.Pitch!=null)
-            max=Max(max,c.Tune.Pitch.Points.Max(p=>Abs(c.Cents(c.Length*p.At/1000))));
+            max=Max(max,c.Tune.Pitch.Points.Max(p=>Abs(c.TotalCents(c.Length*p.At/1000))));
         SetScale(new[]{100,200,400,800,1200,2400}.FirstOrDefault(x=>x>=max,2400));
     }
     void Path(DrawingContext d,VoiceCurve c,string color,double width)
@@ -43,7 +46,7 @@ internal sealed class PitchEditor(TuningPanel panel):FrameworkElement
         using(var ctx=curve.Open()){
             for(int i=0;i<=steps;i++){
                 double u=i/(double)steps;
-                Point pt=Cell(u*1000,c.Cents(u*c.Length));
+                Point pt=Cell(u*1000,c.TotalCents(u*c.Length));
                 if(i==0)ctx.BeginFigure(pt,false,false);else ctx.LineTo(pt,true,false);
             }
         }

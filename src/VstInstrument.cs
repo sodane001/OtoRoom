@@ -45,7 +45,7 @@ internal sealed class VstInstrument
     public void Monitor(float[] work,int frame,int length)
     {
         previous=-1;clockRunning=false;
-        if(!Sequencer||host.Offline||gain<=0)return;
+        if(!Sequencer||host.Offline||gain<=0&&!host.HasMix)return;
         host.ProcessMidi(work,length*2,Math.Clamp(frame-begin,0,Math.Max(0,stop-begin)),gain,block,0,true);
     }
     public void Stop(int frame)
@@ -57,7 +57,7 @@ internal sealed class VstInstrument
     public void Mix(float[] work,int from,int until)
     {
         int start=Math.Max(from,begin),end=Math.Min(until,stop);
-        if(start>=end||gain<=0){Stop(from);return;}
+        if(start>=end||gain<=0&&!host.HasMix){Stop(from);return;}
         int used=0;
         if(previous!=start){
             host.Reset();next=0;

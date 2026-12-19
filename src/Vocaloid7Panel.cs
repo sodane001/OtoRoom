@@ -13,6 +13,7 @@ public partial class Studio
         if(loading!=null||rendering!=null||!IsEnabled)return;
         foreach(var (fx,host) in Audio.Plugins.Sessions){
             if(!Vocaloid7.IsEditor(fx)||host.ReadTransport() is not {} message)continue;
+            if(Recorder?.Active==true)continue;
             if(message.Action==16){
                 if(!dockExternal&&(!vocaloidView.Embedded||!Workspace.IsCurrent("vocaloid")))_=ShowVst(fx);
                 return;

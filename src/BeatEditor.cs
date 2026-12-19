@@ -20,11 +20,12 @@ internal sealed class BeatEditor:DockPanel
     int lastTime=-1,tempo;
     bool playing=>s.Audio.PreviewSound==Synth.BeatPreview;
     bool canRead=>s.ClipSelection==null&&s.Item.Drums&&s.Item.Notes.Count>0;
+    Measure Meter=>s.Song.MeasureAt(At);
     int At=>Destination==BeatDestination.Replace?s.Item.From:snap?s.Song.GridAt(s.PositionTick,s.GridTicks):s.PositionTick;
     internal BeatEditor(Studio studio,bool silent)
     {
         s=studio;testing=silent;
-        Pattern=BeatSequence.Preset(0,s.Song.Numerator,s.Song.Denominator);
+        Pattern=BeatSequence.Preset(0,Meter.Numerator,Meter.Denominator);
         Background=B(Bg);
         toolbar=Row();
         Button Drop(int width,Func<ContextMenu> choices,string tip){
@@ -98,7 +99,7 @@ internal sealed class BeatEditor:DockPanel
         Array.IndexOf(BeatSequence.Presets,PresetName),ChoosePreset);
     internal void ChoosePreset(int id)
     {
-        Remember();Pattern=BeatSequence.Preset(id,s.Song.Numerator,s.Song.Denominator);PresetName=BeatSequence.Presets[id];Changed();
+        Remember();Pattern=BeatSequence.Preset(id,Meter.Numerator,Meter.Denominator);PresetName=BeatSequence.Presets[id];Changed();
     }
     ContextMenu DestinationMenu()=>MenuOf(
         ("現在のトラックに追加",Destination==BeatDestination.Current?"✓":"",()=>DestinationTo(BeatDestination.Current)),
@@ -117,7 +118,7 @@ internal sealed class BeatEditor:DockPanel
         var copy=BeatSequence.Read(song,s.Item);
         if(copy.Count==0){s.Status("最初の 1 小節に読み込める打楽器がありません。");return;}
         Remember();Pattern=copy;PresetName="読込　"+s.Item.Title;Kit=s.Item.Sound;
-        Bars=Math.Clamp((s.Item.End-s.Item.From+song.Bar-1)/song.Bar,1,32);
+        Bars=Math.Clamp((int)Math.Ceiling(song.BarCount(s.Item.From,s.Item.End)),1,32);
         Destination=BeatDestination.Current;Changed();
         s.Status("最初の 1 小節を読み込みました。元のアイテムはそのまま残ります。");
     }
@@ -129,7 +130,7 @@ internal sealed class BeatEditor:DockPanel
     internal void ResetGrid()
     {
         Kit=11;Bars=1;Destination=BeatDestination.Current;
-        past.Clear();future.Clear();PresetName=BeatSequence.Presets[0];Pattern=BeatSequence.Preset(0,s.Song.Numerator,s.Song.Denominator);
+        past.Clear();future.Clear();PresetName=BeatSequence.Presets[0];Pattern=BeatSequence.Preset(0,Meter.Numerator,Meter.Denominator);
         viewport.ScrollToHome();Sync();
     }
     internal void Remember()
@@ -158,7 +159,7 @@ internal sealed class BeatEditor:DockPanel
     }
     void Start(bool update)
     {
-        try{s.Audio.ListenBeat(Pattern,Kit,s.Song.Bpm,!testing,update);}
+        try{s.Audio.ListenBeat(Pattern,Kit,s.Song.TempoAt(At),!testing,update);}
         catch(Exception ex){s.Status("試聴できません　"+ex.Message);}
     }
     internal void Listen()
@@ -183,7 +184,10 @@ internal sealed class BeatEditor:DockPanel
             preview.Background=B(t>=0?"#754245":"#355251");
         }
         if(t!=lastTime){lastTime=t;Surface.PlayingTick=t;Surface.InvalidateVisual();}
-        if(IsVisible&&At!=lastAt)ShowInfo();
+        if(IsVisible&&At!=lastAt){
+            if(!s.Audio.Playing&&(Pattern.Numerator!=Meter.Numerator||Pattern.Denominator!=Meter.Denominator||tempo!=s.Song.TempoAt(At)))Sync();
+            else ShowInfo();
+        }
     }
     int lastAt=-1;
     void ShowInfo()
@@ -197,14 +201,14 @@ internal sealed class BeatEditor:DockPanel
     }
     internal void Sync()
     {
-        var song=s.Song;
+        var song=Meter;
         if(Pattern.Numerator!=song.Numerator||Pattern.Denominator!=song.Denominator){
             int id=Array.IndexOf(BeatSequence.Presets,PresetName);
             Pattern=id>=0?BeatSequence.Preset(id,song.Numerator,song.Denominator):Pattern.Regrid(Pattern.Step,Pattern.Swing,song.Numerator,song.Denominator);
             past.Clear();future.Clear();
             if(playing)Start(false);
         }
-        if(tempo!=song.Bpm){tempo=song.Bpm;if(playing)Start(false);}
+        if(tempo!=s.Song.TempoAt(At)){tempo=s.Song.TempoAt(At);if(playing)Start(false);}
         if(!canRead&&Destination==BeatDestination.Replace)Destination=BeatDestination.Current;
         meter.Text=$"{song.Numerator}/{song.Denominator}";
         Caption(kit,Sounds[Kit]);Caption(preset,PresetName);Caption(division,ArpSettings.Label(Pattern.Step));

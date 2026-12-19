@@ -28,16 +28,20 @@ public partial class Studio
             int id=pos++;
             string format=entry.Audio?.Source.Type??"MIDI";
             string details=entry.Audio is {} file?file.Seconds.ToString("0.00")+" 秒　"+file.Tags:
-                entry.Parts.Count+" パート　"+entry.Parts.Sum(m=>m.Notes.Count)+" 音　"+entry.Bpm+" BPM";
+                entry.Parts.Count+" パート　"+entry.Parts.Sum(m=>m.Notes.Count)+" 音　"+entry.Bpm+" BPM"+(entry.Timing?.Changes.Length>0?"　♩+"+entry.Timing.Changes.Length:"");
             if(!query.All(q=>(entry.Name+" "+details+" "+format).Contains(q,StringComparison.OrdinalIgnoreCase)))continue;
             var row=mediaList.Put(new DockPanel{Height=48,Margin=new(4,2,4,1),Background=B("#323539")});
             row.Put(new Border{Width=3,Background=B(entry.Audio==null?"#AC9DE9":Accent)});
             row.Put(UI.Icon("\uE768",()=>{
                 if(entry.Audio!=null)PreviewAudio(entry.Audio);
-                else Audio.AuditionScore(entry.Parts,entry.Bpm,!testing);
+                else Audio.TryMidi(entry,!testing);
             },"試聴・停止",27,12,Accent));
             row.Put(UI.Icon("\uE8BB",()=>Edit(()=>Song.Materials.Remove(entry)),"素材一覧から外す。配置済みのアイテムは残ります",22,10),Dock.Right);
             row.Put(UI.Icon("\uE710",()=>PlaceMaterial(id,Index,Song.GridAt(PositionTick,GridTicks)),"選択したトラックの再生位置に追加",25,14),Dock.Right);
+            if(entry.Timing!=null){
+                var timing=row.Put(UI.Drop("♩ ▾",()=>MidiPlacement(id),"配置時に素材のテンポマップも使うか選べます。"),Dock.Right);
+                timing.Width=38;timing.Padding=new(1);
+            }
             var labels=new StackPanel();labels.Put(Label(entry.Name,12.5,Ink,true));labels.Put(Label(format+"　"+details,11,Muted));
             var grab=row.Put(Btn(labels,()=>Status("タイムラインにドラッグするか、＋ で配置できます。"),"ドラッグしてタイムラインに配置　"+entry.Name,double.NaN,47));
             grab.HorizontalContentAlignment=HorizontalAlignment.Stretch;grab.Cursor=Cursors.SizeAll;
@@ -52,17 +56,26 @@ public partial class Studio
             grab.PreviewMouseLeftButtonUp+=(_,_)=>origin=null;
         }
     }
-    public bool PlaceMaterial(int material,int track,int at)
+    public bool PlaceMaterial(int material,int track,int at,bool useTempo=false)
     {
         if(material<0||material>=Song.Materials.Count||track<0||track>=Song.Tracks.Count||at<0||at>=Limit)return false;
         var entry=Song.Materials[material];
         if(entry.Audio is {} audio){
-            if(at+Song.Ticks(audio.Frames)>Limit){Status("512 小節を超える音声です。");return false;}
+            if(useTempo)return false;
+            if(Song.Clock.ClipEnd(at,audio.Frames)>Limit){Status("512 小節を超える音声です。");return false;}
             var c=audio.Copy();c.Tick=at;
             Edit(()=>{Index=track;Current.Clips.Add(c);Selected.Clear();ClipSelection=c;ItemFocus=false;});
         }else{
-            if(entry.Parts.Count==0||track+(entry.Lanes.Count==0?entry.Parts.Count-1:entry.Lanes.Max())>=64||entry.Parts.Any(m=>m.End>Limit-at)){Status("64 トラックまたは 512 小節を超えます。");return false;}
-            Checkpoint();Index=track;ClipSelection=null;ItemFocus=true;Selected.Clear();
+            Song? candidate=null;
+            if(useTempo){
+                if(Recorder.Active||entry.Timing==null||entry.Parts.Count==0){Status("録音を終了し、テンポ情報を含む MIDI 素材を選択してください。");return false;}
+                try{candidate=entry.Timing.Overlay(Song,entry.Bpm,at,Math.Max(entry.Parts.Max(m=>m.End),entry.Timing.Duration));}
+                catch(InvalidDataException ex){Status(ex.Message);return false;}
+            }
+            if(entry.Parts.Count==0||track+(entry.Lanes.Count==0?entry.Parts.Count-1:entry.Lanes.Max())>=64||entry.Parts.Any(m=>m.End>(candidate?.Limit??Limit)-at)){Status("64 トラックまたは 512 小節を超えます。");return false;}
+            Checkpoint();
+            if(candidate!=null)MaterialTiming.Install(Song,candidate);
+            Index=track;ClipSelection=null;ItemFocus=true;Selected.Clear();
             for(int i=0;i<entry.Parts.Count;i++){
                 var part=entry.Parts[i].Copy();
                 int lane=track+entry.Lane(i);
@@ -72,10 +85,10 @@ public partial class Studio
                 if(part.Span==0){part.Tick=part.From;part.Span=part.End-part.Tick;}
                 PutPart(Song.Tracks[lane],part);
             }
-            Commit();Roll.Center();Roll.Start=at/Bar*Bar;
+            Commit();Roll.Center();Roll.Start=Song.MeasureAt(at).Start;
         }
         Timeline.Reveal();Timeline.Follow(at);Workspace.Activate("arrange");
-        Status(entry.Name+" を配置しました　"+Position(at));return true;
+        Status(entry.Name+(useTempo?" をテンポ・拍子と一緒に配置しました　":" を配置しました　")+Position(at));return true;
     }
     void BrowseMidiMaterials()
     {

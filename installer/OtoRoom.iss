@@ -65,6 +65,7 @@ Name: "{userprograms}\OtoRoom"; Filename: "{app}\OtoRoom.exe"; Check: not IsTest
 Name: "{userdesktop}\OtoRoom"; Filename: "{app}\OtoRoom.exe"; Tasks: desktopicon; Check: not IsTestRun
 
 [Run]
+Filename: "{app}\OtoRoom.exe"; Parameters: "{code:GuideArgs}"; StatusMsg: "チュートリアルをご覧ください。閉じるとセットアップが完了します。"; Flags: skipifsilent; Check: OfferTutorial
 Filename: "{app}\OtoRoom.exe"; Description: "OtoRoom を起動する"; Flags: nowait postinstall skipifsilent
 
 [Code]
@@ -73,6 +74,48 @@ begin
   Result := ExpandConstant('{param:OtoRoomSmoke|0}') = '1';
 end;
 
+
+var
+  PriorRelease: String;
+
+function PriorAt(const Folder: String): String;
+var
+  Old: String;
+begin
+  Result := '';
+  if Folder = '' then Exit;
+  Old := AddBackslash(Folder) + 'OtoRoom.exe';
+  if not FileExists(Old) then Old := AddBackslash(Folder) + 'OtoLoom.exe';
+  if FileExists(Old) then
+    if not GetVersionNumbersString(Old, Result) then Result := '';
+end;
+
+// Capture before [InstallDelete] and [Files]. Test installations must see
+// only the isolated destination, even if a real installation exists.
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Folder: String;
+begin
+  if CurStep <> ssInstall then Exit;
+  PriorRelease := PriorAt(ExpandConstant('{app}'));
+  if (PriorRelease = '') and (not IsTestRun) then
+    if RegQueryStringValue(HKCU,
+        'Software\Microsoft\Windows\CurrentVersion\Uninstall\{CDA24280-DAA5-4606-A659-96B2D5126E90}_is1',
+        'InstallLocation', Folder) then PriorRelease := PriorAt(Folder);
+  if PriorRelease = '' then PriorRelease := 'fresh';
+  if PriorRelease = '{#AppVersion}.0' then PriorRelease := 'same';
+  Log('OtoRoom tutorial source = ' + PriorRelease);
+end;
+
+function GuideArgs(Param: String): String;
+begin
+  Result := '--tutorial-only=' + PriorRelease;
+end;
+
+function OfferTutorial(): Boolean;
+begin
+  Result := (not WizardSilent) and (not IsTestRun) and (PriorRelease <> 'same');
+end;
 
 function LegacyInstall(): Boolean;
 var

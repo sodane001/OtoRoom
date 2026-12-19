@@ -14,11 +14,18 @@ public partial class Studio
         if(name=="otoroom_state")return McpRead(args);
         if(name=="otoroom_catalog")return McpLibrary(args);
         Require(mcpEdit,"Read-only. Enable 読み書き in the MCP 接続 window.");
-        Require(IsEnabled&&rendering==null&&!editingVst&&Mouse.Captured==null,"Finish the current dialog, gesture or export first");
+        Require(IsEnabled&&rendering==null&&!editingVst&&!Recorder.Active&&Mouse.Captured==null,"Finish the current dialog, gesture, recording or export first");
         mcpBusy=true;
         try{
             string op=args.Str("action","set");
             switch(name){
+                case "otoroom_tempo":McpTempo(op,args);break;
+                case "otoroom_motion":McpMotion(op,args);break;
+                case "otoroom_arrange":McpArrange(op,args);break;
+                case "otoroom_sing":return await McpSing(op,args);
+                case "otoroom_mastering":return await McpMaster(op,args,token);
+                case "otoroom_visualizer":SetVisualStyle(McpVisuals(args));break;
+                case "otoroom_shelf":return McpShelf(op,args);
                 case "otoroom_track":McpTrack(op,args);break;
                 case "otoroom_item":McpItem(op,args);break;
                 case "otoroom_audio":McpAudio(op,args);break;
@@ -56,9 +63,16 @@ public partial class Studio
         var clip=a.ContainsKey("clip")?t.Clips[a.Id("clip",t.Clips.Count)]:!a.ContainsKey("track")&&!a.ContainsKey("item")?ClipSelection:null;
         var rack=clip?.Effects??m.Effects;
         switch(a.Str("section","project")){
+            case "tempo":return Page(a,new[]{new TempoChange(0,Song.Bpm,Song.Numerator,Song.Denominator)}.Concat(Song.Changes).Select(p=>
+                new{tick=p.Tick,bar=Song.MeasureAt(p.Tick).Index+1,frame=Song.Frame(p.Tick),bpm=p.Bpm,numerator=p.Numerator,denominator=p.Denominator}));
+            case "motion":return ReadMotion(a,m,clip);
+            case "composition":return new{scale=McpData(Song.Guide),title=Song.Guide.Title,steps=(Song.Progression??[]).Select(p=>
+                new{root=p.Root,chordType=p.Type,octave=p.Octave,inversion=p.Inversion,beats=p.Beats,symbol=p.Symbol}),styles=Progressions.Styles};
+            case "mastering":return McpData(Song.Mastering??new MasterTone(Enabled:false));
+            case "visuals":return McpData(Song.Visuals??new VisualStyle());
             case "project":return new{
                 title,version=UI.Version,folderProject=Work!=null,modified=revision!=saved,revision,bpm=Song.Bpm,bars=Song.Bars,numerator=Song.Numerator,denominator=Song.Denominator,
-                ticksPerQuarter=Beat,barTicks=Bar,duration=Song.Duration,master=Song.Master,playing=Audio.Playing,loop=Audio.Loop,click=Audio.Click,tick=PositionTick,
+                ticksPerQuarter=Beat,barTicks=Bar,tempoMap=Song.Changes,activeBpm=Song.TempoAt(PositionTick),activeMeter=Song.MeasureAt(PositionTick).Signature,duration=Song.Duration,master=Song.Master,playing=Audio.Playing,loop=Audio.Loop,click=Audio.Click,tick=PositionTick,
                 selection=McpSelection(),write=mcpEdit,files=mcpEdit&&mcpFolder!=null,materials=Song.Materials.Count,warning=Audio.VoiceWarning,
                 tracks=Song.Tracks.Select((v,i)=>new{track=i,name=v.Name,tags=v.Tags,color=v.Tint,volume=v.Volume,pan=v.Pan,mute=v.Mute,solo=v.Solo,
                     items=v.Items.Count,clips=v.Clips.Count,notes=v.AllNotes.Count(),instruments=v.Items.Select(x=>x.Instrument).Distinct().Take(48).ToArray()}).ToArray()
@@ -80,12 +94,13 @@ public partial class Studio
             }
             case "items":
                 return Page(a,t.Items.Select((v,i)=>(object)new{item=i,name=v.Name,tags=v.Tags,tick=v.From,length=v.End-v.From,notes=v.Notes.Count,type=v.Vocal?"voice":v.Generator!=null?"plugin":"instrument",
-                        sound=v.Sound,instrument=v.Instrument,singer=v.Singer,voiceStyle=v.VoiceStyle.ToString().ToLowerInvariant(),expression=v.Expression??100,plugin=v.Generator?.External?.Id,enabled=v.Generator?.Enabled,connected=v.Generator!=null&&Audio.Plugins.Get(v.Generator) is {Healthy:true},followSong=v.WholeSong,viewColor=v.ViewColor,light=v.ViewLight??t.ViewLight,drums=v.Drums,
+                        sound=v.Sound,instrument=v.Instrument,singer=v.Singer,voiceStyle=v.VoiceStyle.ToString().ToLowerInvariant(),expression=v.Expression??100,humanize=HumanData(v.Humanize),motion=v.Automation?.Length??0,plugin=v.Generator?.External?.Id,enabled=v.Generator?.Enabled,connected=v.Generator!=null&&Audio.Plugins.Get(v.Generator) is {Healthy:true},followSong=v.WholeSong,viewColor=v.ViewColor,light=v.ViewLight??t.ViewLight,drums=v.Drums,
                         gain=v.Gain,pan=v.Pan,mute=v.Mute,effects=v.Effects.Count})
-                    .Concat(t.Clips.Select((c,i)=>new{clip=i,type="audio",name=c.Name,tags=c.Tags,tick=c.Tick,length=Song.Ticks(c.Frames),frames=c.Frames,@in=c.In,
+                    .Concat(t.Clips.Select((c,i)=>new{clip=i,type="audio",name=c.Name,tags=c.Tags,tick=c.Tick,length=Song.ClipSpan(c),frames=c.Frames,@in=c.In,
                         gain=c.Gain,pan=c.Pan,mute=c.Mute,fadeIn=c.FadeIn,fadeOut=c.FadeOut,seconds=c.Seconds,format=c.Source.Type,sourceFrames=c.Source.Frames,effects=c.Effects.Count})));
             case "notes":return Page(a,m.Notes.Select((n,i)=>new{index=i,tick=n.Tick,pitch=n.Pitch,key=KeyName(n.Pitch,m.Drums),length=n.Length,velocity=n.Velocity,flat=n.Flat,
-                    lyric=n.Lyric,longVowel=n.LongVowel,voiceStyle=n.Delivery?.Style?.ToString().ToLowerInvariant(),expression=n.Delivery?.Strength,power=n.Delivery?.Power,
+                    lyric=n.Lyric,longVowel=n.LongVowel,humanize=HumanData(n.Humanize),autoBreath=n.AutoBreath,phraseBreak=n.PhraseBreak,
+                    emotion=n.Emotion is {} curve?new{low=curve.Low.ToString().ToLowerInvariant(),high=curve.High.ToString().ToLowerInvariant(),points=curve.Handles.Select(McpPointData),phrase=curve.Range is {} region?new{from=region.From,to=region.To,points=curve.Points.Select(McpPointData)}:null}:null,voiceStyle=n.Delivery?.Style?.ToString().ToLowerInvariant(),expression=n.Delivery?.Strength,power=n.Delivery?.Power,
                     detune=n.Detune,vibrato=n.Vibrato,slide=n.Slide,selected=Selected.Contains(n),
                     vibratoStart=n.Tuning?.StartPercent,rateTenths=n.Tuning?.RateTenths,attackMs=n.Tuning?.AttackMs,fall=n.Tuning?.Fall,
                     straight=n.Tune.Straight,noScoop=n.Tune.NoScoop,pitchPoints=n.Tuning?.Pitch?.Points.Select(p=>new{at=p.At,cents=p.Cents})}));
@@ -97,7 +112,7 @@ public partial class Studio
                 host.Refresh();
                 return Page(a,host.Controls.Select(c=>new{parameter=c.Id,name=c.Title,value=c.Value,display=c.Caption,unit=c.Unit,steps=c.Steps,initial=c.Default}));
             }
-            case "materials":return Page(a,Song.Materials.Select((v,i)=>new{material=i,name=v.Name,type=v.Audio?.Source.Type??"MIDI",bpm=v.Audio==null?v.Bpm:0,parts=v.Parts.Count,seconds=v.Audio?.Seconds}));
+            case "materials":return Page(a,Song.Materials.Select((v,i)=>new{material=i,name=v.Name,type=v.Audio?.Source.Type??"MIDI",bpm=v.Audio==null?v.Bpm:0,tempoChanges=v.Timing?.Changes.Length,parts=v.Parts.Count,seconds=v.Audio?.Seconds}));
             case "windows":return new{items=Workspace.All.Select(v=>new{id=v.Id,title=v.Title,visible=Workspace.Visible(v.Id),focusedTab=Workspace.IsCurrent(v.Id),floating=Workspace.Floating(v.Id),enlarged=Workspace.Enlarged(v.Id)}).ToArray(),
                 vocaloid=new{connected=VocaloidReady,embedded=vocaloidView.Embedded,external=dockExternal},
                 timeline=Timeline.Start,roll=Roll.Start,scoreFirst=Score.FirstBar,scoreParts=Score.StaffNames};
@@ -114,7 +129,7 @@ public partial class Studio
             "chords"=>ChordSpec.Kinds.Select((c,i)=>new{chordType=i,name=c.Label,symbol=c.Name,intervals=c.Tones}),
             "arpeggios"=>ArpSettings.Directions.Select((v,i)=>new{order=i,name=v,steps=ArpSettings.Steps}),
             "beats"=>BeatSequence.Presets.Select((name,preset)=>{
-                var sequence=BeatSequence.Preset(preset,Song.Numerator,Song.Denominator);
+                var sequence=BeatSequence.Preset(preset,Song.MeasureAt(PositionTick).Numerator,Song.MeasureAt(PositionTick).Denominator);
                 return new{preset,name,steps=BeatSequence.Steps,step=sequence.Step,swing=sequence.Swing,hits=sequence.Count};
             }),
             "drums"=>DrumNames.Select((name,i)=>new{pitch=35+i,name}),
@@ -124,6 +139,14 @@ public partial class Studio
             "aliases"=>(Item.ResolveVoice()?.Aliases??Array.Empty<string>()).Select(lyric=>new{lyric}),
             "commands"=>Shortcuts.Select(v=>new{id=v.Id,title=v.Title,group=v.Category,gesture=Prefs.Bindings.GetValueOrDefault(v.Id,v.Default)}),
             "presets"=>Library.Presets.Select(k=>new{key=k.Key,count=k.Value.Count}),
+            "motion"=>Motion.Methods.Select((name,i)=>new{method=((MotionKind)i).ToString().ToLowerInvariant(),name}),
+            "scales"=>ScaleGuide.Scales.Select((v,i)=>new{mode=i,name=v.Name,detail=v.Detail,steps=v.Steps}),
+            "progressions"=>Progressions.Templates.Select((v,i)=>new{template=i,name=v.Name,degrees=v.Degrees}),
+            "backing"=>BackingOptions.Styles.Select((v,i)=>new{genre=i,name=v.Name,detail=v.Detail}),
+            "harmony"=>ChorusOptions.Patterns.Select((v,i)=>new{pattern=i,name=v.Name,degrees=v.Intervals}),
+            "mastering"=>MasterPanel.Presets.Select((v,i)=>new{preset=i,name=v.Name,detail=v.Tip,values=McpData(v.Tone)}),
+            "visuals"=>VisualStyle.Modes.Select((v,i)=>new{mode=i,scene=i+1,name=v,palettes=VisualStyle.Palettes.Select(p=>p.Name).ToArray()}),
+            "shelf"=>PresetFiles.List().Select(v=>new{id=v.Id.ToString("N"),kind=v.Kind.ToString().ToLowerInvariant(),name=v.Name,description=v.Description,motion=v.Moves}),
             _=>throw new ArgumentException("Unknown catalog")
         };
         return Page(a,query==""?rows:rows.Where(r=>r.ToString()?.Contains(query,StringComparison.OrdinalIgnoreCase)==true));

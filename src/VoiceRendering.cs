@@ -62,17 +62,18 @@ internal sealed partial class VocalTake
     static extern int AnalyzeVoice([In]float[] pcm,int count,[Out]float[] packed,int capacity,int fft);
     [DllImport(Native,CallingConvention=CallingConvention.Cdecl,ExactSpelling=true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory|DllImportSearchPath.System32)]
-    static extern int RenderExpressiveVoice([In]float[] packed,int sourceCount,int fft,[In]double[] positions,
-        [In]double[] hz,int frames,[Out]float[] pcm,int count,[In]double[]? air);
+    static extern int RenderStyledVoice([In]float[] packed,int sourceCount,int fft,[In]double[] positions,
+        [In]double[] hz,int frames,[Out]float[] pcm,int count,[In]double[]? air,[In]double[]? tract);
 
     static readonly VoiceCache<TakeKey,VocalTake> takes=new(144*1024*1024,t=>4*(t.wave.Length+t.packed.Length));
-    static readonly VoiceCache<RenderKey,(float[] Wave,VocalOnset Onset)> clips=new(72*1024*1024,t=>4*t.Wave.Length);
+    static readonly VoiceCache<RenderKey,(float[] Wave,VocalOnset Onset,VowelPath? Trace)> clips=new(72*1024*1024,t=>4*t.Wave.Length);
     static readonly Dictionary<string,VocalTake> demo=[];
     internal static int Ms(double value)=>(int)Round(value*Rate/1000);
     internal readonly int Pre,Overlap;
     readonly int fixedAt,period,fft,frames,tail;
     readonly float[] wave,packed=[];
     readonly VocalOnset onset;
+    readonly VocalFeatures? features;
     VocalTake(float[] wave,int fixedTime,int pre,int overlap,int period=0)
     {
         this.wave=wave;this.period=period;
@@ -99,6 +100,7 @@ internal sealed partial class VocalTake
         }
         tail=Clamp(end-Min(Ms(45),Max(0,end-fixedAt)/5),fixedAt,wave.Length-1);
         onset=VocalOnset.Measure(packed,fft+3,Pre,fixedAt,tail);
+        features=new(packed,frames,fft,Pre,fixedAt,tail);
     }
     static (float[],int) Analyze(float[] pcm,int size)
     {
@@ -124,18 +126,20 @@ internal sealed partial class VocalTake
         return new(wave,Ms(alias.Fixed),Ms(alias.Pre),Ms(alias.Overlap));
     }
 
-    public static (float[] Wave,VocalOnset Onset) Render(RenderKey key)=>clips.Get(key,()=>{
+    public static (float[] Wave,VocalOnset Onset,VowelPath? Trace) Render(RenderKey key)=>clips.Get(key,()=>{
         var take=key.Take.Generated??takes.Get(key.Take.Analysis,()=>Read(key.Take.Alias!));
-        return (take.Sing(key),take.onset);
+        var audio=take.Sing(key,out var trace);
+        return (audio,take.onset,trace);
     });
 
     internal static int Lead(int pre,int early,bool joined,int count)=>joined?early:Max(early,Min(pre,Min(count/3,Ms(92))));
-    float[] Sing(RenderKey key)
+    float[] Sing(RenderKey key,out VowelPath? trace)
     {
+        trace=null;
         var curve=key.Curve with{Recorded=onset};
-        int total=key.Early+curve.Duration,count=Min(Capacity,total),extra=total-count;
+        int total=key.Early+curve.Duration,count=RenderLength(total,curve),extra=total-count;
         var output=new float[count];
-        if(curve.Breath&&period==0){
+        if(curve.Breath&&period<=0){
             Inhale(output,curve);
             return output;
         }
@@ -148,6 +152,7 @@ internal sealed partial class VocalTake
             int rows=(int)Ceiling(count/Step)+1;
             double[] source=new double[rows],hz=new double[rows];
             var air=curve.HasAir?new double[rows]:null;
+            var tract=curve.HasTract?new double[rows]:null;
             double body=Max(1,total-lead);
             double fixedLength=Max(0,fixedAt-Pre);
             double transition=Min(fixedLength,body*.68);
@@ -159,22 +164,20 @@ internal sealed partial class VocalTake
             double from=key.Take.InitialLead>=0?Max(0,Pre-key.Take.Pre):
                 key.Joined?Max(0,Min(Overlap*.88,Pre-lead*1.35)):0;
             double heldFrom=Min(fixedAt,Max(Pre,tail-Ms(35)));
+            bool held=key.Sustain||key.Take.InitialLead>=0&&curve.OpenVowel;
+            var path=new VowelPath(features!,lead,held?heldFrom:anchor,transition,held?tail:finish,body,Pre,held,key.Early,total);
+            if(features!.Reliable&&curve.Auto>0&&!held){trace=path;curve=curve with{Vowel=path};}
             for(int j=0;j<rows;j++){
                 double age=Age(j*Step,extra),t=age-lead;
-                double position=t<0?from+(Pre-from)*age/lead:
-                    t<transition?Pre+(anchor-Pre)*t/transition:
-                    anchor+(finish-anchor)*Clamp((t-transition)/(body-transition),0,1);
-                // A length mark is one sustained vowel, not a new onset.
-                // Use the voiced body even when the bank only offers CV.
-                if(key.Sustain||key.Take.InitialLead>=0&&curve.OpenVowel)
-                    position=heldFrom+(tail-heldFrom)*Clamp(age/total,0,1);
-                source[j]=position/Step;
+                // Length marks use just the stable voiced body of the take.
+                source[j]=!held&&t<0?features.Consonant(age/lead,from,Pre,lead,curve.Auto)/Step:path.Frame(age);
                 double time=(age-key.Early)/Rate;
                 hz[j]=curve.Hertz(time,key.Joined);
                 if(air!=null)air[j]=curve.Air(time);
+                if(tract!=null)tract[j]=curve.Resonance(time);
             }
-            if(!(key.Outgoing is {} previous&&Bridge(previous,source,hz,output,key.Early,air))&&
-                !Synthesize(packed,frames,source,hz,output,air))
+            if(!(key.Outgoing is {} previous&&Bridge(previous,source,hz,output,key.Early,air,tract))&&
+                !Synthesize(packed,frames,source,hz,output,air,tract))
                 throw new InvalidDataException("歌声を合成できませんでした。");
         }
         // Normalize the source before expression. Otherwise an intentionally
@@ -210,6 +213,8 @@ internal sealed partial class VocalTake
         int begin=Min(output.Length,lead+fixedAt-Pre);
         int anchor=fixedAt+period;
         double phase=fixedAt%period/(double)period;
+        double increment=0,slope=0;int next=begin;
+        double RateAt(int frame)=>curve.Hertz((Age(frame,curve.Duration+early-output.Length)-early)/Rate,false)/Rate;
         for(int i=0;i<output.Length;i++){
             if(i<begin){output[i]=wave[i<lead?i*Pre/lead:Pre+i-lead];continue;}
             double p=anchor-anchor%period+phase*period;
@@ -217,7 +222,11 @@ internal sealed partial class VocalTake
             double signal=wave[index]+(wave[index+1]-wave[index])*(p-index);
             double mix=VoiceCurve.Ease((i-begin)/175.0);
             output[i]=(float)(mix>=1?signal:mix*signal+(1-mix)*wave[fixedAt+i-begin]);
-            phase+=curve.Hertz((Age(i,curve.Duration+early-output.Length)-early)/Rate,false)/Rate;phase-=Floor(phase);
+            if(i==next){
+                next=Min(output.Length,i+16);
+                increment=RateAt(i);slope=(RateAt(next)-increment)/(next-i);
+            }
+            phase+=increment;increment+=slope;phase-=Floor(phase);
         }
     }
 }

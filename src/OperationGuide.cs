@@ -48,7 +48,9 @@ internal sealed class OperationGuide:Window
             ("ドッキング","「ツール」にウィンドウが並んでいます。タブを他のパネルの中央へ重ねてタブ化、端へ置いて分割します。ダブルクリックで分離できます。"),
             ("音声素材","「ファイル」で読み込んだ WAV・MP3・MIDI を音声素材からタイムラインへドラッグして配置できます。"),
             ("エフェクトと VST","「エフェクト」で追加・選択し、専用のノブは「エフェクトパネル」で操作します。VST は「ファイル」で読み込み、「ツール」→「VSTエフェクト」から名前を選びます。"),
-            ("表示","五線譜は全パートの閲覧用です。ピアノロールビューでは落ちてくる音を表示し、動画として保存できます。"))
+            ("表示","五線譜は全パートの閲覧用です。ピアノロールビューでは落ちてくる音を表示し、動画として保存できます。")),
+        .. Lesson.For(15).Select(l=>new Topic(l.Label,"\uE8A7",l.Tool=="roll"?new[]{"beat"}:new[]{l.Tool},
+            (l.Title,l.Start),("試してみる",l.Try),("仕上げ",l.Finish)))
     ];
     readonly Studio studio;
     readonly StackPanel list=new(),body=new();
