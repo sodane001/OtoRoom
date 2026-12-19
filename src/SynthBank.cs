@@ -6,6 +6,7 @@ namespace OtoRoom;
 internal static class SynthBank
 {
     internal const int Start=200;
+    internal static bool Contains(int sound)=>sound>=Start&&sound<Start+Entries.Length;
     internal const string Lead="リード",Bass="ベース",Pluck="プラック",Keys="キー・コード",
         Pad="パッド",Bell="ベル・効果音",Steps="アルペジオ・ゲート";
     internal static readonly string[] Roles=[Lead,Bass,Pluck,Keys,Pad,Bell,Steps];

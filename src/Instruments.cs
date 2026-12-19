@@ -212,7 +212,8 @@ public static class Instruments
         new("PWM パッド",90,"パッド","アナログ 80年代 温かい PWM pad",55,2000,16000),
         new("雨音",122,"効果音","自然 環境音 雨 rain",60,2000,16000),
         new("サイレン",125,"効果音","警報 緊急 上下 siren",72,800,12000),
-        ..SynthBank.Entries.Select(e=>e.Info)
+        ..SynthBank.Entries.Select(e=>e.Info),
+        ..DrumExpansion.All.Select(e=>e.Info)
     ];
 
     // Each entry is a playable, transposed two-second example using its own synthesis path.
@@ -220,7 +221,7 @@ public static class Instruments
     {
         var inst=All[sound];
         var t=new Track{Sound=sound,Name=inst.Name,Volume=87};
-        if(sound>=SynthBank.Start)return SynthBank.Example(t,inst);
+        if(SynthBank.Contains(sound))return SynthBank.Example(t,inst);
         if(inst.Kit)
         {
             Song.AddBeat(t,0,4,4,true);

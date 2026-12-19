@@ -36,6 +36,7 @@ public sealed partial class MusicItem
     public MusicItem Copy(){
         var m=(MusicItem)MemberwiseClone();
         m.ClipboardId=new();
+        if(Crop!=null)m.Crop=Crop with{Hidden=Crop.Hidden.Select(n=>n.Copy()).ToList()};
         m.Notes=Notes.Select(n=>n.Copy()).ToList();
         m.Effects=Effects.Select(f=>f.Copy()).ToList();
         m.Generator=Generator?.Copy();return m;
@@ -53,9 +54,7 @@ public sealed partial class MusicItem
         Gain is >=0 and <=200&&Pan is >=-100 and <=100&&
         (Generator==null||Generator.Valid()&&Generator.External?.Instrument==true&&!Vocal)&&
         Effects is {Count:<=64}&&Effects.All(f=>f!=null&&f.Valid()&&f.External?.Instrument!=true)&&
-        Notes!=null&&Notes.All(n=>n!=null&&n.Pitch is >=0 and <=127&&n.Tick>=0&&n.Tick<duration&&
-            n.Length>0&&n.Length<=duration-n.Tick&&n.Velocity is >0 and <=127&&n.Detune is >=-1200 and <=1200&&
-            n.Vibrato is >=0 and <=200&&n.Slide is >=-1200 and <=1200&&(n.Tuning?.Valid()??true)&&n.Lyric is null or {Length:<=128});
+        (BeatGrid?.Valid??true)&&ValidCrop()&&Notes!=null&&Notes.All(n=>n!=null&&n.ValidFields()&&n.Tick>=0&&n.Tick<duration&&n.Length<=duration-n.Tick);
 }
 
 public sealed partial class Song

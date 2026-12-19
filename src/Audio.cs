@@ -34,12 +34,11 @@ public sealed partial class Synth:ISampleProvider,IDisposable
     public void MonitorEditors(){if(monitorEditors&&output==null)Device();}
     public float Gain=0.8f;
     double samplesPerTick=Rate*60.0/(Beat*112);
-    int frame,end,pulse=Beat,numerator=4;
+    int frame,end,pulse=Beat,numerator=4,tailFrames=Rate*2;
     public int Tick {get{lock(gate)return (int)Math.Round(frame/samplesPerTick);}}
     public int PreviewSound {get{lock(gate)return preview==null?-1:previewSound;}}
     internal const int PhrasePreview=-5;
-    int phraseBase;
-    internal int PhraseTick {get{lock(gate)return preview!=null&&previewSound==PhrasePreview?(int)Math.Round((previewTime+phraseBase)/samplesPerTick):-1;}}
+    internal int PhraseTick {get{lock(gate)return preview!=null&&previewSound==PhrasePreview?(int)Math.Round(preview.TimelineFrame(previewTime)/samplesPerTick):-1;}}
     public bool Audible {get{lock(gate)return Playing||preview!=null;}}
     int Frame(int tick)=>(int)Math.Round(tick*samplesPerTick);
 
@@ -50,11 +49,13 @@ public sealed partial class Synth:ISampleProvider,IDisposable
         readonly VstInstrument? generator;
         public VstInstrument? Generator=>generator;
         public bool IsVocal=>singer!=null;
+        public int TimelineFrame(int frame)=>singer?.TimelineFrame(frame)??frame;
         readonly List<Sounding> active=[];
         readonly (AudioClip Clip,int At,EffectUnit[] Rack)[] clips;
         readonly float[] clipBuffer=new float[Block*2];
         readonly EffectUnit[] effects;
         readonly float left,right,volume;
+        readonly int mediaTail;
         int next;
         public int Index {get;}
         public MusicItem? Owner {get;}
@@ -66,9 +67,9 @@ public sealed partial class Synth:ISampleProvider,IDisposable
                 if(voice.Dsp is {} previous)voice.Dsp=new VoiceBlend(previous is VoiceBlend blend?blend.Current:previous,Start(voice.V));
             }
         }
-        public Channel(int id,Track t,Func<int,int> clock,Func<List<Effect>,EffectUnit[]> makeRack,MusicItem? part=null,bool media=false,VocalLine? vocal=null,VstSession? vst=null,Dictionary<VstSession,VstInstrument>? continuing=null)
+        public Channel(int id,Track t,Func<int,int> clock,Func<List<Effect>,EffectUnit[]> makeRack,MusicItem? part=null,bool media=false,VocalLine? vocal=null,int clipTail=Rate*2,VstSession? vst=null,Dictionary<VstSession,VstInstrument>? continuing=null)
         {
-            Index=id;
+            Index=id;mediaTail=clipTail;
             part??=t.Item;singer=vocal;
             if(vst!=null)generator=continuing?.GetValueOrDefault(vst) is {} prior&&prior.Reuse(part,clock)?prior:new(vst,part,clock);
             double pan=(Math.Clamp(t.Pan+(media?0:part.Pan),-100,100)+100)*Math.PI/400;
@@ -93,12 +94,35 @@ public sealed partial class Synth:ISampleProvider,IDisposable
                 return m.Notes.Select(n=>Make(m.Sound,n,Time(n.Tick-first),Time(n.Length),patch));
             }).OrderBy(v=>v.Start).ToArray();
         }
+        // Keep cymbal tails and open hats across a loop or a live grid edit.
+        public void TakeOver(Channel previous,int position)
+        {
+            active.AddRange(previous.active);
+            while(next<events.Length&&events[next].Start<position)next++;
+        }
+        public void WrapBeat(int frames)
+        {
+            next=0;
+            foreach(var hit in active)hit.V=hit.V with{Start=hit.V.Start-frames,End=hit.V.End-frames};
+        }
+        void CloseHats(in Voice nextHit)
+        {
+            // Preview channels can play more than one patch. Check each
+            // incoming hit, as in the original playback articulation.
+            if(nextHit.Pitch is not (42 or 44)||Patches.All[nextHit.Sound] is not DrumPatch)return;
+            foreach(var hit in active){
+                if(hit.V.Pitch!=46||hit.V.Sound!=nextHit.Sound||hit.V.Start>=nextHit.Start)continue;
+                var dsp=hit.Dsp??=Start(hit.V);
+                dsp.ChokeAge=Math.Min(dsp.ChokeAge,nextHit.Start-hit.V.Start);
+            }
+        }
         public void Seek(int at,bool flush)
         {
             active.Clear();next=0;singer?.Seek(at);if(flush)generator?.Reset();
             while(next<events.Length&&events[next].Start<at)
             {
                 var v=events[next++];
+                CloseHats(v);
                 if(v.End>at)active.Add(new(v));
             }
             if(flush)
@@ -120,9 +144,7 @@ public sealed partial class Synth:ISampleProvider,IDisposable
             while(next<events.Length&&events[next].Start<stop)
             {
                 var v=events[next++];
-                // A closed or pedal hi-hat silences a ringing open hi-hat in the same kit.
-                if(v.Pitch is 42 or 44&&Patches.All[v.Sound] is DrumPatch)
-                    foreach(var o in active)if(o.V.Pitch==46&&o.V.Sound==v.Sound&&o.V.Start<v.Start){o.Dsp??=Start(o.V);o.Dsp.ChokeAge=Math.Min(o.Dsp.ChokeAge,v.Start-o.V.Start);}
+                CloseHats(v);
                 active.Add(new(v));
             }
             if(active.Count>256)active.RemoveRange(0,active.Count-256);
@@ -143,7 +165,7 @@ public sealed partial class Synth:ISampleProvider,IDisposable
             foreach(var (clip,at,rack) in clips)
             {
                 if(at>=stop)break;
-                int finish=at+clip.Frames,tail=rack.Length==0?0:Rate*2;
+                int finish=at+clip.Frames,tail=rack.Length==0?0:mediaTail;
                 if(finish+tail<=position)continue;
                 int first=Math.Max(at,position),n=Math.Max(0,Math.Min(finish,stop)-first);
                 if(rack.Length==0&&clip.Pan==0)
@@ -224,7 +246,7 @@ public sealed partial class Synth:ISampleProvider,IDisposable
                 if(t.Mute||solo&&!t.Solo||t.Volume==0)continue;
                 foreach(var part in t.Items.Where(m=>!m.Mute&&m.Gain>0&&(m.Notes.Count>0||m.Generator!=null)))
                     tracks.Add(new Channel(i,t,Frame,Rack,part,vocal:sung.GetValueOrDefault(part),vst:part.Generator is {Enabled:true} fx?Plugins.Get(fx):null,continuing:continuing));
-                if(t.Clips.Count>0)tracks.Add(new Channel(i,t,Frame,Rack,media:true));
+                if(t.Clips.Count>0)tracks.Add(new Channel(i,t,Frame,Rack,media:true,clipTail:tailFrames));
             }
             monitorEditors=!Plugins.Offline&&tracks.Any(t=>t.Generator is {Sequencer:true});
             foreach(var old in continuing.Values)
@@ -287,7 +309,9 @@ public sealed partial class Synth:ISampleProvider,IDisposable
         if(track.Item.Vocal){
             sample.Item.VoiceStyle=track.Item.VoiceStyle;sample.Item.Expression=track.Item.Expression;
             sample.Item.Singer=track.Item.Singer;sample.Item.SingerName=track.Item.SingerName;sample.Item.ProjectVoice=track.Item.ProjectVoice;
-            var n=sample.Notes[0];n.Lyric=source?.Lyric??"あ";n.Length=Beat;n.Vibrato=source?.Vibrato??0;n.Slide=source?.Slide??0;n.Detune=source?.Detune??0;n.Tuning=source?.Tuning;
+            var n=sample.Notes[0];n.Lyric=source?.Lyric??"あ";n.Length=Beat;n.Vibrato=source?.Vibrato??0;n.Slide=source?.Slide??0;n.Detune=source?.Detune??0;n.Tuning=source?.Tuning;n.Delivery=source?.Delivery;
+            if(source!=null&&(source.LongVowel||VocalPhrasing.Tie(source))&&VoiceOf(track.Item)?.Sustained.TryGetValue(source,out var vowel)==true)
+                n.Lyric=vowel;
         }
         int tempo=!track.Item.Vocal&&track.Item.Generator==null&&SynthBank.Synced(track.Sound)?
             (int)Math.Round(Rate*60.0/(Beat*samplesPerTick)):120;
@@ -300,11 +324,15 @@ public sealed partial class Synth:ISampleProvider,IDisposable
         if(parts.Length==0)return;
         Pause();
         var line=VocalLine.Audition(parts.Select(p=>(VoiceOf(p.Item)??new VocalLine(p.Item,song.Frame),p.Notes)),out int first,out int endFrame);
-        var channel=new Channel(64,new Track{Volume=100},song.Frame,_=>[],parts[0].Item,vocal:line);
+        AuditionPrepared(song,parts[0].Item,line,first,endFrame,live);
+    }
+    internal void AuditionPrepared(Song song,MusicItem part,VocalLine line,int first,int endFrame,bool live)
+    {
+        var channel=new Channel(64,new Track{Volume=100},song.Frame,_=>[],part,vocal:line);
         if(live)Device();
         lock(gate){
             designTarget=null;preview=channel;previewTime=first;previewFrames=endFrame;
-            phraseBase=0;previewSound=PhrasePreview;
+            previewSound=PhrasePreview;
         }
     }
     internal const int BankPreview=-4;
@@ -369,10 +397,11 @@ public sealed partial class Synth:ISampleProvider,IDisposable
             while(offset<until&&(Playing||preview!=null||monitorEditors))
             {
                 int length=Math.Min(Block,(until-offset)/2);
+                if(preview!=null&&previewSound==BeatPreview)length=Math.Min(length,previewFrames-previewTime);
                 if(Playing)
                 {
                     if(Loop&&frame>=end)Reset(0,false);
-                    int stop=end+(Loop?0:Rate*2);
+                    int stop=end+(Loop?0:tailFrames);
                     if(frame>=stop){Playing=false;Reset(0,true);continue;}
                     length=Math.Min(length,stop-frame);
                     foreach(var track in tracks)
@@ -392,9 +421,12 @@ public sealed partial class Synth:ISampleProvider,IDisposable
                 if(preview!=null)
                 {
                     int n=Math.Min(length,previewFrames-previewTime);
-                    preview.Mix(temporary,buffer,offset,previewTime,n,previewSound>=SynthBank.Start||previewSound is HarmonyPreview or DesignPreview?previewFrames:0);
+                    preview.Mix(temporary,buffer,offset,previewTime,n,SynthBank.Contains(previewSound)||previewSound is HarmonyPreview or DesignPreview?previewFrames:0);
                     previewTime+=n;
-                    if(previewTime>=previewFrames){preview=null;designTarget=null;}
+                    if(previewTime>=previewFrames){
+                        if(previewSound==BeatPreview){preview.WrapBeat(previewFrames);previewTime=0;}
+                        else{preview=null;designTarget=null;}
+                    }
                 }
                 for(int i=offset;i<offset+length*2;i++)
                 {
@@ -407,8 +439,9 @@ public sealed partial class Synth:ISampleProvider,IDisposable
             return count;
         }
     }
-    internal void SetupExport(Song song,VstCatalog? catalog,CancellationToken cancel,IReadOnlyDictionary<Effect,VstSession>? editors=null)
+    internal void SetupExport(Song song,VstCatalog? catalog,CancellationToken cancel,IReadOnlyDictionary<Effect,VstSession>? editors=null,int tail=Rate*2)
     {
+        tailFrames=tail;
         Plugins.Offline=true;Plugins.Borrow(editors);
         Plugins.Catalog=catalog??VstCatalog.Read(VstCatalog.Config);
         SetSong(song,cancel);

@@ -46,7 +46,13 @@ public static class Ust
                 controls=System.Text.Json.JsonSerializer.Deserialize<NoteTuning>(payload);
                 if(controls!=null&&!controls.Valid())throw new InvalidDataException("UST の調声データを確認してください。");
             }
-            m.Notes.Add(new(){Tuning=controls,Tick=at,Length=Math.Max(1,Tick(time)-at),Pitch=Math.Clamp(Num("NoteNum",60),0,127),Lyric=lyric,
+            VocalDelivery? direction=null;
+            if(data.TryGetValue("OtoRoomDelivery",out var local)){
+                if(local.Length>512)throw new InvalidDataException("UST の歌い方データが大きすぎます。");
+                direction=System.Text.Json.JsonSerializer.Deserialize<VocalDelivery>(local);
+                if(direction!=null&&!direction.Valid())throw new InvalidDataException("UST の歌い方データを確認してください。");
+            }
+            m.Notes.Add(new(){LongVowel=Num("OtoRoomLongVowel",0)==1,Delivery=direction,Tuning=controls,Tick=at,Length=Math.Max(1,Tick(time)-at),Pitch=Math.Clamp(Num("NoteNum",60),0,127),Lyric=lyric,
                 Velocity=Math.Clamp(Num("Intensity",94),1,127),Vibrato=vib,Detune=Math.Clamp(Num("OtoRoomDetune",0),-1200,1200),
                 Slide=Math.Clamp(Num("OtoRoomSlide",0),-1200,1200)});
         }
@@ -78,6 +84,8 @@ public static class Ust
                 text.AppendLine($"VBR={percent},{period},{n.Vibrato},15,15,0,0,0");
             }
             if(n.Tuning!=null||n.Vibrato!=0)text.AppendLine("OtoRoomTuning="+System.Text.Json.JsonSerializer.Serialize(n.Tuning));
+            if(n.LongVowel)text.AppendLine("OtoRoomLongVowel=1");
+            if(n.Delivery!=null)text.AppendLine("OtoRoomDelivery="+System.Text.Json.JsonSerializer.Serialize(n.Delivery));
             if(n.Detune!=0)text.AppendLine("OtoRoomDetune="+n.Detune);
             if(n.Slide!=0)text.AppendLine("OtoRoomSlide="+n.Slide);
         }

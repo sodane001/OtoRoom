@@ -32,20 +32,25 @@ public partial class Studio
         if(selected.Length==0||loading!=null||rendering!=null||VstBusy)return;
         if(Audio.PreviewSound==Synth.PhrasePreview){Audio.StopPreview();UpdatePhrasePreview();}
         bool prepare=selected.Length>=24;
-        if(prepare&&!await WarmNotes(selected,(_,copy)=>update(copy)))return;
-        Checkpoint();
-        past[^1]=past[^1] with{Selection=SelectionIndices()};
-        foreach(var n in selected)update(n);
-        Commit();
-        if(prepare)Tuner.Refit();
-        Status($"手動調声　｜　歌声 {selected.Length} 音に反映しました。　{ShortcutText("voiceSolo")} で試聴");
+        void Apply(){
+            Checkpoint();
+            past[^1]=past[^1] with{Selection=SelectionIndices()};
+            foreach(var n in selected)update(n);
+            Commit();
+            if(prepare)Tuner.Refit();
+            Status($"手動調声　｜　歌声 {selected.Length} 音に反映しました。　{ShortcutText("voiceSolo")} で試聴");
+        }
+        if(prepare)await WarmNotes(selected,(_,copy)=>update(copy),Apply);
+        else Apply();
     }
     internal VoiceCurve NoteCurve(MusicItem part,Note n)
     {
         if(Audio.VoiceOf(part) is {} line&&line.Curves.TryGetValue(n,out var detail))return detail.Curve;
         var order=part.Notes.OrderBy(x=>x.Tick).ToArray();
         int i=Array.IndexOf(order,n);
-        return VoiceCurve.Create(part,n,i>0?order[i-1]:null,i+1<order.Length?order[i+1]:null,Song.Frame(n.End)-Song.Frame(n.Tick),Song.Frame);
+        order=VocalReading.Resolve(order,Song.Frame);
+        var curve=VoiceCurve.Create(part,i<0?n:order[i],i>0?order[i-1]:null,i+1<order.Length?order[i+1]:null,Song.Frame(n.End)-Song.Frame(n.Tick),Song.Frame);
+        return i<0?curve:curve with{Phrase=VocalPhrasing.Plan(part,order,Song.Frame)[i]};
     }
 }
 

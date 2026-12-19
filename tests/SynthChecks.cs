@@ -17,7 +17,7 @@ static class SynthChecks
     {
         Directory.CreateDirectory(Folder);
         var bank=Instruments.All;
-        Check(bank.Length==256&&Music.Sounds.Length==256&&Patches.All.Length==256&&
+        Check(bank.Length==268&&Music.Sounds.Length==268&&Patches.All.Length==268&&
             bank[199].Name==Music.Sounds[199]&&bank[200].Name=="モーフリード"&&bank[255].Name=="ポンピングパッド",
             "new synth bank follows the original 200 slots");
         Check(bank.Count(i=>i.Category=="シンセ")==77&&bank.Where(i=>i.Category=="シンセ").All(i=>SynthBank.Roles.Contains(i.Role))
@@ -145,7 +145,7 @@ static class SynthChecks
         var input=Find<TextBox>(b).Single();
         var toggle=Command("追加したシンセだけを表示 / 解除");
         int initial=s.Item.Sound,notes=s.Item.Notes.Count,fx=s.Item.Effects.Count;
-        Check(b.Matching("").Count()==256&&b.Matching("追加シンセ").Count()==56&&b.Matching("テンポ同期").Count()==8,"synth catalog and search");
+        Check(b.Matching("").Count()==268&&b.Matching("追加シンセ").Count()==56&&b.Matching("テンポ同期").Count()==8,"synth catalog and search");
         Press(toggle);layout("Synth012/Browser");
         Check(b.Matching("").Count()==56&&b.Matching("8bit").Count()>=2&&b.Matching("グラニュラー").Count()>=4&&b.Matching("fm").Count()>=6,"new-only filter combines with tags");
         var preview=Command("試聴 / 停止　モーフリード");
@@ -167,13 +167,13 @@ static class SynthChecks
         Check(s.Item.Sound==233&&s.Current.Items.Count==before+1,"plus creates a separate item for the synth");
         s.Undo();input.Clear();
         Choose(Menu(b,"SynthMenu").Items.OfType<MenuItem>().Single(m=>m.Header as string=="全音色に戻る"));
-        Check(b.Matching("").Count()==256,"clearing both filters returns all sound categories");
+        Check(b.Matching("").Count()==268,"clearing both filters returns all sound categories");
         var quick=Menu(s,"QuickSounds").Items.OfType<MenuItem>().Single(m=>m.Header as string=="シンセ");
         var roles=quick.Items.OfType<MenuItem>().ToArray();
         Check(roles.Length==7&&roles.Sum(m=>m.Items.Count)==77,"all old and new synths in seven property submenus");
         var last=roles.Last().Items.OfType<MenuItem>().Single(m=>m.Header as string=="ポンピングパッド");
         Choose(last);
-        Check(s.Item.Sound==255,"last sound selectable from properties");
+        Check(s.Item.Sound==255,"last synth selectable from properties");
         s.Audio.StopPreview();s.Undo();s.OpenSounds();Press(toggle);s.Width=1100;s.Height=684;layout("Synth012/Compact");
         Check(toggle.IsVisible&&toggle.ActualWidth>=90,"synth controls at compact studio size");
     }

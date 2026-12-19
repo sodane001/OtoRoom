@@ -163,7 +163,7 @@ internal sealed partial class EffectUnit
     public void Clear()
     {
         External?.Reset();Array.Clear(ring);Array.Clear(comb);Array.Clear(stages);dsp?.Clear();
-        zL=zR=z2L=z2R=holdL=holdR=level=phase=prevL=prevR=0;cursor=0;envelope=1;
+        zL=zR=z2L=z2R=holdL=holdR=level=phase=prevL=prevR=feedL=feedR=0;cursor=0;envelope=1;
     }
     public void Configure(Effect e)
     {
@@ -216,6 +216,13 @@ internal sealed partial class EffectUnit
     {
         if(wet==0)return;
         if(kind=="vst"){External?.ProcessBlock(data,count,frame,wet);return;}
+        // Avoid denormal tails costing more than the active EQ on silent
+        // vocal items. The bound is below -500 dB relative to full scale.
+        if(kind is "low" or "high" or "band" or "peak" or "notch"&&
+            Abs(zL)+Abs(zR)+Abs(z2L)+Abs(z2R)<1e-26){
+            zL=zR=z2L=z2R=0;
+            if(data.AsSpan(0,count).IndexOfAnyExcept(0f)<0)return;
+        }
         for(int i=0;i<count;i+=2)
         {
             double l=data[i],r=data[i+1],x=l,y=r;
@@ -230,9 +237,12 @@ internal sealed partial class EffectUnit
                     // Repeats lose highs and lows, like an analog delay.
                     zL+=(dl-zL)*coefficient;zR+=(dr-zR)*coefficient;
                     z2L+=(zL-z2L)*threshold;z2R+=(zR-z2R)*threshold;
+                    if(dl==0&&dr==0&&Abs(zL)+Abs(zR)+Abs(z2L)+Abs(z2R)<1e-26)
+                        zL=zR=z2L=z2R=0;
                     double fl=zL-z2L,fr=zR-z2R;
-                    ring[2*cursor]=(float)(kind=="ping"?(l+r)*.5+fr*f:l+fl*f);
-                    ring[2*cursor+1]=(float)(kind=="ping"?fl*f:r+fr*f);
+                    double nextL=kind=="ping"?(l+r)*.5+fr*f:l+fl*f,nextR=kind=="ping"?fl*f:r+fr*f;
+                    ring[2*cursor]=Abs(nextL)<1e-30?0:(float)nextL;
+                    ring[2*cursor+1]=Abs(nextR)<1e-30?0:(float)nextR;
                     cursor=(cursor+1)%frames;
                     x=l*.67+dl;y=r*.67+dr;break;
                 case "low":case "high":case "band":case "peak":case "notch":

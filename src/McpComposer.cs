@@ -48,6 +48,18 @@ public partial class Studio
         }
         int tick=a.Int("tick",PositionTick,0,Limit-1);
         if(op=="beat"){
+            if(new[]{"preset","kit","bars","step","swing","separate","advance"}.Any(a.ContainsKey)){
+                int preset=a.Int("preset",a.Flag("fill")?14:0,0,BeatSequence.Presets.Length-1);
+                int kit=a.Int("kit",Item.Drums?Item.Sound:11,0,Sounds.Length-1);
+                int bars=a.Int("bars",1,1,32);
+                var grid=BeatSequence.Preset(preset,Song.Numerator,Song.Denominator);
+                int step=a.Int("step",grid.Step,12,96);
+                Require(BeatSequence.Steps.Contains(step)&&Instruments.All[kit].Kit,"Use a drum sound and a step from catalog/beats");
+                grid=grid.Regrid(step,a.Int("swing",grid.Swing,50,75));
+                var output=a.Flag("separate")?BeatDestination.NewTrack:BeatDestination.Current;
+                Require(PlaceBeat(grid,kit,tick,bars,BeatSequence.Presets[preset],output,a.Flag("advance")),"Cannot place beat at the requested position");
+                return;
+            }
             Require(Current.Drums&&tick+Bar<=Limit,"Choose a drum kit and leave one bar free");
             Edit(()=>{
                 int start=Item.Notes.Count;

@@ -85,7 +85,8 @@ public partial class Studio
                     .Concat(t.Clips.Select((c,i)=>new{clip=i,type="audio",name=c.Name,tags=c.Tags,tick=c.Tick,length=Song.Ticks(c.Frames),frames=c.Frames,@in=c.In,
                         gain=c.Gain,pan=c.Pan,mute=c.Mute,fadeIn=c.FadeIn,fadeOut=c.FadeOut,seconds=c.Seconds,format=c.Source.Type,sourceFrames=c.Source.Frames,effects=c.Effects.Count})));
             case "notes":return Page(a,m.Notes.Select((n,i)=>new{index=i,tick=n.Tick,pitch=n.Pitch,key=KeyName(n.Pitch,m.Drums),length=n.Length,velocity=n.Velocity,flat=n.Flat,
-                    lyric=n.Lyric,detune=n.Detune,vibrato=n.Vibrato,slide=n.Slide,selected=Selected.Contains(n),
+                    lyric=n.Lyric,longVowel=n.LongVowel,voiceStyle=n.Delivery?.Style?.ToString().ToLowerInvariant(),expression=n.Delivery?.Strength,power=n.Delivery?.Power,
+                    detune=n.Detune,vibrato=n.Vibrato,slide=n.Slide,selected=Selected.Contains(n),
                     vibratoStart=n.Tuning?.StartPercent,rateTenths=n.Tuning?.RateTenths,attackMs=n.Tuning?.AttackMs,fall=n.Tuning?.Fall,
                     straight=n.Tune.Straight,noScoop=n.Tune.NoScoop,pitchPoints=n.Tuning?.Pitch?.Points.Select(p=>new{at=p.At,cents=p.Cents})}));
             case "effects":return Page(a,rack.Select(EffectData));
@@ -112,6 +113,10 @@ public partial class Studio
             "sounds"=>Instruments.All.Select((v,i)=>new{sound=i,name=v.Name,category=v.Category,role=v.Role,description=v.Detail,keywords=v.Keywords,drums=v.Kit,tags=Library.Labels.GetValueOrDefault("i."+i),favorite=Library.Stars.Contains("i."+i)}),
             "chords"=>ChordSpec.Kinds.Select((c,i)=>new{chordType=i,name=c.Label,symbol=c.Name,intervals=c.Tones}),
             "arpeggios"=>ArpSettings.Directions.Select((v,i)=>new{order=i,name=v,steps=ArpSettings.Steps}),
+            "beats"=>BeatSequence.Presets.Select((name,preset)=>{
+                var sequence=BeatSequence.Preset(preset,Song.Numerator,Song.Denominator);
+                return new{preset,name,steps=BeatSequence.Steps,step=sequence.Step,swing=sequence.Swing,hits=sequence.Count};
+            }),
             "drums"=>DrumNames.Select((name,i)=>new{pitch=35+i,name}),
             "effects"=>Effects.All.Select(v=>new{key=v.Key,name=v.Name,category=v.Category,description=v.Description,a=v.A,b=v.B,mix=v.Mix,recipes=new[]{EffectPresets.Pair(v.Key).Item1.Name,EffectPresets.Pair(v.Key).Item2.Name},tags=Library.Labels.GetValueOrDefault("f."+v.Key),favorite=Library.Stars.Contains("f."+v.Key)}),
             "vst"=>Catalog.Items.Select(v=>new{id=v.Id,name=v.Name,format=v.Format,vendor=v.Vendor,instrument=v.Instrument}),

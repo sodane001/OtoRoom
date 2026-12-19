@@ -15,10 +15,12 @@ sealed class Hit
     public double Drive,Pan,Length=.6,Gain=1,Crush,Square,Vibrato,VibratoRate=12,Hold;
     // Stereo spread of cymbals and hats, as a pair of overhead microphones hears them.
     public double Width;
+    public double Shell,ShellHz=361,ShellDecay=.08;
     public Hit Copy()=>(Hit)MemberwiseClone();
 }
 
-enum KitStyle{Acoustic,Chip,Dance,LoFi,Taiko,Brush,Latin,Arena,Electro,Studio,Trap,Breaks,Orchestra,Vintage}
+enum KitStyle{Acoustic,Chip,Dance,LoFi,Taiko,Brush,Latin,Arena,Electro,Studio,Trap,Breaks,Orchestra,Vintage,
+    Funk,PowerRock,Metal,Jazz,Soul,Cajon,DeepHouse,Hard,Liquid,Dub,Glitch,Cinema}
 
 sealed class DrumPatch(KitStyle style):SoundPatch
 {
@@ -91,6 +93,7 @@ sealed class DrumVoice:NoteVoice
                     sum+=Sin(Tau*phase3)*h.Tone3*Exp(-t/h.Decay3);
                 }
             }
+            if(h.Shell!=0)sum+=h.Shell*Sin(Tau*h.ShellHz*t)*Exp(-t/h.ShellDecay);
             if(h.Noise!=0)
             {
                 double z=rng.Next();
@@ -150,7 +153,7 @@ sealed class DrumVoice:NoteVoice
     }
 }
 
-static class Kits
+static partial class Kits
 {
     // General MIDI percussion map with an acoustic studio sound as the base.
     static Hit Base(int key)
@@ -216,6 +219,8 @@ static class Kits
         var h=Base(key);
         switch(style)
         {
+            case >=KitStyle.Funk:
+                h=Expanded(style,key,h);break;
             case KitStyle.Studio:
                 if(Kick(key)){h.ToneDecay=.2;h.Click=.8;h.ClickHz=4500;}
                 if(Snare(key)){h.NoiseDecay*=.75;h.ToneDecay=.06;h.F0+=20;}

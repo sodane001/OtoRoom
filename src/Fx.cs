@@ -79,6 +79,8 @@ sealed class Diffuser(int length,double gain)
     public double Run(double x)
     {
         double d=line.Read(length-1),v=x+gain*d;
+        // Long pauses between phrases should not leave denormal feedback.
+        if(Abs(v)<1e-26)v=0;
         line.Write(v);return d-gain*v;
     }
     public void Clear()=>line.Clear();
@@ -115,7 +117,8 @@ sealed class ReverbFx:FxDsp
     readonly double scale,preDelay,density;
     readonly bool shimmer,gated;
     readonly Shifter shiftL=new(),shiftR=new();
-    double damp,lfo,inGain,outGain,gateEnv,gateLevel;int gateHold,gateLength;
+    double damp,lfo,inGain,outGain,gateEnv,gateLevel;
+    int gateHold,gateLength,tailLength,remaining;
     Biquad lowCutL,lowCutR;
     public ReverbFx(double scale,double preDelay,int diffusers,double density,bool shimmer=false,bool gated=false)
     {
@@ -132,6 +135,10 @@ sealed class ReverbFx:FxDsp
         double size=a*.01,bright=b*.01;
         double rt=gated?1.6:scale switch{<.55=>.25+2.3*Pow(size,1.5),<.8=>.45+4.5*Pow(size,1.5),_=>.9+7.5*Pow(size,1.6)};
         if(shimmer)rt=2+8*size;
+        // Bound the work per item during long gaps. Leave over three
+        // 60 dB decay periods plus pre-delay and diffusion before idling.
+        tailLength=(int)Ceiling((3.5*rt+.45)*Rate);
+        if(remaining>0)remaining=Max(remaining,tailLength);
         for(int i=0;i<N;i++)g[i]=Pow(10,-3*len[i]/(rt*Rate))*(shimmer?.985:1);
         double fc=900*Pow(2,bright*4.2);
         damp=1-Exp(-Tau*fc/Rate);
@@ -140,11 +147,16 @@ sealed class ReverbFx:FxDsp
     }
     public override void Run(double l,double r,out double x,out double y)
     {
+        lfo+=Tau*.6/Rate;if(lfo>Tau)lfo-=Tau;
+        if(!shimmer){
+            if(l!=0||r!=0)remaining=tailLength;
+            else if(remaining>0)remaining--;
+            else{x=y=0;return;}
+        }
         pre.Write((l+r)*.5);
         double input=pre.Read((int)(preDelay*Rate));
         double inL=input,inR=input;
         for(int i=0;i<diffL.Length;i++){inL=diffL[i].Run(inL);inR=diffR[i].Run(inR);}
-        lfo+=Tau*.6/Rate;if(lfo>Tau)lfo-=Tau;
         double sum=0;
         for(int i=0;i<N;i++)
         {
@@ -175,7 +187,7 @@ sealed class ReverbFx:FxDsp
     {
         foreach(var line in lines)line.Clear();
         foreach(var d in diffL)d.Clear();foreach(var d in diffR)d.Clear();
-        pre.Clear();shiftL.Clear();shiftR.Clear();Array.Clear(z);lowCutL.Reset();lowCutR.Reset();gateEnv=0;gateHold=0;
+        pre.Clear();shiftL.Clear();shiftR.Clear();Array.Clear(z);lowCutL.Reset();lowCutR.Reset();gateEnv=gateLevel=lfo=0;gateHold=remaining=0;
     }
 }
 
@@ -201,7 +213,7 @@ sealed class SpringFx:FxDsp
         lineL.Write(Tanh(inL)+1e-18);lineR.Write(Tanh(inR)+1e-18);
         x=l+hpL.Run(lpL)*2.6;y=r+hpR.Run(lpR)*2.6;
     }
-    public override void Clear(){Array.Clear(apL);Array.Clear(apR);lineL.Clear();lineR.Clear();lpL=lpR=0;hpL.Reset();hpR.Reset();}
+    public override void Clear(){Array.Clear(apL);Array.Clear(apR);lineL.Clear();lineR.Clear();lpL=lpR=lfo=0;hpL.Reset();hpR.Reset();}
 }
 
 // Early reflections only: a sense of room without a long tail.
@@ -257,7 +269,7 @@ sealed class TapeEchoFx:FxDsp
         lineL.Write(Tanh(l+hpL.Run(lpL.Low(dl))*fb)+1e-18);lineR.Write(Tanh(r+hpR.Run(lpR.Low(dr))*fb)+1e-18);
         x=l+dl*.8;y=r+dr*.8;
     }
-    public override void Clear(){lineL.Clear();lineR.Clear();lpL.Reset();lpR.Reset();hpL.Reset();hpR.Reset();}
+    public override void Clear(){lineL.Clear();lineR.Clear();lpL.Reset();lpR.Reset();hpL.Reset();hpR.Reset();wow=flutter=0;}
 }
 
 sealed class ShelfFx(string kind):FxDsp
@@ -416,7 +428,7 @@ sealed class RotaryFx:FxDsp
         double dl=lo*(1+.25*depth*Sin(drum)),dr=lo*(1+.25*depth*Sin(drum+PI));
         x=dl+hl;y=dr+hr;
     }
-    public override void Clear(){hornL.Clear();hornR.Clear();split.Reset();}
+    public override void Clear(){hornL.Clear();hornR.Clear();split.Reset();horn=drum=0;}
 }
 
 // Three-voice chorus with slow and fast modulation, as in classic string ensembles.
@@ -438,7 +450,7 @@ sealed class EnsembleFx:FxDsp
         }
         x=sl/3*1.8;y=sr/3*1.8;
     }
-    public override void Clear(){lineL.Clear();lineR.Clear();}
+    public override void Clear(){lineL.Clear();lineR.Clear();slow=fast=0;}
 }
 
 sealed class AutoFilterFx:FxDsp

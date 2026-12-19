@@ -41,6 +41,206 @@ double repetition(const double* x,int length,double time,double f0){
     }
     return best;
 }
+// A lost 5 ms F0 estimate in the interior of a vowel can become a long
+// aperiodic burst after stretching. DIO sometimes reports a subharmonic for
+// several frames on the way to that dropout. Test the waveform itself before
+// replacing a run. Two directions let the steady vowel after a plosive guide
+// the attack without filling the preceding unvoiced consonant.
+struct Cycle {
+    double hz=0,quality=0;
+};
+Cycle localCycle(const std::vector<double>& x,double time,double guide){
+    int at=int(std::round(time*Rate)),n=int(x.size());
+    int first=int(std::floor(Rate/guide*.943)),last=int(std::ceil(Rate/guide*1.062));
+    int radius=std::max(545,2*last);
+    if(at-radius<0 || at+radius>=n)return {};
+    auto match=[&](int lag){
+        double xx=0,yy=0,xy=0;
+        for(int j=at-radius;j<at+radius-lag;j+=2){
+            double a=x[j],b=x[j+lag];xx+=a*a;yy+=b*b;xy+=a*b;
+        }
+        return std::min(xx,yy)<.002?0.:2.*xy/(xx+yy);
+    };
+    double high=0;int peak=first;
+    for(int lag=first;lag<=last;lag++){
+        double c=match(lag);
+        if(c>high){high=c;peak=lag;}
+    }
+    if(peak==first || peak==last || high<.80)return {};
+    double a=match(peak-1),b=match(peak+1);
+    double fine=std::clamp(.5*(b-a)/std::max(1.e-10,2*high-a-b),-.5,.5);
+    return {Rate/(peak+fine),high};
+}
+bool longerPattern(const std::vector<double>& x,int at,double fast,int multiple);
+void repairPitchGaps(const std::vector<double>& x,const std::vector<double>& time,
+                     std::vector<double>& f0){
+    int n=int(f0.size());
+    std::vector<Cycle> repair(n);
+    for(int step:{1,-1}){
+        int start=step>0?1:n-2;
+        int streak=0,extension=0;
+        double guide=0;
+        for(int i=start;i>0&&i<n-1;i+=step){
+            double value=f0[i];
+            if(value>0 && (guide<=0 || std::abs(value-guide)<.072*guide)){
+                guide=guide>0?.75*value+.25*guide:value;
+                streak++;extension=0;
+                continue;
+            }
+            if(streak>=3 && guide>=65 && guide<=1000){
+                auto candidate=localCycle(x,time[i],guide);
+                // Long extensions require stronger evidence at every step.
+                // A time limit alone can cut a continuous vowel mid-cycle.
+                if(candidate.quality>=(extension<48?.82:.92)){
+                    double old=value>0?repetition(x.data(),int(x.size()),time[i],value):0;
+                    // Two periods also correlate well with a pitched sample.
+                    // Never halve a credible F0. Prefer the shorter period only
+                    // when the signal reproduces it nearly perfectly.
+                    double ratio=value>0?candidate.hz/value:0;
+                    bool harmonic=ratio>1.85 && ratio<4.15 && std::abs(ratio-std::round(ratio))<.07;
+                    bool shorter=harmonic && candidate.quality>.942 && candidate.quality+.051>=old && !longerPattern(x,int(std::round(time[i]*Rate)),candidate.hz,int(std::round(ratio)));
+                    if(value==0 || shorter || (old<.78 && candidate.quality>old+.09)){
+                        auto prior=repair[i];
+                        // If both neighbours agree on the waveform but one
+                        // counts every second pulse, keep the shorter cycle.
+                        auto fast=candidate.hz>prior.hz?candidate:prior;
+                        auto slow=candidate.hz>prior.hz?prior:candidate;
+                        double multiple=slow.hz>0?fast.hz/slow.hz:0;
+                        if(multiple>1.85 && multiple<4.15 && std::abs(multiple-std::round(multiple))<.07 &&
+                            fast.quality>.94 && fast.quality+.04>=slow.quality)repair[i]=fast;
+                        else if(candidate.quality>prior.quality)repair[i]=candidate;
+                        guide=candidate.hz;extension++;continue;
+                    }
+                }
+            }
+            guide=value;streak=value>0?1:0;extension=0;
+        }
+    }
+    for(int i=1;i<n-1;i++)if(repair[i].hz>0)f0[i]=repair[i].hz;
+}
+// Detect a consistent low component which a faster period would erase.
+// Average cycles before testing so breath and surface noise do not count.
+bool longerPattern(const std::vector<double>& x,int at,double fast,int multiple){
+    constexpr int slices=32,cycles=10;
+    constexpr int maxMultiple=5;
+    const double step=Rate/(fast*slices);
+    int width=slices*multiple;
+    if(width>slices*maxMultiple)return false;
+    double start=at-.5*cycles*width*step;
+    if(x.size()<cycles*width*step+2)return true;
+    start=std::clamp(start,0.,x.size()-cycles*width*step-2);
+    double energy=0;
+    double folded[slices*maxMultiple]={};
+    for(int k=0;k<cycles*width;k++){
+        double pos=start+k*step;
+        int i=int(pos);
+        double v=x[i]+(x[i+1]-x[i])*(pos-i);
+        double phase=(2*k+1.)/(cycles*width)-1;
+        double w=(1-phase*phase);
+        w*=w*1.875/cycles;
+        folded[k%width]+=v*w;
+        energy+=v*v*w;
+    }
+    double residual=0;
+    for(int i=0;i<slices;i++){
+        double average=0;
+        for(int k=i;k<width;k+=slices)average+=folded[k]/multiple;
+        for(int k=i;k<width;k+=slices){
+            double odd=folded[k]-average;residual+=odd*odd;
+        }
+    }
+    return residual>energy*.006;
+}
+// Compare the estimated period with actual pulse spacing. A weak
+// fundamental can make a harmonic or a subharmonic look deceptively steady.
+Cycle independentCycle(const std::vector<double>& x,int at,double guess){
+    constexpr int width=704,lo=46,hi=620;
+    if(at<width||at+width>=int(x.size()))return {};
+    auto match=[&](int lag){
+        double aa=0,bb=0,ab=0;
+        for(int j=at-width;j<at+width-lag;j+=3){
+            double a=x[j],b=x[j+lag];aa+=a*a;bb+=b*b;ab+=a*b;
+        }
+        return std::min(aa,bb)<.002?0.:2.*ab/(aa+bb);
+    };
+    auto lookup=[&](int first,int last,int step){
+        int peak=0;double best=0;
+        for(int k=first;k<=last;k+=step){
+            double q=match(k);
+            if(q>best){peak=k;best=q;}
+        }
+        if(!peak)return Cycle{};
+        if(step>1){
+            double left=match(peak-1),right=match(peak+1);
+            if(left>best&&left>=right){peak--;best=left;}
+            else if(right>best){peak++;best=right;}
+        }
+        double a=match(peak-1),b=match(peak+1);
+        double fine=std::clamp(.5*(b-a)/std::max(1.e-10,2*best-a-b),-.5,.5);
+        return Cycle{Rate/(peak+fine),best};
+    };
+    int lag=guess>0?int(std::round(Rate/guess)):120;
+    int d=std::max(2,lag/55);
+    auto original=guess>0?lookup(lag-d,lag+d,1):Cycle{};
+    Cycle candidate{};
+    if(original.quality<.83){
+        candidate=lookup(lo,hi,2);
+        if(candidate.quality<.855 || candidate.quality<original.quality+.08)return {};
+    }else candidate=original;
+    // A real cycle repeats at every integer multiple. Prefer the shortest
+    // credible period when the longer match adds very little information.
+    double base=Rate/candidate.hz;
+    if(base*2<hi&&candidate.quality>.845&&candidate.quality<.992&&
+       20*base+2<x.size()){
+        int across=int(std::round(base*2));
+        auto longer=lookup(across-3,across+3,1);
+        if(longer.quality>.95&&longer.quality>candidate.quality+.009&&longerPattern(x,at,candidate.hz,2))
+            return longer;
+    }
+    for(int m=std::min(5,int(base/lo));m>=2;m--){
+        int atLag=int(std::round(base/m));
+        auto shorter=lookup(atLag-2,atLag+2,1);
+        if(shorter.quality>=.889&&shorter.quality+.051>=candidate.quality){
+            if(longerPattern(x,at,shorter.hz,m))continue;
+            candidate=shorter;break;
+        }
+    }
+    return candidate;
+}
+void recheckPitch(const std::vector<double>& x,const std::vector<double>& time,std::vector<double>& pitch){
+    int n=int(pitch.size());
+    std::vector<Cycle> candidates(n);
+    const auto original=pitch;
+    bool noFundamental=std::count_if(pitch.begin(),pitch.end(),[](double v){return v>0;})*8<n;
+    for(int j=2;j<n-2;j++){
+        if(pitch[j]<=0&&!noFundamental)continue;
+        auto best=independentCycle(x,int(std::round(time[j]*Rate)),pitch[j]);
+        if(best.hz>68&&best.hz<970)candidates[j]=best;
+    }
+    for(int j=2;j<n-2;j++){
+        auto target=candidates[j];
+        if(target.quality<.855||std::abs(target.hz-pitch[j])<.06*pitch[j])continue;
+        int agree=0;
+        for(int k=std::max(0,j-3);k<=std::min(n-1,j+3);k++)
+            if(std::abs(target.hz-candidates[k].hz)<.065*target.hz)agree++;
+        // A subharmonic from a bright vowel can correlate for several
+        // frames. Lower an otherwise stable pitch only with sustained
+        // evidence or an adjacent section already at the proposed pitch.
+        if(pitch[j]>0&&target.hz<pitch[j]*.72){
+            int run=1;bool anchor=false;
+            for(int step:{-1,1}){
+                for(int k=j+step; k>0&&k<n-1&&std::abs(k-j)<=14;k+=step){
+                    if(std::abs(original[k]-target.hz)<.085*target.hz){anchor=true;break;}
+                    if(std::abs(candidates[k].hz-target.hz)>.075*target.hz)break;
+                    run++;
+                }
+            }
+            if(!anchor&&run<14)continue;
+        }
+        if(agree>=3&&pitch[j]>0)pitch[j]=target.hz;
+        else if(agree>=7&&target.quality>.96&&target.hz<690)pitch[j]=target.hz;
+    }
+}
 void recoverVoicedFrames(const std::vector<double>& x,const std::vector<double>& f0,
     const std::vector<double>& time,int fft,Matrix& ap){
     std::vector<int> indices;
@@ -91,6 +291,8 @@ extern "C" __declspec(dllexport) int AnalyzeVoice(const float* pcm,int count,
         for(int i=0;i<frames;i++){
             if(!std::isfinite(refined[i])||refined[i]<60||refined[i]>1100)refined[i]=0;
         }
+        recheckPitch(x,time,refined);
+        repairPitchGaps(x,time,refined);
         Matrix power(frames,bins),ap(frames,bins);
         CheapTrickOption ct;InitializeCheapTrickOption(Rate,&ct);
         ct.fft_size=fft;

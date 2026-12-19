@@ -24,10 +24,35 @@ public sealed class AudioAsset
     public int Channels {get;}
     public long Cost=>original.Length+(long)audio.Count*Page*4+peaks.Count*2;
 
-    sealed class Mp3Samples(MpegFile reader):ISampleProvider
+    sealed class Mp3Samples:ISampleProvider
     {
-        public WaveFormat WaveFormat {get;}=WaveFormat.CreateIeeeFloatWaveFormat(reader.SampleRate,reader.Channels);
-        public int Read(float[] buffer,int offset,int count)=>reader.ReadSamples(buffer,offset,count);
+        readonly MpegFile reader;
+        long left=long.MaxValue;
+        internal int TrimmedFrames {get;}
+        public WaveFormat WaveFormat {get;}
+        public Mp3Samples(MpegFile reader,byte[] source)
+        {
+            this.reader=reader;
+            WaveFormat=WaveFormat.CreateIeeeFloatWaveFormat(reader.SampleRate,reader.Channels);
+            // Existing imports keep their original sample offsets. If a decoder
+            // already removed delay/padding, do not trim the audio a second time.
+            if(Mp3Timing.Read(source) is not {} timing||reader.Length!=timing.RawFrames*reader.Channels*sizeof(float))return;
+            var discard=new float[timing.Skip*reader.Channels];
+            int i=0;
+            while(i<discard.Length){
+                int n=reader.ReadSamples(discard,i,discard.Length-i);
+                if(n<=0)throw new InvalidDataException("MP3 の先頭を読み込めませんでした。");
+                i+=n;
+            }
+            TrimmedFrames=timing.Frames;
+            left=(long)timing.Frames*reader.Channels;
+        }
+        public int Read(float[] buffer,int offset,int count)
+        {
+            if(left<=0)return 0;
+            int n=reader.ReadSamples(buffer,offset,(int)Math.Min(count,left));
+            left-=n;return n;
+        }
     }
     sealed class StandardWave(WaveFileReader reader):IWaveProvider
     {
@@ -87,11 +112,13 @@ public sealed class AudioAsset
         using var source=new MemoryStream(bytes,false);
         using var mp3=extension==".mp3"?new MpegFile(source):null;
         using var wave=extension==".wav"?new WaveFileReader(source):null;
-        ISampleProvider input=mp3!=null?new Mp3Samples(mp3):new StandardWave(wave!).ToSampleProvider();
+        ISampleProvider input=mp3!=null?new Mp3Samples(mp3,bytes):new StandardWave(wave!).ToSampleProvider();
         Channels=input.WaveFormat.Channels;OriginalRate=input.WaveFormat.SampleRate;
         if(Channels is not (1 or 2) || OriginalRate is <8000 or >384000)
             throw new InvalidDataException("8〜384 kHz のモノラル・ステレオ音声を選んでください。");
-        if(OriginalRate!=Synth.Rate)input=new WdlResamplingSampleProvider(input,Synth.Rate);
+        if(OriginalRate==48000&&input is Mp3Samples {TrimmedFrames:>0} own)
+            input=new AlignedResampler(input,Synth.Rate,(int)Math.Round(own.TrimmedFrames*(double)Synth.Rate/OriginalRate));
+        else if(OriginalRate!=Synth.Rate)input=new WdlResamplingSampleProvider(input,Synth.Rate);
         if(Channels==1)input=new MonoToStereoSampleProvider(input);
         float[] buf=new float[Page*2];
         while(true)

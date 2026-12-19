@@ -99,6 +99,7 @@ sealed class ToneVoice:NoteVoice
         gain=Pow(10,tone.Volume/20.0);
         drive=1+tone.Drive*.09;trim=1/Sqrt(drive);
     }
+    internal override void Schedule(int start){source?.Schedule(start);layer?.Schedule(start);}
     double Filter(ref Svf state,double value)=>tone.Filter switch{
         1=>state.Low(value),2=>state.High(value),3=>state.Band(value),4=>state.Notch(value),_=>value
     };

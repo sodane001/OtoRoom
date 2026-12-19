@@ -66,6 +66,10 @@ public partial class Studio
             file.Put(UI.Icon("\uE8BB",()=>SelectAudio(null),"トラックの設定に戻る",26,12),Dock.Right);
             file.Put(UI.Icon("\uE768",()=>PreviewAudio(selected),"音声を試聴",26,12,Accent),Dock.Right);
             file.Put(Label(selected.Source.Type+"　"+selected.Source.OriginalRate+" Hz　"+selected.Source.Channels+" ch　"+selected.Seconds.ToString("0.00")+" 秒",12,t.Tint,true)).ToolTip=selected.Name;
+            var span=properties.Put(new DockPanel{Height=26});
+            span.Put(Label("長さ",12,Muted)).Width=81;
+            span.Put(Btn($"{selected.Seconds:0.000} 秒　・　{selected.Frames:N0} フレーム",SetItemLength,
+                Hint("元の音源の範囲で長さを指定","itemLength"),double.NaN,22,Field));
             TagEditor(properties,"タグ",selected.Tags,v=>selected.Tags=v);
             Parameter(properties,new("素材の音量",0,200,100," %"),selected.Gain,v=>selected.Gain=v,t.Tint);
             PanControl(selected.Pan,v=>selected.Pan=v);

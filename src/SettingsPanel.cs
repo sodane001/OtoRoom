@@ -210,7 +210,7 @@ public partial class Studio
             ("split","分割","\uE8C6"),("duplicate","複製","\uE8C8"),("props","プロパティ","\uE713"),("delete","削除","\uE74D"));
         Group("音源・素材",Accent,("sounds","音源を選択","\uE8D6"),("fx","エフェクト追加","\uE9D9"),
             ("media","音声素材","\uE8B7"),("materials","素材を読込","\uE8E5"),("fxpanel","効果パネル","\uE9D9"),("vst","VSTエフェクト","\uE83E"));
-        Group("作曲","#80BDFF",("chord","コード","\uE8F1"),("arp","アルペジオ","\uE8F0"),("synth","シンセサイザー","\uE9D9"),("lyrics","歌詞メモ","\uE8A5"),("stamps","タイムスタンプ","\uE7C1"),("pattern","ドラムを挿入","\uE80A"),
+        Group("作曲","#80BDFF",("chord","コード","\uE8F1"),("arp","アルペジオ","\uE8F0"),("synth","シンセサイザー","\uE9D9"),("lyrics","歌詞メモ","\uE8A5"),("stamps","タイムスタンプ","\uE7C1"),("beat","ビート","\uE80A"),("pattern","ドラムを挿入","\uE80A"),
             ("bpm","テンポを変更","\uE916"),("length","曲の長さ","\uE823"));
         Group("ノート編集","#FFC27D",("octaveUp","＋1オクターブ","\uE74A"),("octaveDown","−1オクターブ","\uE74B"),
             ("variation","強弱の揺らぎ","\uE8B1"),("velocity","ベロシティ設定","\uE9D9"),

@@ -42,6 +42,8 @@ public partial class Studio
         var files=Row();
         files.Put(Btn("全選択",()=>SelectAllVocals(false),"この歌声アイテムの全ノートを選択",64,25,Edge),margin:2);
         files.Put(HintFor(Btn("歌詞一括",OpenBatchLyrics,"選択範囲・アイテム・同じトラックの歌声を一括変更",74,25,"#593E54"),"lyricBatch"),margin:2);
+        deliveryButton=HintFor(Btn("選択調声 ▾",OpenDeliveryMenu,"選択した歌声だけを力強く、弱く、または少しずつ変化させます",96,25,"#28514D"),"delivery");
+        files.Put(deliveryButton,margin:2);
         files.Put(Divider());
         files.Put(HintFor(Btn(Pair("\uE8E5","音源を読み込む…",Accent,12),RegisterVoice,
             "UTAU 音源をこの PC にコピーして保存　｜　ZIP・UAR・character.txt・oto.ini・WAV"),"voiceRegister"));
@@ -159,6 +161,7 @@ public partial class Studio
         bool on=Item.Vocal&&ClipSelection==null;
         var selected=Selected.Count==1&&Item.Notes.Contains(Selected.First())?Selected.First():null;
         bool change=lastVocal!=Item;
+        deliveryButton.IsEnabled=on&&(Selected.Count>0&&DeliverySelection().Length>0||TrackHasBreaths());
         if(previewItem!=null&&(previewItem!=Item||!on))UpdatePhrasePreview();
         foreach(var controls in voiceTools){
             var text=controls.Lyrics;var singer=controls.Singer;
@@ -180,6 +183,7 @@ public partial class Studio
         remainingLink.Content=$"歌詞の続き {remaining.Length} 音";
         string info=selected==null?Selected.Count==0?$"全 {Item.Notes.Count} 音":$"{Selected.Count} 音を選択中":
             $"{Array.IndexOf(VocalOrder(),selected)+1} / {Item.Notes.Count} 音　{KeyName(selected.Pitch)}　{selected.Lyric??"あ"}";
+        if(selected?.Delivery is {} direction)info+="　｜　"+direction.Hint;
         vocalHint.Text=on?voice?.Warning??$"{info}　｜　{PianoRoll.ToolTitle(VocalRoll.Tool)}　・　{PianoRoll.ToolInfo(VocalRoll.Tool)}　｜　歌詞欄で Enter を押すと次の音へ":
             "「音源を読み込む」から歌わせたい音源を登録してください。";
         vocalHint.Foreground=B(voice?.Warning!=null&&on?Hot:Muted);vocalHint.ToolTip=vocalHint.Text;
@@ -235,10 +239,13 @@ public partial class Studio
             if(item.Span==0&&item.Notes.Count==0){item.Tick=Math.Min(Limit-1,PositionTick);item.Span=Math.Min(Bar*Prefs.ItemBars,Limit-item.Tick);}
             foreach(var n in item.Notes)n.Lyric??="あ";
         }
-        if(!testing&&Item.Notes.Count>=8&&!await WarmVoiceEdit(Change))return;
-        Audio.StopPreview();Edit(()=>Change(Item));
-        RefreshVocal(true);
-        Status(Audio.VoiceOf(Item)?.Warning??$"{r.Name} に変更しました。");
+        void Apply(){
+            Audio.StopPreview();Edit(()=>Change(Item));
+            RefreshVocal(true);
+            Status(Audio.VoiceOf(Item)?.Warning??$"{r.Name} に変更しました。");
+        }
+        if(!testing&&Item.Notes.Count>=8)await WarmVoiceEdit(Change,Apply);
+        else Apply();
     }
     (Note[] Notes,string[] Words) LyricTargets(string value)
     {
@@ -260,7 +267,11 @@ public partial class Studio
             // underlying note list. Cancel leaves both lyrics and undo intact.
             var words=new Dictionary<Note,string>();
             for(int i=0;i<count;i++)if(edit.Notes[i].Lyric!=edit.Words[i])words[edit.Notes[i]]=edit.Words[i];
-            if(words.Count>=8&&!await WarmNotes(words.Keys,(note,copy)=>copy.Lyric=words[note]))return 0;
+            if(words.Count>=8){
+                int assigned=0;
+                await WarmNotes(words.Keys,(note,copy)=>copy.Lyric=words[note],()=>assigned=AssignLyrics(edit));
+                return assigned;
+            }
         }
         return AssignLyrics(edit);
     }

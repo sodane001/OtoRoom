@@ -23,6 +23,8 @@ public sealed partial class Synth
     static NoteVoice Start(in Voice v)
     {
         var patch=v.Patch;
-        return patch.Begin(v.Hz,v.Pitch,v.Velocity,v.Hold,Dsp.Seed(v.Start,v.Pitch,v.Sound),.34*v.Velocity*patch.Gain,v.Ticks);
+        var voice=patch.Begin(v.Hz,v.Pitch,v.Velocity,v.Hold,Dsp.Seed(v.Start,v.Pitch,v.Sound),.34*v.Velocity*patch.Gain,v.Ticks);
+        voice.Schedule(v.Start);
+        return voice;
     }
 }

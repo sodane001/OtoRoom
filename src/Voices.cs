@@ -148,6 +148,16 @@ abstract class NoteVoice
     public bool Done;
     // Note-relative sample at which a newer note silences this one (hi-hat choke).
     public int ChokeAge=int.MaxValue;
+    int origin;
+    bool controlsReady;
+    internal virtual void Schedule(int start)=>origin=start;
+    // Keep the historic control points on the 512-frame mix grid even when
+    // a device requests an odd-sized buffer or a resampler splits a block.
+    protected bool ControlFrame(int age)
+    {
+        if(controlsReady&&(age&7)!=0&&((age+origin)&511)!=0)return false;
+        controlsReady=true;return true;
+    }
     public abstract void Render(float[] work,int index,int age,int count);
 }
 
@@ -336,7 +346,7 @@ sealed class AnalogVoice:NoteVoice
         for(int n=0;n<count;n++,index+=2)
         {
             double t=(age+n)*Dsp.Inv;
-            if(((age+n)&7)==0||n==0)Control(t);
+            if(ControlFrame(age+n))Control(t);
             double env=Dsp.Adsr(t,holdT,p.A,p.D,p.S,p.R*Dsp.T60);
             if(t>holdT&&env<3e-5){Done=true;return;}
             double l,r;
@@ -738,6 +748,7 @@ sealed class FmVoice:NoteVoice
     readonly FmPatch p;readonly double hz,vel,amp,holdT;
     readonly double[] pc,pm,qc,qm;
     readonly double spreadUp,spreadDown;
+    double mul=1;
     public FmVoice(FmPatch patch,double hz,double vel,int hold,double level)
     {
         p=patch;this.hz=hz;this.vel=vel;holdT=hold*Dsp.Inv;
@@ -748,13 +759,12 @@ sealed class FmVoice:NoteVoice
     }
     public override void Render(float[] work,int index,int age,int count)
     {
-        double mul=1;
         for(int n=0;n<count;n++,index+=2)
         {
             double t=(age+n)*Dsp.Inv;
             double env=Dsp.Adsr(t,holdT,p.A,p.D,p.S,p.R*Dsp.T60);
             if(t>holdT&&env<3e-5){Done=true;return;}
-            if(((age+n)&7)==0||n==0)
+            if(ControlFrame(age+n))
             {
                 double cents=p.PitchCents*Exp(-t/p.PitchTime);
                 if(p.VibCents!=0)cents+=p.VibCents*Clamp((t-p.VibDelay)/.35,0,1)*Sin(Tau*p.VibRate*t);

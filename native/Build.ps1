@@ -18,7 +18,7 @@ try {
     if(!$Examples) {
         & $cl @flags @includes "$PSScriptRoot\Host.cpp" "$PSScriptRoot\Legacy.cpp" "$PSScriptRoot\Modern.cpp" /FeOtoRoom.VstHost.exe /link /SUBSYSTEM:WINDOWS @lib
         if($LASTEXITCODE -ne 0){throw 'VST host build failed'}
-        & $cl @flags @includes "$PSScriptRoot\Video.cpp" /FeOtoRoom.Video.exe /link mfplat.lib mfreadwrite.lib mfuuid.lib @lib
+        & $cl @flags @includes "$PSScriptRoot\Video.cpp" /FeOtoRoom.Video.exe /link mfplat.lib mfreadwrite.lib mfuuid.lib mf.lib @lib
         if($LASTEXITCODE -ne 0){throw 'Video encoder build failed'}
         $world=Join-Path $root 'vendor\World\src'
         $sources=@(Get-ChildItem -LiteralPath $world -File -Filter '*.cpp' | Sort-Object Name | ForEach-Object FullName)

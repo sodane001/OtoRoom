@@ -63,7 +63,13 @@ public sealed record VoiceRef(string Id,string Name,string Folder)
     public bool Preferred {get;init;}
     [System.Text.Json.Serialization.JsonIgnore] public bool Stored=>Digest is {Length:64};
 }
-public sealed record VoiceAlias(string Alias,string File,double Offset,double Fixed,double Cutoff,double Pre,double Overlap);
+public sealed record VoiceAlias(string Alias,string File,double Offset,double Fixed,double Cutoff,double Pre,double Overlap)
+{
+    // Only a matched prefix.map entry tells us where a pitch prefix ends.
+    // Keep the complete alias for display and the actual body for transitions.
+    internal string? MappedBody {get;init;}
+    internal bool AlternateVowel {get;init;}
+}
 public sealed class VoiceBank
 {
     public VoiceRef Ref {get;private set;}
@@ -165,15 +171,27 @@ public sealed class VoiceBank
             "ぁ"=>"あ","ぃ"=>"い","ぅ"=>"う","ぇ"=>"え","ぉ"=>"お","ゃ"=>"や","ゅ"=>"ゆ","ょ"=>"よ","ゎ"=>"わ",
             "を"=>"お","ぢ"=>"じ","づ"=>"ず","ゔ"=>"ぶ",_=>kana
         };
+        VoiceAlias? Lookup(string key)
+        {
+            if((prefix.Length>0||suffix.Length>0)&&aliases.TryGetValue(prefix+key+suffix,out var mapped))
+                return prefix.Length>0?mapped[0] with{MappedBody=key}:mapped[0];
+            return aliases.TryGetValue(key,out var plain)?plain[0]:null;
+        }
         foreach(string body in new[]{raw,kana,full}.Distinct()){
             foreach(var key in new[]{previous+" "+body,body,"- "+body,"_"+body})
-                if(aliases.TryGetValue(prefix+key+suffix,out var list)||aliases.TryGetValue(key,out list))return list[0];
+                if(Lookup(key) is {} resolved)return resolved;
+        }
+        // An unnumbered breath can use a numbered recording. Explicit
+        // choices such as 息3 must never silently change to a different take.
+        if(kana is "息" or "息継ぎ" or "ぶれす" or "breath" or "br"){
+            foreach(var name in new[]{"息","息1","_息1","息2","息3","ブレス","ブレス1","breath","br","BR"})
+                if(Lookup(name) is {} breath)return breath;
         }
         // If the bank only has VCV takes, permit a vowel other than the exact predecessor.
         foreach(string body in new[]{kana,full}.Distinct())
         foreach(string vowel in new[]{"a","i","u","e","o","n"}){
             var key=vowel+" "+body;
-            if(aliases.TryGetValue(prefix+key+suffix,out var group)||aliases.TryGetValue(key,out group))return group[0];
+            if(Lookup(key) is {} fallback)return fallback with{AlternateVowel=true};
         }
         return null;
     }

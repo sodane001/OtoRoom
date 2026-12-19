@@ -86,16 +86,16 @@ public partial class Studio
     };
     // Long imports and voice switches can involve hundreds of WAV files.
     // Prepare a copy so cancellation never changes the song or its undo history.
-    async Task<bool> WarmVoiceEdit(Action<MusicItem> change)
+    Task<bool> WarmVoiceEdit(Action<MusicItem> change,Action apply)
     {
-        if(loading!=null||rendering!=null)return false;
+        if(loading!=null||rendering!=null)return Task.FromResult(false);
         var original=Item;long expected=revision;
         var next=original.Copy();change(next);
-        return await WarmCopies([next],original,expected);
+        return WarmCopies([next],original,expected,apply);
     }
-    async Task<bool> WarmNotes(IReadOnlyCollection<Note> targets,Action<Note,Note> edit)
+    Task<bool> WarmNotes(IReadOnlyCollection<Note> targets,Action<Note,Note> edit,Action apply)
     {
-        if(loading!=null||rendering!=null)return false;
+        if(loading!=null||rendering!=null)return Task.FromResult(false);
         var set=targets.ToHashSet();
         var tasks=new List<MusicItem>();
         foreach(var part in Current.Items.Where(m=>m.Vocal&&m.Notes.Any(set.Contains))){
@@ -103,9 +103,9 @@ public partial class Studio
             for(int i=0;i<part.Notes.Count;i++)if(set.Contains(part.Notes[i]))edit(part.Notes[i],copy.Notes[i]);
             tasks.Add(copy);
         }
-        return await WarmCopies(tasks,Item,revision);
+        return WarmCopies(tasks,Item,revision,apply);
     }
-    async Task<bool> WarmCopies(List<MusicItem> copies,MusicItem original,long expected)
+    async Task<bool> WarmCopies(List<MusicItem> copies,MusicItem original,long expected,Action apply)
     {
         if(copies.Count==0)return false;
         var project=Song;
@@ -118,6 +118,9 @@ public partial class Studio
             },cts.Token);
             cts.Token.ThrowIfCancellationRequested();
             if(original!=Item||revision!=expected){Status("編集中のアイテムが変わりました。もう一度選んでください。");return false;}
+            // WPF can dispatch another command between completion of this
+            // task and its caller. Commit while the editor is still locked.
+            apply();
             return true;
         }catch(OperationCanceledException){Status("歌声の変更を中止しました。");return false;}
         catch(Exception ex){Error(ex);return false;}
@@ -129,21 +132,27 @@ public partial class Studio
         if(Item.VoiceStyle==style&&expression==Item.Expression)return;
         if(Audio.PreviewSound==Synth.PhrasePreview)Audio.StopPreview();
         void Change(MusicItem item){item.VoiceStyle=style;item.Expression=expression;}
-        if(!testing&&Item.Notes.Count>=60&&!await WarmVoiceEdit(Change))return;
-        Edit(()=>Change(Item));
-        Status(style==VoiceStyle.Manual?"自動調声をオフにしました。手動で調整した値を使います。":
-            $"自動調声　{StyleName(style)}　{expression??100}%　｜　選択中の歌声アイテムに適用しました。");
+        void Apply(){
+            Edit(()=>Change(Item));
+            Status(style==VoiceStyle.Manual?"自動調声をオフにしました。手動で調整した値を使います。":
+                $"自動調声　{StyleName(style)}　{expression??100}%　｜　選択中の歌声アイテムに適用しました。");
+        }
+        if(!testing&&Item.Notes.Count>=60)await WarmVoiceEdit(Change,Apply);
+        else Apply();
     }
     internal ContextMenu VoiceStyleMenu()
     {
         var m=new ContextMenu();int amount=Item.Expression??100;
+        AddDeliveryMenu(m);
+        if(m.Items.Count>0)m.Items.Add(new MenuItem{Header="アイテム全体の自動調声",IsEnabled=false});
         void Option(string title,string detail,bool on,Action action){
             var o=new MenuItem{Header=title,IsChecked=on,InputGestureText=detail};o.Click+=(_,_)=>action();m.Items.Add(o);
         }
         foreach(var (style,detail) in new[]{
             (VoiceStyle.Natural,"なめらかな音のつながり"),(VoiceStyle.Soft,"やさしい歌い出し"),
             (VoiceStyle.Strong,"くっきりしたアクセント"),(VoiceStyle.Manual,"手動の調整だけを使う")})
-            Option(StyleName(style),detail,Item.VoiceStyle==style,()=>SetVoiceStyle(style,Item.Expression));
+            Option(StyleName(style),detail,Item.VoiceStyle==style,()=>
+                SetVoiceStyle(style,style!=VoiceStyle.Manual&&Item.Expression==0?100:Item.Expression));
         m.Items.Add(new Separator());
         VoiceStyle current=Item.VoiceStyle==VoiceStyle.Manual?VoiceStyle.Natural:Item.VoiceStyle;
         foreach(var value in new[]{50,100,150})Option("調声の強さ　"+value+"%",value==100?"標準":"",value==amount&&Item.VoiceStyle!=VoiceStyle.Manual,
@@ -243,7 +252,11 @@ public partial class Studio
         v.Auto.Content=w>=615?$"自動調声　{mode} ▾":w>=390?$"調声　{mode} ▾":"調声 ▾";
         v.Auto.Width=w>=615?141:w>=390?114:62;
         v.Auto.Background=B(auto?"#28514D":Edge);
-        v.Auto.ToolTip=$"自動調声　{mode}　{strength}%\nこの歌声アイテムに適用します。手動の値は保持されます。";
+        if(Selected.Count==1&&Selected.First().Delivery is {} local){
+            v.Auto.Content=w>=615?$"選択　{local.Label} ▾":w>=390?$"選択　{local.Mark} ▾":"調声 ▾";
+            v.Auto.Background=B("#34505F");
+        }
+        v.Auto.ToolTip=$"アイテムの自動調声　{mode}　{strength}%\n選択調声で一部の音符に歌い方を指定できます。手動の値は保持されます。";
         v.Play.Content=w>=715?Pair(playing?"\uE71A":"\uE768",playing?"試聴停止":"歌声だけ",playing?Hot:Accent,12):
             Glyph(playing?"\uE71A":"\uE768",13,playing?Hot:Accent);
         v.Play.Width=w>=715?93:30;v.Play.IsEnabled=Item.Notes.Count>0;

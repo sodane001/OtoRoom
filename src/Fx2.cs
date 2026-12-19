@@ -137,7 +137,7 @@ sealed class FreqShiftFx:FxDsp
         lastL=Tanh(il*c-ql*s);lastR=Tanh(ir*c+qr*s);
         x=lastL;y=lastR;
     }
-    public override void Clear(){hl.Clear();hr.Clear();lastL=lastR=0;}
+    public override void Clear(){hl.Clear();hr.Clear();lastL=lastR=phase=0;}
 }
 
 // Bucket-brigade chorus: darker, slightly noisy repeats with opposite modulation on each side.
@@ -156,7 +156,7 @@ sealed class BbdChorusFx:FxDsp
         dl=toneL.Low(Tanh(dl*1.2)/1.2+hiss);dr=toneR.Low(Tanh(dr*1.2)/1.2+hiss);
         x=(l*.75+dl*.65)*1.3;y=(r*.75+dr*.65)*1.3;
     }
-    public override void Clear(){lineL.Clear();lineR.Clear();toneL.Reset();toneR.Reset();}
+    public override void Clear(){lineL.Clear();lineR.Clear();toneL.Reset();toneR.Reset();phase=0;rng=new(7);}
 }
 
 // Volume swell: every new note fades in, removing the attack like a volume pedal.
@@ -214,7 +214,7 @@ sealed class PhoneFx:FxDsp
         v=Tanh(v*drive)/Sqrt(drive)*1.6;
         x=v;y=v;
     }
-    public override void Clear(){h1L.Reset();h1R.Reset();h2L.Reset();h2R.Reset();l1L.Reset();l1R.Reset();l2L.Reset();l2R.Reset();}
+    public override void Clear(){h1L.Reset();h1R.Reset();h2L.Reset();h2R.Reset();l1L.Reset();l1R.Reset();l2L.Reset();l2R.Reset();rng=new(11);}
 }
 
 // Ducking reverb: the tail steps back while the source plays and blooms in the gaps.
@@ -229,6 +229,7 @@ sealed class DuckVerbFx:FxDsp
         wl-=l;wr-=r;
         double level=Max(Abs(l),Abs(r));
         env+=(level-env)*(level>env?.01:.00025);
+        if(env<1e-26)env=0;
         double duck=1-depth*Min(1,env*6);
         x=l+wl*duck*1.25;y=r+wr*duck*1.25;
     }

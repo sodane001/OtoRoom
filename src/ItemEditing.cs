@@ -73,12 +73,8 @@ public partial class Studio
         if(at<=a.From||at>=a.End){Status("アイテムの内側に赤い再生線を移動してください。");return;}
         var b=a.Copy();int start=a.From,end=a.End;
         Edit(()=>{
-            b.Notes.RemoveAll(n=>n.End<=at);
-            foreach(var n in b.Notes.Where(n=>n.Tick<at)){n.Length=n.End-at;n.Tick=at;}
-            a.Notes.RemoveAll(n=>n.Tick>=at);
-            foreach(var n in a.Notes.Where(n=>n.End>at))n.Length=at-n.Tick;
-            a.FollowSong=b.FollowSong=false;
-            a.Tick=start;a.Span=at-start;b.Tick=at;b.Span=end-at;
+            a.Resize(start,at,keepRight:false);
+            b.Resize(at,end,keepLeft:false);
             Current.Items.Insert(++Current.ActiveItem,b);Selected.Clear();ItemFocus=true;
         });
         Roll.Center();Status("再生位置で 2 つのアイテムに分割しました。");
@@ -102,7 +98,8 @@ public partial class Studio
         }
         return menu;
     }
-    public ContextMenu ItemMenu()=>MenuOf(("アイテム名を変更","",RenameItem),("音源を選択…",ShortcutText("sounds"),OpenSounds),
+    public ContextMenu ItemMenu()=>MenuOf(("アイテム名を変更","",RenameItem),
+        ("長さを変更…",ShortcutText("itemLength"),SetItemLength),("トリミングを解除","",Item.Crop!=null?RestoreItemEdges:null),("音源を選択…",ShortcutText("sounds"),OpenSounds),
         ("エフェクトを追加…",ShortcutText("fx"),BrowseEffects),("アイテムを分割",ShortcutText("split"),SplitPart),
         ("コピー",ShortcutText("copy"),()=>CopyNotes()),("複製",ShortcutText("duplicate"),()=>Paste(true)),
         ("削除",ShortcutText("delete"),RemovePart),("-","",null),("このトラックのアイテム…","",()=>ShowMenu(Timeline,ItemPicker(),true)));

@@ -158,7 +158,7 @@ public sealed partial class PianoRoll(Studio s):Board(s)
         string lyric=part.Vocal||projected?n.Lyric??(projected?"":"あ"):"";
         string source=projected?part==T.Item?S.SequencerSource(n):"VOCALOID7":
             S.Audio.VoiceOf(part)?.Missing.Contains(n)==true?"原音なし　・　歌詞または原音を確認してください":part.Instrument;
-        return $"{lyric}　{KeyName(n.Pitch,part.Drums)}　　{Song.Position(n.Tick)}　・　{n.Length} tick　・　ベロシティ {n.Velocity}\n{T.Items.IndexOf(part)+1:00}　{part.Title}　｜　{source}";
+        return $"{lyric}　{KeyName(n.Pitch,part.Drums)}　　{Song.Position(n.Tick)}　・　{n.Length} tick　・　ベロシティ {n.Velocity}\n{T.Items.IndexOf(part)+1:00}　{part.Title}　｜　{source}"+(part.Vocal&&n.Delivery is {} d?"\n選択調声　｜　"+d.Hint:"")+(part.Vocal&&n.LongVowel?"\n長音　｜　つながる前の母音を伸ばします":"");
     }
     protected override void OnMouseLeave(MouseEventArgs e)
     {

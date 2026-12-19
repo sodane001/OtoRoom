@@ -184,6 +184,7 @@ public partial class Studio
         });
     }
     public ContextMenu ClipMenu()=>MenuOf(("再生位置で分割",ShortcutText("split"),SplitAudio),("位置を指定…","",MoveAudioTo),
+        ("長さを変更…",ShortcutText("itemLength"),SetItemLength),
         ("複製",ShortcutText("duplicate"),()=>Paste(true)),("コピー",ShortcutText("copy"),()=>CopyNotes()),("削除",ShortcutText("delete"),DeleteNotes),
         ("タグを編集…","",()=>{if(ClipSelection!=null)EditClipTags(ClipSelection);}),
         ("エフェクトを追加…",ShortcutText("fx"),BrowseEffects));

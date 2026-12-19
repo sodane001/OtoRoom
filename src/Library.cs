@@ -140,7 +140,7 @@ public sealed class LibraryView:DockPanel
             string labels=owner.Library.Labels.GetValueOrDefault(item.Id,"");
             if(favorites&&!owner.Library.Stars.Contains(item.Id))continue;
             if(category!=""&&category!=item.Category&&!(category.StartsWith('#')&&Tags(labels).Contains(category[1..])))continue;
-            if(newOnly&&item.Index<SynthBank.Start)continue;
+            if(newOnly&&!SynthBank.Contains(item.Index))continue;
             string role=sounds?Instruments.All[item.Index].Role:"";
             if(synthRole!=""&&role!=synthRole)continue;
             var text=string.Join(" ",item.Name,item.Category,role,item.Keywords,labels,item.Description);

@@ -45,8 +45,8 @@ public partial class Studio
         var right=strip.Put(Row(),Dock.Right,9);
         stereo=right.Put(new Meter(Audio,64,true){Width=70,Height=17});
         right.Put(Divider());
-        var export=right.Put(UI.Drop("",()=>MenuOf(("WAV オーディオ…",ShortcutText("export"),()=>Export(false)),("MIDI ファイル…",ShortcutText("midiOut"),()=>Export(true)),("ピアノロールビュー（MP4）…",ShortcutText("video"),ExportMovie))));
-        export.Content=Pair("\uE898","書き出し  ▾",Dark);export.Background=B(Accent);export.Height=28;export.Padding=new(13,2,13,2);
+        var export=right.Put(HintFor(Btn(Pair("\uE898","書き出し",Dark),ExportAudio,"WAV・MP3・トラック別出力・MIDI・MP4"),"export"));
+        export.Background=B(Accent);export.Height=28;export.Padding=new(13,2,13,2);
         var mid=strip.Put(Row());mid.HorizontalAlignment=HorizontalAlignment.Center;
         mid.Put(HintFor(UI.Icon("\uE892",()=>Seek(0),"先頭へ",34,16),"home"));
         play=mid.Put(HintFor(UI.Icon("\uE768",PlayPause,"再生 / 一時停止",36,17,Dark),"play"),margin:4);
@@ -101,7 +101,7 @@ public partial class Studio
         Workspace.AddPanel("track","プロパティ","\uE9E9",inspect,Row());
         var mix=new ScrollViewer{Content=channels,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled,Focusable=false};
         Workspace.AddPanel("mix","ミキサー","\uE9D9",mix,Row());
-        BuildLibraries();BuildSettings();BuildPerformance();BuildVstPanel();BuildEffectPanel();BuildUtau();BuildTuner();BuildVocaloidDock();BuildMcp();BuildSongTools();BuildHarmonyTools();BuildSynthTool();
+        BuildLibraries();BuildSettings();BuildPerformance();BuildVstPanel();BuildEffectPanel();BuildUtau();BuildTuner();BuildVocaloidDock();BuildMcp();BuildSongTools();BuildHarmonyTools();BuildSynthTool();BuildBeat();
         RollHint();
     }
     readonly List<(Button grid,Button length)> noteUnits=[];

@@ -8,16 +8,20 @@ public partial class Studio
         ("上へ移動","",Index>0?()=>ShiftTrack(-1):null),("下へ移動","",Index<Song.Tracks.Count-1?()=>ShiftTrack(1):null),
         ("ミュート",ShortcutText("mute"),()=>Toggle(Index,false)),("ソロ",ShortcutText("solo"),()=>Toggle(Index,true)),
         ("トラックを削除","",Song.Tracks.Count>1?RemoveTrack:null));
-    public ContextMenu NoteMenu()=>MenuOf(
+    public ContextMenu NoteMenu()
+    {
+        var menu=MenuOf(
         ("元に戻す",ShortcutText("undo"),past.Count>0?()=>Undo():null),("やり直す",ShortcutText("redo"),future.Count>0?()=>Undo(true):null),("-","",null),
         ("切り取り",ShortcutText("cut"),Selected.Count>0||ItemFocus||ClipSelection!=null?()=>CopyNotes(true):null),("コピー",ShortcutText("copy"),Selected.Count>0||ItemFocus||ClipSelection!=null?()=>CopyNotes():null),
         ("貼り付け",ShortcutText("paste"),clipboard.Count>0||copiedItem!=null||copiedClip!=null?()=>Paste():null),("複製",ShortcutText("duplicate"),Selected.Count>0||ItemFocus||ClipSelection!=null?()=>Paste(true):null),
         ("アイテムを分割",ShortcutText("split"),SplitPart),("削除",ShortcutText("delete"),Selected.Count>0||ItemFocus||ClipSelection!=null?DeleteNotes:null),("すべてのノートを選択",ShortcutText("all"),All),("このアイテムの音符だけを選択","",()=>SelectRollNotes(true)),
         ("グリッドに揃える",ShortcutText("quantize"),Selected.Count>0?Quantize:null),("ベロシティを設定",ShortcutText("velocity"),Velocity));
+        AddDeliveryMenu(menu);return menu;
+    }
     ContextMenu Files()=>MenuOf(("プロジェクトを選択・作成…",ShortcutText("new"),ChooseProject),("開く…",ShortcutText("open"),()=>Browse()),
         ("作業フォルダーを開く","",file!=null?ShowWorkFolder:null),("バックアップ","",Work!=null?BackupMenu:null),("-","",null),
         ("素材を読み込む（MP3・WAV・MIDI）…",ShortcutText("materials"),BrowseMaterials),("歌声シーケンスを読み込む（UST）…",ShortcutText("ustIn"),ImportUst),("MP3・WAV を直接配置…",ShortcutText("import"),BrowseAudio),("VSTエフェクトを読み込む…",ShortcutText("vstImport"),BrowseVst),("VST3フォルダーを読み込む…",ShortcutText("vstFolder"),BrowseVstFolder),("-","",null),("保存",ShortcutText("save"),()=>Save()),("名前を付けて保存…",ShortcutText("saveAs"),()=>Save(true)),
-        ("-","",null),("MIDI を素材に追加…",ShortcutText("midiIn"),BrowseMidiMaterials),("MIDI を曲として開く…","",()=>Browse(true)),("MIDI を書き出す…",ShortcutText("midiOut"),()=>Export(true)),("WAV を書き出す…",ShortcutText("export"),()=>Export(false)),("ピアノロールビューを MP4 に書き出す…",ShortcutText("video"),ExportMovie),
+        ("-","",null),("MIDI を素材に追加…",ShortcutText("midiIn"),BrowseMidiMaterials),("MIDI を曲として開く…","",()=>Browse(true)),("MIDI を書き出す…",ShortcutText("midiOut"),ExportMidi),("音声を書き出す（WAV・MP3）…",ShortcutText("export"),ExportAudio),("ピアノロールビューを MP4 に書き出す…",ShortcutText("video"),ExportMovie),
         ("-","",null),("終了","Alt+F4",Close));
     ContextMenu WindowsMenu()=>MenuOf(("ウィンドウ一覧",ShortcutText("tools"),ShowTools),("すべて表示","",Workspace.ShowAll),("レイアウトを初期化","",()=>Workspace.Restore()),
         ("音域を中央に表示",ShortcutText("center"),Roll.Center),("ズームをリセット","",()=>{Roll.Zoom(0);Timeline.Zoom(0);}));

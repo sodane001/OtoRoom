@@ -98,9 +98,9 @@ public partial class Studio
         Add("vstImport","VSTエフェクトを読み込む","",BrowseVst);
         Add("vstFolder","VST3フォルダーを読み込む","",BrowseVstFolder);
         Add("midiIn","MIDI を素材に追加","",BrowseMidiMaterials);
-        Add("midiOut","MIDI を書き出す","",()=>Export(true));
+        Add("midiOut","MIDI を書き出す","",ExportMidi);
         Add("video","ピアノロールビューを MP4 に書き出す","Ctrl+Shift+E",ExportMovie);
-        Add("export","WAV を書き出す","Ctrl+E",()=>Export(false));
+        Add("export","書き出し（WAV・MP3）","Ctrl+E",ExportAudio);
         section="編集";
         Add("undo","元に戻す","Ctrl+Z",()=>Undo());
         Add("redo","やり直す","Ctrl+Y",()=>Undo(true));
@@ -126,6 +126,7 @@ public partial class Studio
         Add("newVoice","歌声アイテムを追加","Ctrl+Shift+U",()=>AddSinger());
         Add("voiceRegister","UTAU 音源を読み込んで保存","",RegisterVoice);
         Add("voiceList","UTAU 保存済み音源を開く","",()=>OpenVoices());
+        Add("delivery","UTAU 選択した音符の調声","Ctrl+Shift+F10",OpenDeliveryMenu);
         Add("voiceSolo","歌声だけを試聴・停止","Ctrl+Space",PlayVoiceSelection);
         Add("voiceCompare","手動調声を外して比較試聴","Ctrl+Shift+Space",CompareVoiceSelection);
         Add("previousLyric","UTAU 前の歌詞へ","",()=>{if(Item.Vocal)NavigateLyric(-1);});
@@ -141,7 +142,9 @@ public partial class Studio
         Add("arp","アルペジオ","Shift+C",()=>Workspace.Activate("arp"));
         Add("addStamp","再生位置にタイムスタンプを追加","Ctrl+M",QuickMarker);
         Add("lyricBatch","UTAU 歌詞を一括変更","Ctrl+Shift+L",OpenBatchLyrics);
+        Add("beat","ビート","B",()=>Workspace.Activate("beat"));
         Add("pattern","ドラムパターンを挿入","",BeatPattern);
+        Add("itemLength","アイテムの長さを変更","Alt+L",SetItemLength);
         Add("length","曲の長さを変更","",SetBars);
         Add("bpm","テンポを変更","",ChangeBpm);
         section="ピアノロール";
@@ -249,13 +252,7 @@ public partial class Studio
         var title=control.ToolTip?.ToString()??"";
         keyHints.Add((control,title,id));control.ToolTip=Hint(title,id);return control;
     }
-    void Help()
-    {
-        string Line(string id)=>Hint(Shortcuts.First(c=>c.Id==id).Title,id);
-        string body=string.Join("\n",new[]{"play","stop","settings","actions","view","score","tools","import"}.Select(Line));
-        MessageBox.Show(this,body+"\n\nタイムラインは目盛りと空白部分をクリック・ドラッグして再生位置を移動します。\nホイールで横移動、Alt で縦移動、Ctrl でズーム。変更は「設定」から行えます。\n\nタイムラインのアイテムごとに音源と効果を選べます。F5 で効果を追加し、Shift+F5 でノブを表示します。\n\nピアノロールと UTAU エディターは上部の 5 ボタンで入力・選択・範囲選択・区間選択・消去を切り替えます。範囲選択では Ctrl で追加、Alt で除外できます。五線譜は全パートの閲覧専用です。\n\nピアノロールでは同じトラックのアイテムをまたいで選択できます。目盛り下の「全体」「単独」で範囲を切り替えます。入力・選択モードでは Alt + クリックで重なった音を選べます。\n\n歌声は F10。「音源を読み込む」で ZIP や oto.ini を開くと「保存済み音源」から次回も使えます。\n"+Line("tune")+"　｜　"+Line("voiceSolo")+"\n"+Line("voiceCompare")+"\n外部の歌声エディターは「ボーカロイド」から。ピアノロールビューは Ctrl+Shift+E で動画にできます。\n\nVST は「ファイル」で読み込み、「ツール」→「VSTエフェクト」から名前を選んで開きます。\n上のタブを中央に重ねてタブ化、端に置いて分割、ダブルクリックで分離します。",
-            "OtoRoom  "+UI.Version+"   ｜   操作ガイド");
-    }
+    void Help()=>new OperationGuide(this,testing).ShowDialog();
     public bool RunGesture(Key key,ModifierKeys mods,bool repeated=false)
     {
         if(loading!=null||vocaloidView.EditorFocused||WritingText()||panelList?.IsOpen==true||Mouse.Captured is System.Windows.Controls.ContextMenu)return false;

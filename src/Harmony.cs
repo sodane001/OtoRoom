@@ -100,7 +100,7 @@ public partial class Studio
         Checkpoint();past[^1]=past[^1] with{Selection=SelectionIndices()};
         if(separate){
             var part=MelodyItem?Item.Copy():new MusicItem();
-            part.Notes.Clear();part.Name=name;part.Tick=at;part.Span=duration;part.FollowSong=false;part.Mute=false;
+            part.Crop=null;part.Notes.Clear();part.Name=name;part.Tick=at;part.Span=duration;part.FollowSong=false;part.Mute=false;
             PutPart(Current,part);
         }
         ClipSelection=null;ItemFocus=false;Selected.Clear();

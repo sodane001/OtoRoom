@@ -250,6 +250,15 @@ public sealed partial class PianoRoll
                 }
             }
             bool lyrics=projected||owner.Vocal&&S.Prefs.ShowLyrics;
+            if(owner.Vocal&&n.Delivery is {} delivery&&!VoiceCurve.Rest(n)){
+                d.Rect(delivery.Color,x,y,w,2);
+                if(w>=((n.Lyric?.Length??1)==1?58:72)&&RowH>=13&&(n.Lyric?.Length??1)<=2){
+                    d.Rect(delivery.Color,x+w-41,y,14,RowH-2);
+                    d.Txt(delivery.Mark,x+w-39,y+(RowH-2)*.49,10,"#FFFFFF",true,max:12);
+                }
+            }
+            if(owner.Vocal&&n.LongVowel&&voice?.Curves.GetValueOrDefault(n).Curve.Held==true)
+                d.Rect("#144C76",x-2,y+RowH-5,Math.Min(23,w+1),2);
             if(lyrics&&w>=8&&w<23){
                 string word=n.Lyric??"あ";
                 if(word.Length>0)d.Txt(System.Globalization.StringInfo.GetNextTextElement(word),x+1,y+(RowH-2)*.47,Math.Min(12,w-2),Dark,true,max:w-1);

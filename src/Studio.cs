@@ -99,14 +99,14 @@ public partial class Studio:Window
         if(VocalRoll.IsMouseCaptured)VocalRoll.ScrollSelection();
         if(Roll.IsMouseCaptured)Roll.ScrollSelection();
         ReceiveTransport();WatchVst();CheckVocaloidDock();PollVocaloidScore();
-        SoundBrowser.UpdatePreview();UpdatePhrasePreview();SyncToolPreviews();PollBackup();
+        SoundBrowser.UpdatePreview();UpdatePhrasePreview();SyncToolPreviews();BeatTool?.UpdatePosition();PollBackup();
         foreach(var m in meters)m.InvalidateVisual();
     }
     public void Status(string text)=>status.Text=text;
     public void Checkpoint()
     {
         past.Add(Snapshot(true));
-        int capacity=Math.Clamp(250000/Math.Max(1,Song.Tracks.Sum(t=>t.Items.Sum(p=>p.Notes.Count))),3,70);
+        int capacity=Math.Clamp(250000/Math.Max(1,Song.Tracks.Sum(t=>t.Items.Sum(p=>p.Notes.Count+(p.Crop?.Hidden.Count??0)))),3,70);
         if(past.Count>capacity)past.RemoveRange(0,past.Count-capacity);
         future.Clear();revision=++counter;
     }
@@ -136,7 +136,7 @@ public partial class Studio:Window
         UpdateTitle();Transport();Inspector();Mixer();UpdateSelection();UpdateVocaloidDock();
         RefreshPerformance();
         SoundBrowser.OnTrack();FxBrowser.OnTrack();EffectRack();RefreshMedia();
-        RefreshUnits();RefreshSongTools();RefreshHarmonyTools();RefreshSynthTool();
+        RefreshUnits();RefreshSongTools();RefreshHarmonyTools();RefreshSynthTool();BeatTool?.Sync();
         barsBtn.Content=Song.Bars+" 小節  ▾";
     }
     void UpdateTitle()
@@ -330,7 +330,7 @@ public partial class Studio:Window
         Stop();ClipSelection=null;copiedItem=null;copiedClip=null;Song=song;Index=0;Selected.Clear();file=path;title=name;
         ChangeWork(folder);
         past.Clear();future.Clear();saved=revision=counter=0;CloseEffectsList();ItemFocus=false;
-        Timeline.Zoom(0);Roll.Zoom(0);Timeline.Reveal();RefreshAll();Roll.Center();RollHint();
+        BeatTool?.ResetGrid();Timeline.Zoom(0);Roll.Zoom(0);Timeline.Reveal();RefreshAll();Roll.Center();RollHint();
     }
     const string ProjectFilter="OtoRoom プロジェクト|*.otoroom";
     void Browse(bool midi=false)
@@ -408,28 +408,13 @@ public partial class Studio:Window
         try{return file==null||force?SaveInNewFolder():SaveProject();}
         catch(Exception ex){Error(ex);return false;}
     }
-    async void Export(bool midi)
+    void ExportMidi()
     {
         if(rendering!=null||loading!=null)return;
-        var dlg=new SaveFileDialog{FileName=title,Filter=midi?"標準 MIDI ファイル|*.mid":"WAV オーディオ (44.1 kHz / 16 bit ステレオ)|*.wav",DefaultExt=midi?".mid":".wav"};
+        var dlg=new SaveFileDialog{FileName=title,Filter="標準 MIDI ファイル|*.mid",DefaultExt=".mid"};
         if(!SetExportDirectory(dlg)||dlg.ShowDialog(this)!=true)return;
-        if(!midi&&!FlushVst()){Error(new IOException(CaptureIssue));return;}
-        var catalog=Audio.Plugins.Catalog.Copy();
         var song=Song.Copy();string path=dlg.FileName;
-        if(midi&&song.Tracks.Any(t=>t.Clips.Count>0)&&MessageBox.Show(this,"MIDI に音声クリップやエフェクトは含まれません。ノートを書き出しますか？","MIDI 書き出し",MessageBoxButton.OKCancel,MessageBoxImage.Information)!=MessageBoxResult.OK)return;
-        if(midi)
-        {
-            try{MidiIO.Save(song,path);Status("MIDI を保存しました　"+path);}catch(Exception ex){Error(ex);}
-            return;
-        }
-        using var cts=rendering=new();cancelBtn.Visibility=Visibility.Visible;
-        try
-        {
-            var progress=new Progress<int>(n=>Status($"WAV 書き出し中    {n}%"));
-            await RenderWithEditors(song,editors=>Task.Run(()=>Synth.ExportWave(song,path,progress,cts.Token,catalog,editors)));
-            Status("WAV を保存しました　"+path);
-        }catch(OperationCanceledException){Status("書き出しを中止しました");}
-        catch(Exception ex){Error(ex);}
-        finally{rendering=null;cancelBtn.Visibility=Visibility.Collapsed;}
+        if(song.Tracks.Any(t=>t.Clips.Count>0)&&MessageBox.Show(this,"MIDI に音声クリップやエフェクトは含まれません。ノートを書き出しますか？","MIDI 書き出し",MessageBoxButton.OKCancel,MessageBoxImage.Information)!=MessageBoxResult.OK)return;
+        try{MidiIO.Save(song,path);Status("MIDI を保存しました　"+path);}catch(Exception ex){Error(ex);}
     }
 }

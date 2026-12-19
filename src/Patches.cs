@@ -273,7 +273,8 @@ static class Patches
         /*197 PWM パッド*/Tweak(Pad([new(W.Square,1,0,1,.5),new(W.Square,1,5,.8,.5)],1800,unison:3,spread:10,a:.7,r:1.4),p=>{p.PwmRate=.35;p.PwmDepth=.5;}),
         /*198 雨音*/new AnalogPatch{Oscs=[],Noise=1,NoiseToFilter=true,NoiseHz=2600,NoiseQ=.3,Filter=1,Cutoff=5200,KeyTrack=0,Res=.5,LfoOct=.5,LfoRate=.23,Trem=.12,TremRate=7,A=.8,D=2,S=1,R=1.5,Width=1},
         /*199 サイレン*/new AnalogPatch{Oscs=[new(W.Saw),new(W.Square,1,0,.5,.5)],Filter=1,Cutoff=2500,KeyTrack=0,VibCents=500,VibRate=.45,VibDelay=0,A=.3,D=1,S=1,R=.6},
-        ..SynthBank.Entries.Select(e=>e.Patch)
+        ..SynthBank.Entries.Select(e=>e.Patch),
+        ..DrumExpansion.All.Select(e=>new DrumPatch(e.Style))
     ];
     // Loudness trims: each audition phrase matches the RMS level of the previous engine (entries 0-99)
     // or the median of its category (later entries), so existing mixes keep their balance.
@@ -298,7 +299,9 @@ static class Patches
         1.192,1.122,1.349,1.041,1.499,1.454,1.366,1.709,
         1.329,0.862,1.064,1.589,1.003,0.946,1.586,1.159,
         1.232,1.441,1.696,1.764,2.217,1.572,2.406,2.509,
-        2.227,2.864,2.310,2.840,3.040,1.957,2.213,1.320
+        2.227,2.864,2.310,2.840,3.040,1.957,2.213,1.320,
+        // 256–267: match loudness against the same audition bar.
+        1.270,.674,.846,.931,1.086,1.310,.814,.470,1.034,.647,1.218,.492
     ];
     static Patches()
     {

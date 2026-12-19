@@ -51,13 +51,16 @@ public partial class Studio
         if(plan.Notes.Any(n=>!all.Contains(n)))return 0;
         var edits=plan.Changes.ToDictionary(p=>p.Note,p=>p.Value);
         if(Audio.PreviewSound==Synth.PhrasePreview)Audio.StopPreview();
-        if(edits.Count>=8&&!await WarmNotes(edits.Keys,(n,copy)=>copy.Lyric=edits[n]))return 0;
-        Checkpoint();past[^1]=past[^1] with{Selection=SelectionIndices()};
-        Selected=plan.Notes.ToHashSet();ItemFocus=false;
-        foreach(var pair in edits)pair.Key.Lyric=pair.Value;
-        remaining=[];remainingItem=null;
-        Commit();RefreshVocal(true);
-        Status($"歌詞を {edits.Count} 音で変更しました。"+(plan.Left==0?"":$"　未割り当て {plan.Left} 音分"));
+        void Apply(){
+            Checkpoint();past[^1]=past[^1] with{Selection=SelectionIndices()};
+            Selected=plan.Notes.ToHashSet();ItemFocus=false;
+            foreach(var pair in edits)pair.Key.Lyric=pair.Value;
+            remaining=[];remainingItem=null;
+            Commit();RefreshVocal(true);
+            Status($"歌詞を {edits.Count} 音で変更しました。"+(plan.Left==0?"":$"　未割り当て {plan.Left} 音分"));
+        }
+        if(edits.Count>=8){if(!await WarmNotes(edits.Keys,(n,copy)=>copy.Lyric=edits[n],Apply))return 0;}
+        else Apply();
         return edits.Count;
     }
 

@@ -59,7 +59,7 @@ public partial class Studio
         var m=add?new MusicItem{Tick=start,Span=Math.Min(Limit-start,Bar*Prefs.ItemBars)}:Item;
         int existing=m.End-m.From;
         int length=a.Int("length",existing,0,Limit-start);
-        Require(length>=m.Notes.Select(n=>n.End-m.From).DefaultIfEmpty(0).Max(),"Length would trim notes");
+        Require(length>0||existing==0,"Length must be positive");
         string name=a.Str("name",m.Name),tags=a.Str("tags",m.Tags,100);
         int sound=a.Id("sound",Sounds.Length,m.Sound),gain=a.Int("gain",m.Gain,0,200),pan=a.Int("pan",m.Pan,-100,100),
             color=a.Int("viewColor",m.ViewColor,-1,StageColors.Length-1);
@@ -73,7 +73,10 @@ public partial class Studio
         void Change(){
             if(m.Span!=length)m.FollowSong=false;
             m.VoiceStyle=style;m.Expression=expression;
-            m.Move(start);m.Tick=start;m.Span=length;m.Name=name;m.Tags=tags;
+            m.Move(start);
+            if(!add&&existing!=length&&length>0){m.Resize(start,start+length);Selected.Clear();ItemFocus=true;}
+            else if(add||m.Crop==null){m.Tick=start;m.Span=length;}
+            m.Name=name;m.Tags=tags;
             m.Gain=gain;m.Pan=pan;m.Mute=a.Flag("mute",m.Mute);m.ViewColor=color;
             if(a.ContainsKey("light"))m.ViewLight=a.Flag("light");
             if(kind=="voice"){
@@ -117,6 +120,21 @@ public partial class Studio
         n.Tick=at;n.Pitch=a.Int("pitch",original==null?-1:n.Pitch,0,127);n.Length=a.Int("length",n.Length,1,Limit-at);
         n.Velocity=a.Int("velocity",n.Velocity,1,127);n.Flat=a.Flag("flat",n.Flat);
         if(a.Flag("resetTuning"))n.ClearTuning();
+        if(a.Flag("clearDelivery")){n.Delivery=null;n.LongVowel=false;}
+        n.LongVowel=a.Flag("longVowel",n.LongVowel);
+        if(a.ContainsKey("voiceStyle")||a.ContainsKey("expression")||a.ContainsKey("power")){
+            var d=n.Delivery??new();
+            if(a.ContainsKey("voiceStyle")){
+                var name=a.Str("voiceStyle");
+                if(name=="inherit")d=d with{Style=null};
+                else{
+                    Require(Enum.TryParse<VoiceStyle>(name,true,out var voice)&&Enum.IsDefined(voice),"Invalid note voice style");
+                    d=d with{Style=voice};
+                }
+            }
+            if(a.ContainsKey("expression"))d=d with{Strength=a.Int("expression",100,0,150)};
+            n.Delivery=d with{Power=a.Int("power",d.Power,20,150)};
+        }
         n.Detune=a.Int("detune",n.Detune,-1200,1200);n.Slide=a.Int("slide",n.Slide,-1200,1200);
         n.Vibrato=a.Int("vibrato",n.Vibrato,0,200);if(a.ContainsKey("lyric"))n.Lyric=a.Str("lyric");
         var tune=n.Tune;
@@ -153,7 +171,8 @@ public partial class Studio
             }
             Require(op!="edit"||data.Select(x=>x.index).Distinct().Count()==data.Count,"Repeated note index");
             Edit(()=>{
-                if(op=="replace")notes.Clear();Selected.Clear();ItemFocus=false;
+                if(op=="replace"){notes.Clear();Item.Crop=null;}
+                Selected.Clear();ItemFocus=false;
                 foreach(var (i,n) in data){if(i<0)notes.Add(n);else notes[i]=n;Selected.Add(n);}
             });
             Roll.Center();VocalRoll.Center();return;

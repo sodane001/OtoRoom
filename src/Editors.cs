@@ -363,7 +363,16 @@ public sealed class Arrangement(Studio s):Board(s)
                         double nx=Math.Max(x+3,X(n.Tick)+.5);d.Rect(hue,nx,yy,Math.Max(1.6,Math.Min(x+w-1,X(n.End)-.25)-nx),1.8);
                     }
                 }
-                if(selected)d.DrawRectangle(null,new Pen(B(S.ItemFocus?Ink:hue),1),rect);
+                if(selected){
+                    d.DrawRectangle(null,new Pen(B(S.ItemFocus?Ink:hue),1),rect);
+                    if(w>12&&ch>6){
+                        double grip=Math.Min(17,ch*.55);
+                        foreach(double xx in new[]{x+1,x+w-4}){
+                            d.Rect("#980B1316",xx,top+(ch-grip)/2-1,3,grip+2);
+                            d.Rect(Ink,xx+1,top+(ch-grip)/2,1.5,grip);
+                        }
+                    }
+                }
                 if(part.Mute)d.Pop();
             }
             double offset=AudioLane(t);
@@ -376,7 +385,17 @@ public sealed class Arrangement(Studio s):Board(s)
             }
             if(ghost!=null&&moved&&i==destination)PaintClip(d,ghost,t,y+offset+2,h-offset-5,true);
             if(t.Mute||!t.Solo&&Song.Tracks.Any(p=>p.Solo))d.Pop();
-            if(moving!=null&&(shift!=0||destination!=S.Index)&&i==destination)d.Rect(Alpha(color,"86"),X(blockStart+shift),y+2,(blockEnd-blockStart)*Pixels,h-4);
+            if(moving!=null&&(shift!=0||destination!=S.Index)&&i==destination){
+                if(edge==0)d.Rect(Alpha(color,"86"),X(blockStart+shift),y+2,(blockEnd-blockStart)*Pixels,h-4);
+                else{
+                    var r=Regions(t,i).FirstOrDefault(row=>row.part==moving).bounds;
+                    double left=X(DragStart),right=X(DragEnd);
+                    d.Rect("#AE1D373C",left,r.Y,Math.Max(1,right-left),r.Height);
+                    d.DrawRectangle(null,new Pen(B(Accent),1),new Rect(left,r.Y,Math.Max(1,right-left),r.Height));
+                    d.Rect(Ink,edge<0?left:right-2,r.Y,2,r.Height);
+                    if(right-left>44)d.Txt($"{DragEnd-DragStart} tick",left+5,r.Y+r.Height/2,11,Ink,true,max:right-left-10);
+                }
+            }
             d.Pop();
         }
         if(VisibleRows<Song.Tracks.Count)d.Rect("#99ADB6C4",W-5,Ruler+(H-Ruler)*first/Song.Tracks.Count,4,(H-Ruler)*VisibleRows/Song.Tracks.Count,2);
@@ -384,6 +403,61 @@ public sealed class Arrangement(Studio s):Board(s)
     int blockStart,blockEnd,shift,anchor;
     bool duplicate;
     MusicItem? moving;
+    int edge;
+    internal int DragStart=>blockStart+(edge<=0?shift:0);
+    internal int DragEnd=>blockEnd+(edge>=0?shift:0);
+    internal Rect ItemRect(MusicItem part,int row)=>Regions(Song.Tracks[row],row).First(x=>x.part==part).bounds;
+    internal int ItemEdge(Point p,MusicItem part,int row)
+    {
+        var rect=ItemRect(part,row);
+        double handle=Math.Min(7,rect.Width*.245);
+        return p.X<rect.Left+handle?-1:p.X>rect.Right-handle?1:0;
+    }
+    internal void StartPartDrag(Point p,MusicItem part,int row,ModifierKeys modifiers)
+    {
+        anchor=Time(p.X);moving=part;blockStart=part.From;blockEnd=part.End;shift=0;destination=row;
+        down=p;duplicate=modifiers.HasFlag(ModifierKeys.Control);
+        edge=duplicate?0:ItemEdge(p,part,row);
+        if(edge==0)S.Seek(Math.Clamp(anchor,0,Song.Duration-1),this);
+        else S.Status("アイテムの端をドラッグして長さを変更　｜　Alt でグリッドを無視　・　Esc で中止");
+    }
+    internal void DragPart(Point p,ModifierKeys modifiers)
+    {
+        if(moving==null)return;
+        int distance=Time(p.X)-anchor;
+        bool free=modifiers.HasFlag(ModifierKeys.Alt);
+        if(edge==0){
+            destination=TrackAt(p.Y);
+            shift=Math.Clamp(free?distance:Snap(distance,S.GridTicks),-blockStart,Limit-blockEnd);
+            Cursor=Cursors.SizeAll;
+        }else{
+            int original=edge<0?blockStart:blockEnd;
+            int next=Math.Clamp(original+distance,0,Limit);
+            if(!free)next=Song.GridAt(next,S.GridTicks);
+            int position=edge<0?Math.Clamp(next,0,blockEnd-1):Math.Clamp(next,blockStart+1,Limit);
+            shift=Math.Abs(p.X-down.X)<2?0:position-original;
+            Cursor=Cursors.SizeWE;
+            S.Status($"アイテム　｜　{Song.Position(DragStart)} ～ {Song.Position(DragEnd)}　　{DragEnd-DragStart} tick　（{(DragEnd-DragStart)/(double)Bar:0.##} 小節）　｜　Alt で微調整");
+        }
+        InvalidateVisual();
+    }
+    internal void EndPartDrag(bool apply)
+    {
+        var part=moving;moving=null;
+        if(apply&&part!=null&&part==S.Item&&(shift!=0||destination!=S.Index)){
+            if(edge!=0)S.ResizeItem(part,DragStart,DragEnd);
+            else S.MovePart(destination,blockStart+shift,duplicate);
+        }
+        edge=shift=0;Cursor=Cursors.Arrow;InvalidateVisual();
+    }
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if(e.Key==Key.Escape&&(moving!=null||held!=null)){
+            EndPartDrag(false);held=ghost=null;moved=false;
+            ReleaseMouseCapture();S.Status("アイテムの変更を中止しました。");e.Handled=true;return;
+        }
+        base.OnKeyDown(e);
+    }
     protected override void Down(Point p,MouseButtonEventArgs e)
     {
         int i=first+(int)Math.Floor((p.Y-Ruler)/RowSize);
@@ -415,11 +489,10 @@ public sealed class Arrangement(Studio s):Board(s)
                 ShowMenu(this,MenuOf(("ここに楽器アイテムを追加","",()=>S.NewPart(position:Song.GridAt(tick,S.GridTicks))),("ここに歌声アイテムを追加","",()=>S.AddSinger(at:Song.GridAt(tick,S.GridTicks)))),true);
             return;
         }
-        S.SelectPart(i,T.Items.IndexOf(part));S.Seek(tick,this);
+        S.SelectPart(i,T.Items.IndexOf(part),reveal:false);
         if(e.ChangedButton==MouseButton.Right){ShowMenu(this,S.ItemMenu(),true);return;}
         if(e.ClickCount==2){S.Workspace.Activate(part.Vocal?"utau":"roll");return;}
-        anchor=tick;moving=part;blockStart=part.From;blockEnd=part.End;shift=0;destination=i;
-        duplicate=Keyboard.Modifiers.HasFlag(ModifierKeys.Control);CaptureMouse();
+        StartPartDrag(p,part,i,Keyboard.Modifiers);CaptureMouse();
     }
     protected override void MovePoint(Point p)
     {
@@ -427,12 +500,11 @@ public sealed class Arrangement(Studio s):Board(s)
         if(moving==null)
         {
             int i=first+(int)Math.Floor((p.Y-Ruler)/RowSize);
-            Cursor=CanSeekAt(p)?Cursors.IBeam:Hit(p,i) is AudioClip clip?(Gesture(p,clip)=="move"?Cursors.SizeAll:Cursors.SizeWE):p.X<Gutter?Cursors.Hand:Cursors.Arrow;return;
+            Cursor=CanSeekAt(p)?Cursors.IBeam:p.X<Gutter?Cursors.Hand:
+                Hit(p,i) is AudioClip clip?(Gesture(p,clip)=="move"?Cursors.SizeAll:Cursors.SizeWE):
+                HitPart(p,i) is {} part?(ItemEdge(p,part,i)==0?Cursors.SizeAll:Cursors.SizeWE):Cursors.Arrow;return;
         }
-        destination=TrackAt(p.Y);
-        int distance=Time(p.X)-anchor;
-        shift=Math.Clamp(Keyboard.Modifiers.HasFlag(ModifierKeys.Alt)?distance:Snap(distance,S.GridTicks),-blockStart,Limit-blockEnd);
-        Cursor=Cursors.SizeWE;InvalidateVisual();
+        DragPart(p,Keyboard.Modifiers);
     }
     protected override void Finish()
     {
@@ -444,8 +516,6 @@ public sealed class Arrangement(Studio s):Board(s)
             S.Index=destination;S.SelectAudio(ghost);S.Commit();S.Timeline.Reveal();S.Roll.Center();
         }
         held=ghost=null;moved=false;
-        if(moving!=null&&(shift!=0||destination!=S.Index))
-            S.MovePart(destination,blockStart+shift,duplicate);
-        moving=null;shift=0;InvalidateVisual();
+        EndPartDrag(true);
     }
 }

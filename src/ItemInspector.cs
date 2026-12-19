@@ -54,11 +54,10 @@ public partial class Studio
         buttons.Put(Btn(Position(m.From),()=>MoveItemTo(m),"開始位置　小節.拍.tick",double.NaN,22,Field),margin:1);
         int length=m.End-m.From;
         lengthTarget=m;
-        itemLengthButton=buttons.Put(Btn(ItemLengthText(m),()=>{
-            int min=m.Notes.Select(n=>n.End-m.From).DefaultIfEmpty(1).Max();
-            if(Number("アイテムの長さ（tick）",Math.Max(1,length),min,Limit-m.From) is int n)
-                Edit(()=>{m.FollowSong=false;m.Tick=m.From;m.Span=n;});
-        },$"長さ {length} tick　｜　ノートの終端までを含む範囲で変更",double.NaN,22,Field),margin:1);
+        itemLengthButton=buttons.Put(Btn(ItemLengthText(m),SetItemLength,
+            Hint($"長さ {length} tick　｜　タイムラインの両端をドラッグして変更","itemLength"),double.NaN,22,Field),margin:1);
+        if(m.Crop is {} crop)properties.Put(Btn($"トリミングを解除　（範囲外 {crop.Hidden.Count} 音）",RestoreItemEdges,
+            "端を戻して切り取った音符と音の長さを復元",double.NaN,23,"#314953"),margin:1);
         TagEditor(properties,"タグ",m.Tags,v=>m.Tags=v);
         Parameter(properties,new("音量",0,200,100," %"),m.Gain,v=>m.Gain=v,tint);
         PanControl(m.Pan,v=>m.Pan=v);
@@ -77,7 +76,14 @@ public partial class Studio
             var line=noteInspector.Put(new DockPanel{Height=27});
             line.Put(Btn("手動調声",OpenTuner,"ピッチカーブと歌い方を編集",74,22,"#58384F"),Dock.Right);
             line.Put(Label("歌詞",12)).Width=81;
-            line.Put(Btn(n.Lyric??"あ",()=>EditLyric(n),"歌詞を変更",double.NaN,22,Field));
+            line.Put(Btn((n.Lyric??"あ")+(n.LongVowel?"　（長音）":""),()=>EditLyric(n),"歌詞を変更",double.NaN,22,Field));
+            if(Singable(n)){
+                var delivery=noteInspector.Put(new DockPanel{Height=26});
+                delivery.Put(Label("選択調声",12)).Width=81;
+                var local=n.Delivery;
+                var d=delivery.Put(UI.Drop(local==null?"アイテムに従う  ▾":$"{local.Label}　声量 {local.Power}%  ▾",DeliveryMenu,local?.Hint??"この音符の歌い方を指定"));
+                d.Height=22;d.Background=B(Field);
+            }
         }
         else if(!Item.Drums){
             var lyricRow=noteInspector.Put(new DockPanel{Height=26});

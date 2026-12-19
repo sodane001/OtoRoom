@@ -180,7 +180,14 @@ static class VoiceTuningChecks
         Find<Button>(s).First(b=>b.Content as string=="中止").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         WaitForVoice();
         Check(original.All(x=>x.Key.Tuning==x.Value),"cancel leaves original tunings intact");
+        bool atomic=false;
+        void Ready(object _,DependencyPropertyChangedEventArgs e){
+            if(e.NewValue is true)atomic=s.Selected.Count==24&&s.Selected.All(n=>n.Tune.Fall==-135);
+        }
+        s.Workspace.IsEnabledChanged+=Ready;
         panel.ApplyPreset("fall");WaitForVoice();
+        s.Workspace.IsEnabledChanged-=Ready;
+        Check(atomic,"no edit can intervene between preparation and committing the vocal changes");
         Check(s.Selected.All(n=>n.Tune.Fall==-135),"large tuning edit committed across all parts");
         s.Undo();layout("");
         Check(s.Selected.Count==24&&s.Selected.All(n=>n.Tune.Fall!=-135),"one undo restores whole batch");
