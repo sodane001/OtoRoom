@@ -16,6 +16,7 @@ internal sealed partial class EffectUnit
             "treble"=>1+threshold*(1-Pole(coefficient)),
             "tilt"=>Pole(coefficient)/threshold+(1-Pole(coefficient))*threshold,
             "radio"=>1.56*(1-Pole(coefficient))*Pole(threshold),
+            _ when dsp is ShelfFx shelf=>shelf.First.Response(z)*shelf.Second.Response(z),
             _=>Complex.One
         };
         return 20*Log10(Max(1e-6,(1+(response-1)*wet).Magnitude));
@@ -31,7 +32,7 @@ sealed class EffectGraph:FrameworkElement
     Dial? drag;
     public EffectGraph(Effect effect,string color)
     {
-        fx=effect;tint=color;filter=fx.Info.Category=="フィルター";
+        fx=effect;tint=color;filter=fx.Info.Category=="フィルター"&&fx.Info.A.Unit==" Hz";
         ClipToBounds=true;
         Height=filter?91:76;
         ToolTip=filter?"周波数特性　｜　グラフを左右にドラッグして周波数を変更"+(fx.Kind=="radio"?"。近い側のカット周波数を調整します。小信号での特性です。":""):
@@ -99,7 +100,7 @@ sealed class EffectGraph:FrameworkElement
         if(filter){Response(d,unit,w,h);return;}
         for(int i=1;i<16;i++)d.Rect("#293137",w*i/16,0,1,h);
         for(int i=1;i<4;i++)d.Rect("#293137",0,h*i/4,w,1);
-        bool space=fx.Info.Category=="空間",stereo=fx.Info.Category=="定位",volume=fx.Info.Category=="音量",mod=fx.Info.Category=="揺らぎ";
+        bool space=fx.Info.Category=="空間",stereo=fx.Info.Category=="定位",volume=fx.Info.Category=="音量",mod=fx.Info.Category is "揺らぎ" or "ピッチ" or "特殊";
         bool envelope=space||volume||mod||fx.Kind is "pan" or "haas";
         int count=space?Synth.Rate*2:fx.Kind=="haas"?Synth.Rate/10:envelope?Synth.Rate:512;
         int width=Min((int)w,1024);

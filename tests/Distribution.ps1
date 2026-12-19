@@ -71,6 +71,8 @@ $seventh = (Resolve-Path -LiteralPath "dist/OtoRoom-0.0.7-Setup-x64.exe").Path
 Confirm-OtoRoomPackage $seventh
 $eighth = (Resolve-Path -LiteralPath "dist/OtoRoom-0.0.8-Setup-x64.exe").Path
 Confirm-OtoRoomPackage $eighth
+$ninth = (Resolve-Path -LiteralPath "dist/OtoRoom-0.0.9-Setup-x64.exe").Path
+Confirm-OtoRoomPackage $ninth
 $dest = Join-Path (Resolve-Path -LiteralPath 'checks').Path ("Upgrade-" + [Guid]::NewGuid().ToString('N'))
 function Install-OtoRoomTestBuild([string] $path, [string] $expected) {
     $brand = if ($path -eq $previous) {'OtoLoom'} else {'OtoRoom'}
@@ -91,6 +93,7 @@ try {
     Install-OtoRoomTestBuild $sixth '0.0.6'
     Install-OtoRoomTestBuild $seventh '0.0.7'
     Install-OtoRoomTestBuild $eighth '0.0.8'
+    Install-OtoRoomTestBuild $ninth '0.0.9'
     $oldDemo=Join-Path $dest 'VOCALOID7 サンプル'
     $edited=Join-Path $oldDemo 'ひかりのつぶ - 伴奏.otoroom'
     Add-Content -LiteralPath $edited -Value ' '
@@ -106,7 +109,7 @@ try {
     foreach ($file in @('OtoRoom.exe','OtoRoom.dll','OtoRoom.VstHost.exe','OtoRoom.Video.exe','OtoRoom.Voice.dll','licenses\World.txt','VST サンプル\RoomKeys.vst3\Contents\x86_64-win\RoomKeys.vst3','VST サンプル\RoomTrim.vst3\Contents\x86_64-win\RoomTrim.vst3','licenses\VST3.txt','Fonts\Bravura.otf','licenses\Bravura.txt','README.md')) {
         if ((Get-FileHash -LiteralPath (Join-Path $dest $file)).Hash -ne (Get-FileHash -LiteralPath (Join-Path 'build/OtoRoom' $file)).Hash) { throw "Upgrade did not replace $file" }
     }
-    Write-Output "OK   isolated upgrade from OtoLoom 0.0.2 via OtoRoom 0.0.3 / 0.0.4 / 0.0.5 / 0.0.6 / 0.0.7 / 0.0.8 to OtoRoom $version"
+    Write-Output "OK   isolated upgrade from OtoLoom 0.0.2 via OtoRoom 0.0.3 / 0.0.4 / 0.0.5 / 0.0.6 / 0.0.7 / 0.0.8 / 0.0.9 to OtoRoom $version"
 } finally {
     if (Test-Path -LiteralPath $uninstaller) {
         $uninstall = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -WindowStyle Hidden -Wait -PassThru

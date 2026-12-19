@@ -3,7 +3,8 @@ namespace OtoRoom;
 
 internal sealed partial class EffectUnit
 {
-    readonly double[] stages=new double[8];
+    readonly double[] stages=new double[12];
+    double feedL,feedR;
     void Remember(double l,double r)
     {
         ring[2*cursor]=(float)l;ring[2*cursor+1]=(float)r;
@@ -24,17 +25,22 @@ internal sealed partial class EffectUnit
                 z2L+=(l-zL-z2L)*threshold;z2R+=(r-zR-z2R)*threshold;
                 x=Tanh(z2L*2.6)*.6;y=Tanh(z2R*2.6)*.6;break;
             case "phaser":
-                // Four first-order all-pass sections per side.
-                double g=Tan(PI*(260+29*b*(.5+.5*Sin(phase)))/Rate);
-                double c=(1-g)/(1+g);
+            {
+                // Six first-order all-pass sections per side with feedback, swept exponentially.
+                double sweep=.5+.5*Sin(phase);
+                double hz=180*Pow(2,sweep*(1+b*.055));
+                double g=Tan(PI*Min(hz,Rate*.45)/Rate),c=(1-g)/(1+g);
                 phase+=Tau*.1*a/Rate;
-                for(int k=0;k<8;k+=2)
+                x+=feedL*.3;y+=feedR*.3;
+                for(int k=0;k<12;k+=2)
                 {
                     double xl=stages[k]-c*x,yr=stages[k+1]-c*y;
                     stages[k]=x+c*xl;stages[k+1]=y+c*yr;
                     x=xl;y=yr;
                 }
+                feedL=x;feedR=y;
                 break;
+            }
             case "wah":
                 // Envelope follower and a topology-preserving state-variable bandpass.
                 double sample=Max(Abs(l),Abs(r));
@@ -62,10 +68,10 @@ internal sealed partial class EffectUnit
                 double change=(l+r)*.5*(a*.01-1);
                 x+=change;y+=change;break;
             case "clip":
-                x=Clamp(x*coefficient,-1,1)*b*.01;y=Clamp(y*coefficient,-1,1)*b*.01;break;
+                x=Saturate.Hard(x*coefficient,ref prevL)*b*.01;y=Saturate.Hard(y*coefficient,ref prevR)*b*.01;break;
             case "fuzz":case "oct":
                 double gain=1+a*(kind=="oct"?.068:.33);
-                x=Tanh(l*gain);y=Tanh(r*gain);
+                x=Saturate.Tanh(l*gain,ref prevL);y=Saturate.Tanh(r*gain,ref prevR);
                 if(kind=="oct"){x=Abs(x);y=Abs(y);}
                 else{if(x<0)x*=.63;if(y<0)y*=.63;}
                 // Block the DC component introduced by asymmetric clipping and rectification.
@@ -87,5 +93,22 @@ internal sealed partial class EffectUnit
                 double boost=1+Max(0,(level-holdL)/(level+.0003))*a*.01;
                 x*=boost;y*=boost;break;
         }
+    }
+}
+
+// First-order antiderivative anti-aliasing for the static distortion curves.
+static class Saturate
+{
+    static double LogCosh(double x){double a=Abs(x);return a>20?a-Log(2):Log(Cosh(x));}
+    public static double Tanh(double x,ref double prev)
+    {
+        double d=x-prev,y=Abs(d)<1e-5?Math.Tanh((x+prev)*.5):(LogCosh(x)-LogCosh(prev))/d;
+        prev=x;return y;
+    }
+    static double HardF(double x)=>Abs(x)<=1?x*x*.5:Abs(x)-.5;
+    public static double Hard(double x,ref double prev)
+    {
+        double d=x-prev,y=Abs(d)<1e-5?Clamp((x+prev)*.5,-1,1):(HardF(x)-HardF(prev))/d;
+        prev=x;return y;
     }
 }

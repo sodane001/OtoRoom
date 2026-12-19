@@ -111,7 +111,7 @@ static class ExtendedChecks
         s.Commit();s.Roll.Center();layout("Kit");
         Check(track.Items.Count==2&&track.Items[0].Vocal&&s.Item.Drums&&KeyName(42,true).Contains("ハイハット")&&KeyName(45,true).Contains("タム"),"GM drum labels and item isolation");
         s.InsertEffect(0);s.Workspace.Activate("fxpanel");layout("Knobs");
-        foreach(var key in new[]{"low","peak","notch","radio","swap","comp","chorus","clip"}){
+        foreach(var key in new[]{"low","peak","notch","radio","swap","comp","chorus","clip","lowshelf","lp24","dj","plate","pitch","stutter","rotary","amp","monobass","reverse","cathedral","air","freqshift","swell","dist"}){
             s.InsertEffect(Array.FindIndex(Effects.All,e=>e.Key==key));s.ChooseEffect(s.Chain.Last());layout("Panel-"+key);
             Check(Find<Dial>(s).Count()==(s.SelectedEffect.Info.B==null?2:3),"effect panel "+key);
             s.Edit(()=>s.Chain.RemoveAt(s.Chain.Count-1));

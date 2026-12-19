@@ -104,7 +104,7 @@ public partial class Studio
         }
         fxIndex=Chain.IndexOf(fx);
         var info=fx.Info;
-        string tint=info.Category switch{"空間"=>"#75C4FF","歪み"=>"#FF966C","音量"=>"#FFC16C","フィルター"=>"#5EE4CA","揺らぎ"=>"#BBA3FF",_=>Current.Tint};
+        string tint=info.Category switch{"空間"=>"#75C4FF","歪み"=>"#FF966C","音量"=>"#FFC16C","フィルター"=>"#5EE4CA","揺らぎ"=>"#BBA3FF","ピッチ"=>"#FF9BD2","特殊"=>"#A6E36F",_=>Current.Tint};
         var bar=controlRack.Put(new DockPanel{Height=27,Background=B("#33373C")});
         bar.Put(UI.Icon("\uE7E8",()=>Edit(()=>fx.Enabled=!fx.Enabled),"有効 / 無効",28,15,fx.Enabled?tint:Muted));
         bar.Put(Btn("初期化",()=>ResetEffect(fx),"初期値に戻す",57,22,Edge),Dock.Right,2);

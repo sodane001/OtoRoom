@@ -50,7 +50,7 @@ public sealed partial class Synth:ISampleProvider,IDisposable
         readonly VstInstrument? generator;
         public VstInstrument? Generator=>generator;
         public bool IsVocal=>singer!=null;
-        readonly List<Voice> active=[];
+        readonly List<Sounding> active=[];
         readonly (AudioClip Clip,int At,EffectUnit[] Rack)[] clips;
         readonly float[] clipBuffer=new float[Block*2];
         readonly EffectUnit[] effects;
@@ -82,7 +82,7 @@ public sealed partial class Synth:ISampleProvider,IDisposable
             while(next<events.Length&&events[next].Start<at)
             {
                 var v=events[next++];
-                if(v.End>at)active.Add(v);
+                if(v.End>at)active.Add(new(v));
             }
             if(flush)
             {
@@ -100,20 +100,27 @@ public sealed partial class Synth:ISampleProvider,IDisposable
         public float Mix(float[] work,float[] dest,int offset,int position,int length)
         {
             int stop=position+length,count=length*2;
-            while(next<events.Length&&events[next].Start<stop)active.Add(events[next++]);
+            while(next<events.Length&&events[next].Start<stop)
+            {
+                var v=events[next++];
+                // A closed or pedal hi-hat silences a ringing open hi-hat in the same kit.
+                if(v.Pitch is 42 or 44&&Patches.All[v.Sound] is DrumPatch)
+                    foreach(var o in active)if(o.V.Pitch==46&&o.V.Sound==v.Sound&&o.V.Start<v.Start){o.Dsp??=Start(o.V);o.Dsp.ChokeAge=Math.Min(o.Dsp.ChokeAge,v.Start-o.V.Start);}
+                active.Add(new(v));
+            }
             if(active.Count>256)active.RemoveRange(0,active.Count-256);
             if(active.Count==0&&clips.Length==0&&effects.Length==0&&singer==null&&generator==null)return 0;
             Array.Clear(work,0,count);singer?.Mix(work,position,stop);generator?.Mix(work,position,stop);
             for(int j=active.Count-1;j>=0;j--)
             {
-                var v=active[j];
+                var s=active[j];var v=s.V;
                 int from=Math.Max(position,v.Start),to=Math.Min(stop,v.End);
-                for(int t=from,i=(from-position)*2;t<to;t++,i+=2)
+                if(to>from)
                 {
-                    float a=Tone(v,t-v.Start);
-                    work[i]+=a;work[i+1]+=a;
+                    s.Dsp??=Start(v);
+                    if(!s.Dsp.Done)s.Dsp.Render(work,(from-position)*2,from-v.Start,to-from);
                 }
-                if(v.End<=stop)active.RemoveAt(j);
+                if(v.End<=stop||s.Dsp?.Done==true)active.RemoveAt(j);
             }
             foreach(var (clip,at,rack) in clips)
             {

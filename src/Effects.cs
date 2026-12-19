@@ -76,7 +76,58 @@ public static class Effects
         new("excite","エキサイター","歪み","高域に倍音を加えて、音の輪郭を際立たせます。","倍音 存在感 明瞭 exciter",65,new("境界",350,12000,3100," Hz"),Percent("強さ",58)),
         new("oct","オクターブファズ","歪み","波形を折り返し、1 オクターブ上の成分を重ねます。","倍音 オクターバー ギター octave",44,Percent("歪み",41),Percent("出力",59)),
         new("rhythm","リズムゲート","音量","指定した速さと長さで音をリズミカルに刻みます。","刻み 断続 ゲート trance",90,Speed(42),new("開く割合",5,95,54," %")),
-        new("attack","アタック調整","音量","打音の出だしを強調したり、穏やかにしたりします。","立ち上がり ドラム transient",100,new("強さ",-100,100,48," %"),new("追従時間",10,280,86," ms"))
+        new("attack","アタック調整","音量","打音の出だしを強調したり、穏やかにしたりします。","立ち上がり ドラム transient",100,new("強さ",-100,100,48," %"),new("追従時間",10,280,86," ms")),
+        // Entries below extend the original 40 effects. Keys are saved in projects.
+        new("plate","プレートリバーブ","空間","金属板の明るく密度の高い残響を加えます。ボーカルやスネアに向きます。","残響 ボーカル 明るい plate",28,Percent("残響の長さ",52),Percent("明るさ",72)),
+        new("spring","スプリングリバーブ","空間","ばね式の跳ねるような残響を加えます。ギターアンプの定番です。","残響 ギター ビンテージ spring",30,Percent("残響の長さ",55),Percent("明るさ",50)),
+        new("gated","ゲートリバーブ","空間","大きな残響を途中で断ち切る、80 年代風のドラムの響きです。","残響 ドラム 80年代 gated",45,Percent("長さ",45),Percent("明るさ",60)),
+        new("shimmer","シマーリバーブ","空間","1 オクターブ上の響きが重なっていく幻想的な残響です。","残響 アンビエント 幻想 shimmer",35,Percent("残響の長さ",60),Percent("明るさ",65)),
+        new("early","初期反射","空間","短い反射音だけで、余韻を長くせずに部屋の存在感を加えます。","部屋 奥行き 反射 early reflection",40,Percent("部屋の大きさ",50),Percent("明るさ",60)),
+        new("tapeecho","テープエコー","空間","テープの揺れと劣化を伴う温かいエコーです。反復を上げると発振気味になります。","反復 ビンテージ ダブ tape echo",32,new("間隔",40,1000,330," ms"),new("反復",0,95,45," %")),
+        new("lowshelf","ローシェルフ","フィルター","境界より下の帯域をまとめて増減します。","低音 EQ シェルフ low shelf",100,new("周波数",30,1000,150," Hz"),Level(4)),
+        new("highshelf","ハイシェルフ","フィルター","境界より上の帯域をまとめて増減し、空気感や明るさを調整します。","高音 EQ シェルフ 空気感 high shelf",100,new("周波数",1000,16000,6000," Hz"),Level(4)),
+        new("lp24","24dB ローパス","フィルター","急峻なローパスで高域を大きく削ります。共振を上げると癖のあるシンセらしい音になります。","シンセ ラダー カット 24dB lowpass",100,Freq(1600),new("共振",0,40,8)),
+        new("dj","DJ フィルター","フィルター","左に回すとローパス、右に回すとハイパスがかかります。中央では素通しです。","スイープ ローパス ハイパス DJ",100,new("位置",-100,100,-35),new("共振",0,40,10)),
+        new("expand","エキスパンダー","音量","しきい値より小さな音をさらに小さくして、メリハリを出します。","ダイナミクス ノイズ 余韻 expander",100,new("しきい値",-70,0,-38," dB"),new("比率",1,8,2," : 1")),
+        new("deess","ディエッサー","音量","サ行などの耳障りな歯擦音の帯域だけを抑えます。","ボーカル サ行 歯擦音 de-esser",100,new("周波数",2000,12000,5000," Hz"),new("しきい値",-60,0,-40," dB")),
+        new("glue","バスコンプ","音量","ゆったりとした動きで圧縮し、複数の音をひとまとまりにします。","まとまり ミックス グルー bus compressor",100,new("しきい値",-40,0,-20," dB"),new("比率",15,100,25," : 1",.1)),
+        new("maximize","マキシマイザー","音量","音量を持ち上げつつ、上限を超えないように整えます。","音圧 マスタリング maximizer",100,new("ブースト",0,24,6," dB"),new("上限",-12,0,-1," dB")),
+        new("pump","ポンプ","音量","一定の速さで音量が沈み込む、サイドチェインのような効果です。","サイドチェーン ダッキング EDM pump",100,Speed(20),Percent("深さ",70)),
+        new("multiband","マルチバンドコンプ","音量","低域・中域・高域を別々に圧縮し、帯域ごとのバランスを整えます。","帯域 マスタリング multiband",100,new("しきい値",-50,0,-24," dB"),new("比率",1,20,3," : 1")),
+        new("rotary","ロータリースピーカー","揺らぎ","回転スピーカーのうねりと広がりを作ります。オルガンの定番です。","オルガン レスリー 回転 rotary",100,Speed(66),Percent("深さ",70)),
+        new("ensemble","アンサンブル","揺らぎ","3 声のコーラスで、ストリングスマシンのような豊かな厚みを加えます。","厚み ストリングス コーラス ensemble",55,Speed(6),Percent("深さ",60)),
+        new("autofilter","オートフィルター","揺らぎ","ローパスフィルターの周波数を周期的に動かします。","LFO スイープ うねり auto filter",100,Speed(10),Percent("深さ",65)),
+        new("pitch","ピッチシフト","ピッチ","音の長さを保ったまま音程を変えます。","音程 移調 pitch shift",100,new("音程",-12,12,12," 半音"),new("粒の長さ",20,120,55," ms")),
+        new("harmony","ハーモナイザー","ピッチ","指定した音程の音を重ねてハモらせます。","ハモリ 和音 harmonizer",100,new("音程",-12,12,7," 半音"),Percent("音量",60)),
+        new("suboct","オクターブダウン","ピッチ","1 オクターブ下の音を加えて低音を太くします。","低音 サブ octave down",100,Percent("音量",60),new("明るさ",100,4000,900," Hz")),
+        new("doubler","ダブラー","ピッチ","左右にわずかに音程と時間をずらした音を重ね、二重録りのようにします。","二重 広がり ボーカル doubler",80,new("ずれ",1,50,12," セント"),new("遅延",5,40,14," ms")),
+        new("tube","真空管","歪み","真空管のような温かい偶数次倍音を加えます。","アナログ 温かい サチュレーション tube",80,Percent("歪み",40),Percent("出力",70)),
+        new("tapesat","テープサチュレーション","歪み","テープ録音のような柔らかな飽和と低域の膨らみを加えます。","アナログ 太さ テープ saturation",100,Percent("飽和",40),Percent("高域の丸み",30)),
+        new("fold","ウェーブフォルダー","歪み","波形を折り返して、金属的で複雑な倍音を作ります。","シンセ 倍音 金属 wavefolder",70,Percent("折り返し",45),Percent("出力",60)),
+        new("amp","アンプシミュレーター","歪み","ギターアンプとスピーカーキャビネットの歪みと音色を再現します。","ギター キャビネット アンプ amp",100,Percent("歪み",55),Percent("明るさ",55)),
+        new("lofi","ローファイ","歪み","サンプリングの粗さ、揺れ、ノイズで古い機材のような質感にします。","劣化 チル ヒップホップ lo-fi",100,Percent("劣化",50),Percent("揺れ",40)),
+        new("vinyl","レコード","歪み","レコードのチリノイズと狭い帯域、わずかな回転むらを加えます。","アナログ ノイズ 懐かしい vinyl",100,Percent("ノイズ",45),Percent("古さ",45)),
+        new("monobass","低域モノラル化","定位","境界より低い音を中央にまとめ、低音を安定させます。","低音 モノラル ミックス mono bass",100,new("境界",40,400,140," Hz")),
+        new("stereoize","ステレオ化","定位","モノラルの音を自然に左右へ広げます。","擬似ステレオ 広がり stereo",100,Percent("幅",60),new("遅延",2,30,11," ms")),
+        new("formant","ボイスフィルター","特殊","母音の響きを付け、しゃべるような音色にします。0 から あ・え・い・お・う の順に変わります。","母音 トーキング フォルマント formant",100,new("母音",0,400,0),Percent("共鳴",50)),
+        new("comb","コムフィルター","特殊","短い遅延を重ね、金属的な共鳴を作ります。","共鳴 金属 comb",70,new("周波数",40,4000,220," Hz"),new("フィードバック",-95,95,70," %")),
+        new("resonator","レゾネーター","特殊","指定した高さの基音・5 度・オクターブで共鳴させ、響きの和音を加えます。","共鳴 和音 弦 resonator",45,new("基音",40,2000,220," Hz"),Percent("余韻",60)),
+        new("stutter","スタッター","特殊","短く切り取った断片を繰り返します。","繰り返し グリッチ リズム stutter",100,new("断片",30,500,125," ms"),new("繰り返し",1,8,3," 回")),
+        new("reverse","リバース","特殊","短い区間ごとに逆再生します。","逆再生 グリッチ 幻想 reverse",100,new("区間",50,500,250," ms")),
+        new("cathedral","大聖堂","空間","石造りの大聖堂のような、非常に長く広い残響です。","残響 教会 壮大 アンビエント cathedral",30,Percent("残響の長さ",65),Percent("明るさ",50)),
+        new("ambience","アンビエンス","空間","ごく短い響きで、残響を感じさせずに空気感と奥行きを足します。","空気感 部屋 自然 ambience",35,Percent("広さ",45),Percent("明るさ",60)),
+        new("dubdelay","ダブディレイ","空間","こもった反復が左右に飛び交うダブ風のディレイです。反復を 100 % 以上にすると歪みながら膨らみます。","レゲエ ダブ 反復 発振 dub delay",35,new("間隔",60,1000,375," ms"),new("反復",0,110,70," %")),
+        new("dimension","ディメンション","揺らぎ","揺れを感じさせずに左右へ自然に広げる、穏やかなコーラスです。","広がり ステレオ 厚み dimension",100,Percent("深さ",40),Percent("広がり",55)),
+        new("jet","ジェットフランジャー","揺らぎ","強いフィードバックで、ジェット機が通り過ぎるようなうねりを作ります。","うねり シュワシュワ ギター jet flanger",70,Speed(2),Percent("フィードバック",75)),
+        new("air","エアー","フィルター","10 kHz より上を自然に持ち上げ、こもった音に空気感と抜けを加えます。","空気感 高域 明るい 抜け air",100,new("ゲイン",0,12,4," dB"),Percent("倍音",25)),
+        new("bassenh","ベースエンハンサー","歪み","低音の倍音を作って加え、小さなスピーカーでもベースが聞こえるようにします。","低音 倍音 スマホ bass enhancer",100,new("境界",50,250,110," Hz"),Percent("強さ",45)),
+        new("freqshift","周波数シフター","特殊","すべての成分を同じ周波数だけずらし、金属的でうねる不思議な音にします。","金属 うねり 実験 frequency shifter",60,new("シフト",-1000,1000,7," Hz"),Percent("フィードバック",30)),
+        new("bbd","BBD コーラス","揺らぎ","アナログ素子のコーラスを再現した、少し暗く温かい揺らぎです。","アナログ ビンテージ 温かい chorus",100,Speed(5),Percent("深さ",60)),
+        new("swell","ボリュームスウェル","音量","音の出だしを消してふわっと立ち上げ、ボリュームペダルのようにします。","フェードイン バイオリン奏法 swell",100,new("立ち上がり",20,2000,450," ms"),Percent("感度",50)),
+        new("leveler","レベラー","音量","ゆっくりと音量を目標に近づけ、大小のばらつきを整えます。","音量 自動 ボーカル 平均化 leveler",100,new("目標",-30,-6,-16," dB"),Percent("補正幅",60)),
+        new("phone","電話","フィルター","電話越しのような狭い帯域と軽い歪みにします。","通話 ローファイ 声 telephone",100,Percent("歪み",35),Percent("狭さ",40)),
+        new("duckverb","ダッキングリバーブ","空間","音が鳴っている間は残響を控え、すき間で響かせます。ボーカルをくっきり保てます。","残響 ボーカル 明瞭 ducking reverb",35,Percent("残響の長さ",60),Percent("ダッキング",70)),
+        new("dist","ディストーション","歪み","低域を締めた硬いクリッピングで、ロック向けの鋭い歪みを作ります。","ギター ロック ハード distortion",100,Percent("歪み",55),Percent("明るさ",45))
     ];
     public static readonly Dictionary<string,EffectInfo> ByKey=All.ToDictionary(e=>e.Key);
 }
@@ -92,15 +143,17 @@ internal sealed partial class EffectUnit
     int cursor;
     double level,phase,envelope=1,holdL,holdR;
     double a,b,wet,coefficient,threshold;
-    readonly int[] taps=new int[4];
     readonly double[] comb=new double[4];
+    readonly FxDsp? dsp;
+    double prevL,prevR,attackC,releaseC,knee,makeup;
     public VstSession? External;
     public EffectUnit(Effect e,VstSession? external=null)
     {
         External=external;
         kind=e.Kind;
+        dsp=FxDsp.Create(kind);
         ring=new float[kind switch{
-            "room" or "hall"=>32768, "delay" or "ping"=>2*(Rate+1),
+            "delay" or "ping"=>2*(Rate+1),
             "slap"=>Rate/2, "multi"=>Rate*3, "chorus" or "flange" or "vibrato" or "tape" or "haas"=>4096, _=>0
         }];
         Configure(e);
@@ -108,19 +161,15 @@ internal sealed partial class EffectUnit
 
     public void Clear()
     {
-        External?.Reset();Array.Clear(ring);Array.Clear(comb);Array.Clear(stages);
-        zL=zR=z2L=z2R=holdL=holdR=level=phase=0;cursor=0;envelope=1;
+        External?.Reset();Array.Clear(ring);Array.Clear(comb);Array.Clear(stages);dsp?.Clear();
+        zL=zR=z2L=z2R=holdL=holdR=level=phase=prevL=prevR=0;cursor=0;envelope=1;
     }
     public void Configure(Effect e)
     {
         a=e.A;b=e.B;wet=e.Mix*.01;
+        dsp?.Configure(a,b);
         switch(kind)
         {
-            case "room":case "hall":
-                double mult=kind=="room"?1:2.12;
-                taps[0]=(int)(1117*mult);taps[1]=(int)(1367*mult);taps[2]=(int)(1583*mult);taps[3]=(int)(1867*mult);
-                coefficient=.37+.0053*a;
-                break;
             case "low":case "high":case "band":case "peak":case "notch":
                 double w=Tau*a/Rate,cos=Cos(w),alpha=Sin(w)/(2*(kind=="peak"?1:b*.1)),amplitude=Pow(10,b/40);
                 double a0=1+alpha;
@@ -135,7 +184,13 @@ internal sealed partial class EffectUnit
             case "bass":case "treble":
                 coefficient=1-Exp(-Tau*a/Rate);threshold=Pow(10,b/20)-1;break;
             case "gain":case "comp":case "limit":case "gate":
-                threshold=Pow(10,a/20);coefficient=1-Exp(-1000.0/(Rate*Max(1,b)));break;
+                threshold=Pow(10,a/20);coefficient=1-Exp(-1000.0/(Rate*Max(1,b)));
+                // Compressor: soft knee in the dB domain, 5 ms attack, 140 ms release, partial make-up gain.
+                attackC=1-Exp(-1/(.005*Rate));releaseC=1-Exp(-1/(.14*Rate));knee=6;
+                makeup=1;
+                break;
+            case "drive":case "fuzz":case "oct":coefficient=1-Exp(-Tau*6500/Rate);break;
+            case "delay":case "ping":case "slap":coefficient=1-Exp(-Tau*5200/Rate);threshold=1-Exp(-Tau*70/Rate);break;
             case "radio":coefficient=1-Exp(-Tau*a/Rate);threshold=1-Exp(-Tau*b/Rate);break;
             case "tilt":coefficient=1-Exp(-Tau*a/Rate);threshold=Pow(10,b/20);break;
             case "clip":coefficient=Pow(10,a/20);break;
@@ -144,14 +199,17 @@ internal sealed partial class EffectUnit
             case "crush":coefficient=Pow(2,a-1);break;
         }
     }
+    // Cubic (Hermite) read between samples keeps modulated delays from dulling the highs.
     double Tap(double delay,int channel)
     {
+        int len=ring.Length/2;
         double point=cursor-delay;
-        if(point<0)point+=ring.Length/2;
+        if(point<0)point+=len;
         int k=(int)point;
-        int i=k*2+channel;
         double f=point-k;
-        return ring[i]*(1-f)+ring[(i+2)%ring.Length]*f;
+        double y0=ring[((k-1+len)%len)*2+channel],y1=ring[k*2+channel],y2=ring[((k+1)%len)*2+channel],y3=ring[((k+2)%len)*2+channel];
+        double c1=.5*(y2-y0),c2=y0-2.5*y1+2*y2-.5*y3,c3=.5*(y3-y0)+1.5*(y1-y2);
+        return ((c3*f+c2)*f+c1)*f+y1;
     }
     public void Process(float[] data,int count,int frame)
     {
@@ -160,27 +218,20 @@ internal sealed partial class EffectUnit
         for(int i=0;i<count;i+=2)
         {
             double l=data[i],r=data[i+1],x=l,y=r;
-            switch(kind)
+            if(dsp!=null)dsp.Run(l,r,out x,out y);
+            else switch(kind)
             {
-                case "room":case "hall":
-                    double sum=(l+r)*.5;
-                    for(int j=0;j<4;j++)
-                    {
-                        int at=cursor%taps[j]+j*4096;
-                        comb[j]+=(ring[at]-comb[j])*(.1+.0089*b);
-                        ring[at]=(float)(sum+comb[j]*coefficient);
-                    }
-                    x=l*.7+(comb[0]+comb[2]-comb[3])*.5;
-                    y=r*.7+(comb[1]+comb[3]-comb[0])*.5;
-                    cursor=cursor==int.MaxValue?0:cursor+1;
-                    break;
                 case "delay":case "ping":case "slap":
                     int frames=ring.Length/2,dt=(int)(Rate*a/1000);
                     int p=(cursor+frames-dt)%frames;
                     int q=kind=="slap"?(cursor+frames-dt-(int)(b*8))%frames:p;
                     double dl=ring[2*p],dr=ring[2*q+1],f=kind=="slap"?0:b*.01;
-                    ring[2*cursor]=(float)(kind=="ping"?(l+r)*.5+dr*f:l+dl*f);
-                    ring[2*cursor+1]=(float)(kind=="ping"?dl*f:r+dr*f);
+                    // Repeats lose highs and lows, like an analog delay.
+                    zL+=(dl-zL)*coefficient;zR+=(dr-zR)*coefficient;
+                    z2L+=(zL-z2L)*threshold;z2R+=(zR-z2R)*threshold;
+                    double fl=zL-z2L,fr=zR-z2R;
+                    ring[2*cursor]=(float)(kind=="ping"?(l+r)*.5+fr*f:l+fl*f);
+                    ring[2*cursor+1]=(float)(kind=="ping"?fl*f:r+fr*f);
                     cursor=(cursor+1)%frames;
                     x=l*.67+dl;y=r*.67+dr;break;
                 case "low":case "high":case "band":case "peak":case "notch":
@@ -189,7 +240,16 @@ internal sealed partial class EffectUnit
                 case "bass":case "treble":
                     zL+=(l-zL)*coefficient;zR+=(r-zR)*coefficient;
                     x+=threshold*(kind=="bass"?zL:l-zL);y+=threshold*(kind=="bass"?zR:r-zR);break;
-                case "comp":case "limit":case "gate":
+                case "comp":
+                {
+                    double peak=Max(Abs(l),Abs(r));
+                    level+=(peak-level)*(peak>level?attackC:releaseC);
+                    double over=20*Log10(level+1e-9)-a,slope=1-1/Max(1,b);
+                    double reduce=over<-knee/2?0:over>knee/2?over*slope:slope*(over+knee/2)*(over+knee/2)/(2*knee);
+                    envelope=Pow(10,-reduce/20)*makeup;
+                    x*=envelope;y*=envelope;break;
+                }
+                case "limit":case "gate":
                     double sample=Max(Abs(l),Abs(r));
                     level=Max(sample,level*.9992);
                     double target=kind switch{
@@ -208,8 +268,17 @@ internal sealed partial class EffectUnit
                 case "chorus":case "flange":case "vibrato":
                     int offset=kind=="chorus"?740:kind=="flange"?110:260;
                     double depth=(kind=="chorus"?4:kind=="flange"?.96:.74)*b;
-                    x=Tap(offset+depth*Sin(phase),0);
-                    y=Tap(offset+depth*Sin(phase+(kind=="vibrato"?0:1.57)),1);
+                    if(kind=="chorus")
+                    {
+                        // Three voices a third of a cycle apart, mirrored between the sides.
+                        x=(Tap(offset+depth*Sin(phase),0)+Tap(offset*.83+depth*Sin(phase+2.094),0)+Tap(offset*1.19+depth*Sin(phase+4.189),0))*.45;
+                        y=(Tap(offset+depth*Sin(phase+1.57),1)+Tap(offset*.83+depth*Sin(phase+3.665),1)+Tap(offset*1.19+depth*Sin(phase+5.76),1))*.45;
+                    }
+                    else
+                    {
+                        x=Tap(offset+depth*Sin(phase),0);
+                        y=Tap(offset+depth*Sin(phase+(kind=="vibrato"?0:1.57)),1);
+                    }
                     ring[2*cursor]=(float)(l+(kind=="flange"?x*.39:0));
                     ring[2*cursor+1]=(float)(r+(kind=="flange"?y*.39:0));
                     cursor=(cursor+1)%(ring.Length/2);phase+=a*.1*Tau/Rate;break;
@@ -222,7 +291,13 @@ internal sealed partial class EffectUnit
                     double side=(l-r)*.5*(kind=="width"?a*.01:1-a*.02);
                     x=(l+r)*.5+side;y=(l+r)*.5-side;break;
                 case "drive":
-                    x=Tanh(l*(1+a*.17))*b*.01;y=Tanh(r*(1+a*.17))*b*.01;break;
+                {
+                    // Anti-aliased tanh followed by a gentle tone roll-off.
+                    double g=1+a*.17;
+                    x=Saturate.Tanh(l*g,ref prevL);y=Saturate.Tanh(r*g,ref prevR);
+                    zL+=(x-zL)*coefficient;zR+=(y-zR)*coefficient;
+                    x=zL*b*.01;y=zR*b*.01;break;
+                }
                 case "crush":
                     if(cursor==0){holdL=Round(l*coefficient)/coefficient;holdR=Round(r*coefficient)/coefficient;}
                     if(++cursor>=b)cursor=0;x=holdL;y=holdR;break;
