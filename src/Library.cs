@@ -37,18 +37,21 @@ public sealed class LibraryView:DockPanel
     readonly StackPanel rows=new();
     readonly TextBox search;
     readonly Button filter,star;
+    readonly Button? newSynths,synthGroup;
     readonly ScrollViewer scroll;
     readonly TextBlock caption=Label("",12,Muted);
     readonly Dictionary<int,Button> listen=[];
     readonly Dictionary<int,Border> rowById=[];
     string category="";
-    bool favorites;
+    string synthRole="";
+    bool favorites,newOnly;
     int lastPreview=-1;
     public LibraryView(Studio studio,bool instruments)
     {
         owner=studio;sounds=instruments;
         catalog=sounds?
-            Instruments.All.Select((s,i)=>new LibraryItem("i."+i,s.Name,s.Category,s.Keywords,"試聴して音色名をクリックすると選択中のアイテムに適用します。",i)).ToArray():
+            Instruments.All.Select((s,i)=>new LibraryItem("i."+i,s.Name,s.Category,s.Keywords,
+                s.Detail.Length>0?s.Detail:"試聴して音色名をクリックすると選択中のアイテムに適用します。",i)).ToArray():
             Effects.All.Select((f,i)=>new LibraryItem("f."+f.Key,f.Name,f.Category,f.Tags,f.Description,i)).ToArray();
         var head=this.Put(new DockPanel{Height=27,Background=B(Header)},Dock.Top);
         if(!sounds)head.Put(Icon("\uE72B",owner.CloseEffectsList,"エフェクトの編集に戻る",29,13));
@@ -73,11 +76,45 @@ public sealed class LibraryView:DockPanel
         };
         if(sounds)
         {
-            var help=this.Put(new DockPanel{Height=20},Dock.Top);
-            help.Put(Label("▷  試聴　　音色名で適用　　＋  新規アイテム",11,Muted),margin:8);
+            var help=this.Put(new DockPanel{Height=26,Margin=new(5,0,5,4)},Dock.Top);
+            newSynths=help.Put(Btn(Label($"追加シンセ {SynthBank.Entries.Length}",11.5),()=>{
+                newOnly=!newOnly;
+                category=newOnly||synthRole!=""?"シンセ":"";
+                Refresh();
+            },"追加したシンセだけを表示 / 解除",94,25));
+            synthGroup=help.Put(UI.Drop("シンセ ▾",SynthMenu,"シンセを用途で絞り込む"),margin:3);
+            synthGroup.Width=82;synthGroup.Height=25;synthGroup.Padding=new(1);
+            help.Put(Label("▷ 試聴　＋ 追加",11,Muted),margin:2).ToolTip="▷ で試聴 / 停止　音色名で適用　＋ で新規アイテム";
         }
         scroll=this.Put(new ScrollViewer{Content=rows,Focusable=false,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
         Refresh();
+    }
+    static string ShortRole(string role)=>role switch{
+        SynthBank.Steps=>"アルペジオ等",SynthBank.Bell=>"ベル・FX",SynthBank.Keys=>"コード系",_=>role
+    };
+    ContextMenu SynthMenu()
+    {
+        var menu=new ContextMenu();
+        void Option(string title,string role,int count)
+        {
+            bool active=category=="シンセ"&&synthRole==role;
+            var opt=new MenuItem{Header=title,InputGestureText=(active?"✓  ":"")+count+" 音色"};
+            opt.Click+=(_,_)=>{category="シンセ";synthRole=role;Refresh();};
+            menu.Items.Add(opt);
+        }
+        var available=Instruments.All.Skip(newOnly?SynthBank.Start:0).Where(s=>s.Role.Length!=0).ToArray();
+        Option(newOnly?"追加シンセすべて":"シンセすべて","",available.Length);
+        menu.Items.Add(new Separator{Opacity=.3});
+        foreach(string role in SynthBank.Roles)Option(role,role,available.Count(s=>s.Role==role));
+        menu.Items.Add(new Separator{Opacity=.3});
+        var reset=new MenuItem{Header="全音色に戻る"};
+        reset.Click+=(_,_)=>{SelectCategory("");};
+        menu.Items.Add(reset);
+        return menu;
+    }
+    void SelectCategory(string key)
+    {
+        category=key;newOnly=false;synthRole="";Refresh();
     }
     ContextMenu GroupMenu()
     {
@@ -85,7 +122,7 @@ public sealed class LibraryView:DockPanel
         void Option(string text,string key)
         {
             var opt=new MenuItem{Header=text,InputGestureText=category==key?"✓":""};
-            opt.Click+=(_,_)=>{category=key;Refresh();};
+            opt.Click+=(_,_)=>SelectCategory(key);
             menu.Items.Add(opt);
         }
         Option("すべての分類","");
@@ -103,7 +140,10 @@ public sealed class LibraryView:DockPanel
             string labels=owner.Library.Labels.GetValueOrDefault(item.Id,"");
             if(favorites&&!owner.Library.Stars.Contains(item.Id))continue;
             if(category!=""&&category!=item.Category&&!(category.StartsWith('#')&&Tags(labels).Contains(category[1..])))continue;
-            var text=string.Join(" ",item.Name,item.Category,item.Keywords,labels,item.Description);
+            if(newOnly&&item.Index<SynthBank.Start)continue;
+            string role=sounds?Instruments.All[item.Index].Role:"";
+            if(synthRole!=""&&role!=synthRole)continue;
+            var text=string.Join(" ",item.Name,item.Category,role,item.Keywords,labels,item.Description);
             if(terms.All(term=>text.Contains(term,StringComparison.OrdinalIgnoreCase)))yield return item;
         }
     }
@@ -141,6 +181,14 @@ public sealed class LibraryView:DockPanel
         double y=scroll.VerticalOffset;
         rows.Children.Clear();listen.Clear();rowById.Clear();
         filter.Content=Label((category==""?"全分類":category)+"  ▾",12);
+        if(newSynths!=null&&synthGroup!=null){
+            Mark(newSynths,newOnly);
+            string title=synthRole!=""?ShortRole(synthRole):category=="シンセ"?"用途別":"シンセ";
+            synthGroup.Content=Label(title+" ▾",11.5);
+            Mark(synthGroup,synthRole!="");
+            if(!newOnly)newSynths.Background=B(Edge);
+            if(synthRole=="")synthGroup.Background=B(Edge);
+        }
         star.Content=Glyph(favorites?"\uE735":"\uE734",14,favorites?"#F8CA6D":Muted);
         foreach(var item in Matching(search.Text))
         {
@@ -159,12 +207,15 @@ public sealed class LibraryView:DockPanel
             row.Put(Btn(Label("#",15,Muted),()=>{owner.EditLibraryTags(item);Refresh(true);},"自分のタグを編集",21,25),Dock.Right);
             var body=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
             var name=body.Put(new DockPanel());
-            name.Put(Label(item.Category,10.5,"#A2CFCB"),Dock.Right,3);
+            string role=sounds?Instruments.All[idx].Role:"";
+            name.Put(Label(role==""?item.Category:ShortRole(role),10.5,"#A2CFCB"),Dock.Right,3);
             name.Put(Label(item.Name,12.5,Ink,true));
             string custom=owner.Library.Labels.GetValueOrDefault(item.Id,"");
-            string tags=string.Join("  ",Tags(custom+" "+item.Keywords).Select(t=>"#"+t));
+            var keywords=Tags(custom+" "+item.Keywords);
+            string tags=string.Join("  ",keywords.Select(t=>"#"+t));
             if(!sounds)body.Put(Label(item.Description,11.5,"#D6DCE3")).ToolTip=item.Description;
-            body.Put(Label(tags,10.5,Muted));
+            var summary=sounds&&idx>=SynthBank.Start?string.Join("  ",keywords.Take(3).Select(t=>"#"+t)):tags;
+            body.Put(Label(summary,10.5,Muted));
             var choose=row.Put(Btn(body,()=>{if(sounds)owner.ApplySound(idx,false);else owner.InsertEffect(idx);},item.Name+"　"+item.Description+"\n"+tags,double.NaN,sounds?43:61));
             choose.Padding=new(4,1,3,1);choose.HorizontalContentAlignment=HorizontalAlignment.Stretch;
         }
@@ -173,7 +224,7 @@ public sealed class LibraryView:DockPanel
         {
             var message=rows.Put(Label(favorites?"該当するお気に入りがありません":"該当する項目がありません",12,Muted));
             message.Margin=new(10,10,5,6);
-            rows.Put(Btn("絞り込みを解除",()=>{favorites=false;category="";search.Clear();Refresh();},null,126,25,Edge));
+            rows.Put(Btn("絞り込みを解除",()=>{favorites=false;search.Clear();SelectCategory("");},null,126,25,Edge));
         }
         scroll.ScrollToVerticalOffset(keep?y:0);
     }
@@ -234,9 +285,10 @@ public partial class Studio
     {
         try
         {
-            Audio.Audition(index,!testing);
+            Audio.Audition(index,!testing,Song.Bpm);
             SoundBrowser.UpdatePreview();
-            Status(Audio.PreviewSound==index?$"試聴中　{Sounds[index]}　・　もう一度押すと停止":"試聴を停止しました");
+            string detail=Instruments.All[index].Detail;
+            Status(Audio.PreviewSound==index?$"試聴中　{Sounds[index]}　・　{(detail==""?"もう一度押すと停止":detail)}":"試聴を停止しました");
         }
         catch(Exception ex){Status("試聴できません　"+ex.Message);}
     }

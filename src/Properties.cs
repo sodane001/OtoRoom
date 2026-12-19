@@ -89,8 +89,10 @@ public partial class Studio
             titleBox.Put(Label(Item.Instrument,13,Ink,true));pick.Content=titleBox;
             var desc=properties.Put(new DockPanel{Height=19});
             desc.Put(Label("分類",11,Muted)).Width=56;
-            string details=Item.Generator!=null?"VST3 インストゥルメント":Item.Vocal?"UTAU 歌声アイテム":Instruments.All[t.Sound].Category+"   "+string.Join("  ",Tags(Library.Labels.GetValueOrDefault("i."+t.Sound,"")+" "+Instruments.All[t.Sound].Keywords).Take(4).Select(tag=>"#"+tag));
-            desc.Put(Label(details,11,Muted)).ToolTip=details;
+            var instrument=Instruments.All[t.Sound];
+            string family=instrument.Role==""?instrument.Category:instrument.Category+" / "+instrument.Role;
+            string details=Item.Generator!=null?"VST3 インストゥルメント":Item.Vocal?"UTAU 歌声アイテム":family+"   "+string.Join("  ",Tags(Library.Labels.GetValueOrDefault("i."+t.Sound,"")+" "+instrument.Keywords).Take(4).Select(tag=>"#"+tag));
+            desc.Put(Label(details,11,Muted)).ToolTip=Item.Generator==null&&!Item.Vocal&&instrument.Detail!=""?instrument.Detail+"\n"+details:details;
             if(Item.Generator is {} vst){
                 if(Vocaloid7.IsEditor(vst))VocaloidProperties(vst);else AddVstEditorButton(properties,vst);
             }

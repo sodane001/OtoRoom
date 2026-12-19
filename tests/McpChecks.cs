@@ -61,6 +61,9 @@ static class McpChecks
             await Call("file",new{action="save",name="bad.exe"},true);
             await Call("song",new{bpm=136,numerator=7,denominator=8,bars=8});
             await Call("track",new{action="edit",name="作曲テスト",color="#41AF72",pan=-72});
+            await Call("item",new{action="add",sound=255,length=96,tick=0});
+            Check(s.Item.Sound==255&&s.Item.Instrument=="ポンピングパッド","assign last synth by MCP");
+            await Call("command",new{id="undo"});
             await Call("item",new{action="add",sound=74,length=336,tick=0,name="篠笛"});
             await Call("notes",new{action="add",notes=new[]{new{tick=0,pitch=72,length=96},new{tick=96,pitch=76,length=72}}});
             await Call("notes",new{action="add",notes=new[]{new{tick=0,pitch=72},new{tick=120,pitch=256}}},true);
@@ -113,6 +116,8 @@ static class McpChecks
             await Call("library",new{id="i.3",tags="青",favorite=true});
             var sound=await Call("catalog",new{type="sounds",query="篠笛"});
             Check(sound["entries"].AsArray().Count==1,"Japanese catalog query");
+            var newSounds=(await Call("catalog",new{type="sounds",query="グラニュラー"}))["entries"].AsArray();
+            Check(newSounds.Count>=4&&newSounds.Any(x=>x["sound"].GetValue<int>()==233&&x["role"].ToString()=="パッド"&&x["description"].ToString().Length>12),"new granular synth metadata through MCP");
             await Call("window",new{action="enlarge",id="vocaloid"});
             var windows=await Call("state",new{section="windows"});
             Check(windows["items"].AsArray().Single(w=>w["id"].ToString()=="vocaloid")["enlarged"].GetValue<bool>()&&

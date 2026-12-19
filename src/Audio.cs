@@ -97,7 +97,7 @@ public sealed partial class Synth:ISampleProvider,IDisposable
             generator.Monitor(work,position,length);
             return Output(work,dest,offset,position,length*2);
         }
-        public float Mix(float[] work,float[] dest,int offset,int position,int length)
+        public float Mix(float[] work,float[] dest,int offset,int position,int length,int auditionEnd=0)
         {
             int stop=position+length,count=length*2;
             while(next<events.Length&&events[next].Start<stop)
@@ -137,6 +137,14 @@ public sealed partial class Synth:ISampleProvider,IDisposable
                     if(n>0)clip.Source.Mix(clip,clipBuffer,0,first-at,n);
                     foreach(var fx in rack)fx.Process(clipBuffer,processed,first);
                     for(int j=0,k=2*(first-position);j<processed;j++,k++)work[k]+=clipBuffer[j]*Math.Min(1f,1+((j&1)==0?-clip.Pan:clip.Pan)/100f);
+                }
+            }
+            // Fade only the audition bus. The song can keep playing underneath it.
+            if(auditionEnd>0){
+                const int fade=Rate/20;
+                for(int j=Math.Max(0,auditionEnd-fade-position);j<length;j++){
+                    float level=(auditionEnd-position-j-1)/(float)fade;
+                    work[2*j]*=level;work[2*j+1]*=level;
                 }
             }
             return Output(work,dest,offset,position,count);
@@ -235,18 +243,19 @@ public sealed partial class Synth:ISampleProvider,IDisposable
         lock(gate){Playing=false;Reset(rewind?0:frame,true);}
     }
     public void StopPreview(){lock(gate)preview=null;}
-    static int DemoClock(int ticks)=>(int)Math.Round(ticks*Rate*.5/Beat);
-    void StartPreview(Track t,int samples,int sound,bool live)
+    static int PreviewFrames(int ticks,int bpm)=>(int)Math.Round((double)ticks*Rate*60/(bpm*Beat));
+    void StartPreview(Track t,int samples,int sound,bool live,int bpm=120)
     {
+        int Clock(int tick)=>PreviewFrames(tick,bpm);
         if(t.Item.Vocal){
             if(Playing)Pause();else StopPreview();
         }
-        var sung=t.Item.Vocal?new VocalLine(t.Item,DemoClock):null;
+        var sung=t.Item.Vocal?new VocalLine(t.Item,Clock):null;
         if(sound==BankPreview&&sung?.Warning is {} warning)throw new InvalidDataException(warning);
         if(live)Device();
         lock(gate)
         {
-            preview=new Channel(64,t,DemoClock,chain=>chain.Where(e=>e.Enabled).Select(e=>new EffectUnit(e,Plugins.Get(e))).ToArray(),media:t.Clips.Count>0,vocal:sung,vst:t.Item.Generator is {Enabled:true} fx?Plugins.Get(fx):null);
+            preview=new Channel(64,t,Clock,chain=>chain.Where(e=>e.Enabled).Select(e=>new EffectUnit(e,Plugins.Get(e))).ToArray(),media:t.Clips.Count>0,vocal:sung,vst:t.Item.Generator is {Enabled:true} fx?Plugins.Get(fx):null);
             previewTime=0;previewFrames=samples;previewSound=sound;
         }
     }
@@ -262,7 +271,9 @@ public sealed partial class Synth:ISampleProvider,IDisposable
             sample.Item.Singer=track.Item.Singer;sample.Item.SingerName=track.Item.SingerName;sample.Item.ProjectVoice=track.Item.ProjectVoice;
             var n=sample.Notes[0];n.Lyric=source?.Lyric??"あ";n.Length=Beat;n.Vibrato=source?.Vibrato??0;n.Slide=source?.Slide??0;n.Detune=source?.Detune??0;n.Tuning=source?.Tuning;
         }
-        StartPreview(sample,Rate,-1,live);
+        int tempo=!track.Item.Vocal&&track.Item.Generator==null&&SynthBank.Synced(track.Sound)?
+            (int)Math.Round(Rate*60.0/(Beat*samplesPerTick)):120;
+        StartPreview(sample,Math.Max(Rate,PreviewFrames(Beat/2,tempo)+Rate/4),-1,live,tempo);
     }
     // Preview the chosen notes dry, without the track's insert effects,
     // overlapping items, metronome, or the VOCALOID monitor. Leave transport time intact.
@@ -295,10 +306,11 @@ public sealed partial class Synth:ISampleProvider,IDisposable
         }
         StartPreview(track,Rate*2,BankPreview,live);
     }
-    public void Audition(int sound,bool live=true)
+    public void Audition(int sound,bool live=true,int bpm=120)
     {
         if(PreviewSound==sound){StopPreview();return;}
-        StartPreview(Instruments.Phrase(sound),Rate*5/2,sound,live);
+        int tempo=SynthBank.Synced(sound)?Math.Clamp(bpm,30,300):120;
+        StartPreview(Instruments.Phrase(sound),PreviewFrames(4*Beat,tempo)+Rate/2,sound,live,tempo);
     }
     public void AuditionScore(List<MusicItem> parts,int bpm,bool live=true)
     {
@@ -362,7 +374,7 @@ public sealed partial class Synth:ISampleProvider,IDisposable
                 if(preview!=null)
                 {
                     int n=Math.Min(length,previewFrames-previewTime);
-                    preview.Mix(temporary,buffer,offset,previewTime,n);
+                    preview.Mix(temporary,buffer,offset,previewTime,n,previewSound>=SynthBank.Start?previewFrames:0);
                     previewTime+=n;
                     if(previewTime>=previewFrames)preview=null;
                 }

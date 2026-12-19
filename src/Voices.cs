@@ -158,6 +158,9 @@ abstract class SoundPatch
     public abstract int Tail(double hz);
     public virtual bool OneShot=>false;
     public abstract NoteVoice Create(double hz,int pitch,double velocity,int hold,uint seed,double level);
+    // Timed patches also receive the score length. Other voices keep their existing rendering path.
+    public virtual NoteVoice Begin(double hz,int pitch,double velocity,int hold,uint seed,double level,int ticks)
+        =>Create(hz,pitch,velocity,hold,seed,level);
 }
 
 static class W{public const int Saw=0,Square=1,Tri=2,Sine=3,Sync=4,Noise=5;}
@@ -261,6 +264,8 @@ sealed class AnalogVoice:NoteVoice
             rotL=1+.42*p.Rotary*Sin(rot);rotR=1+.42*p.Rotary*Sin(rot+PI*.6);
         }
         pitchMul=Pow(2,cents/1200);
+        // A sustained riser must stop climbing before its phase step can overflow.
+        if(p.Rise>0)pitchMul=Min(pitchMul,17700/hz);
         if(ensemble)
             for(int u=0;u<units;u++)
                 unitMul[u]=Pow(2,p.VibCents*vibFade*Sin(Tau*p.VibRate*unitVibRate[u]*t+unitVibPhase[u])/1200);
@@ -722,6 +727,7 @@ readonly record struct FmOp(double Car,double Mod,double Index,double IndexDecay
 sealed class FmPatch:SoundPatch
 {
     public FmOp[] Ops=[];
+    public bool LimitSpectrum;
     public double A=.002,D=1,S=1,R=.2,Trem,TremRate=5,VibCents,VibRate=5.5,VibDelay=.3,PitchCents,PitchTime=.02,Width,Drive;
     public override int Tail(double hz)=>(int)(R*1.4*Dsp.Rate)+64;
     public override NoteVoice Create(double hz,int pitch,double velocity,int hold,uint seed,double level)=>new FmVoice(this,hz,velocity,hold,level);
@@ -762,6 +768,14 @@ sealed class FmVoice:NoteVoice
                 if(pc[i]>1)pc[i]-=Floor(pc[i]);if(pm[i]>1)pm[i]-=Floor(pm[i]);
                 double index2=op.Index*Pow(vel,op.VelIndex)*(op.IndexDecay>0?Exp(-t/op.IndexDecay):1);
                 double level=op.Level*(op.Decay>0?Exp(-t/op.Decay):1);
+                if(p.LimitSpectrum){
+                    // Reduce sidebands before the upper edge of the spectrum, then fade
+                    // the carrier itself. High keys keep their fundamental.
+                    double frequency=hz*mul*spreadUp;
+                    double room=19700-frequency*op.Car;
+                    level*=Clamp(room/3000,0,1);
+                    index2*=Clamp((room/(frequency*op.Mod)-.78)/(1+index2*1.4),0,1);
+                }
                 if(p.Width==0){double v=Sin(Tau*pc[i]+index2*Sin(Tau*pm[i]))*level;l+=v;r+=v;continue;}
                 qc[i]+=step*op.Car*spreadUp;qm[i]+=step*op.Mod*spreadUp;
                 if(qc[i]>1)qc[i]-=Floor(qc[i]);if(qm[i]>1)qm[i]-=Floor(qm[i]);

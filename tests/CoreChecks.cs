@@ -81,9 +81,10 @@ static class CoreChecks
         if(args.Contains("samples"))
         {
             var tracks=Instruments.All.Select((inst,id)=>(Name:$"{id+1:00} {inst.Name}.wav",Info:inst)).ToList();
-            var index=tracks.Select(row=>$"{row.Name}　｜　{row.Info.Category}　｜　{row.Info.Keywords}");
+            var index=tracks.Select(row=>$"{row.Name}　｜　{row.Info.Category} {row.Info.Role}　｜　{row.Info.Keywords}　{row.Info.Detail}".TrimEnd());
             File.WriteAllLines(Path.Combine(bank,"音色一覧.txt"),["OtoRoom "+UI.Version+"　内蔵音源の試聴サンプル","各 2.5 秒、44.1 kHz、16 bit ステレオ。再生リストで連続して試聴できます。","",..index],new System.Text.UTF8Encoding(true));
             File.WriteAllLines(Path.Combine(bank,"全音色を再生.m3u8"),["#EXTM3U",..tracks.Select(row=>row.Name)]);
+            File.WriteAllLines(Path.Combine(bank,"追加シンセを再生.m3u8"),["#EXTM3U",..tracks.Skip(SynthBank.Start).Select(row=>row.Name)]);
         }
         Ok(hashes.Count+" distinct audition phrases");
         var song=new Song{Bars=1,Bpm=120};

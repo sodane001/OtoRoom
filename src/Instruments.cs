@@ -2,8 +2,10 @@ namespace OtoRoom;
 
 public sealed record Instrument(string Name, int Program, string Category, string Keywords, int BaseNote=60, int Attack=110, int Tail=5500)
 {
+    public string Role {get;init;}="";
+    public string Detail {get;init;}="";
     public bool Kit=>Category=="ドラム";
-    public string Search=>Name+" "+Category+" "+Keywords;
+    public string Search=>Name+" "+Category+" "+Keywords+" "+Role+" "+Detail;
 }
 
 public static class Instruments
@@ -16,7 +18,7 @@ public static class Instruments
         new("エレキベース",33,"ベース","フィンガー 低音 バンド bass",36),
         new("ストリングス",48,"弦楽器","弦楽合奏 壮大 オーケストラ strings",60,2900,16000),
         new("ウォームパッド",89,"パッド","柔らかい 空間 シンセ pad",55,4900,16000),
-        new("シンセリード",80,"シンセ","リード 主旋律 太い synth",60),
+        new("シンセリード",80,"シンセ","リード 主旋律 太い synth",60){Role=SynthBank.Lead},
         new("ベル",10,"打楽器","金属 きらめき bell",72,40,18000),
         new("マリンバ",12,"打楽器","木琴 木の音 marimba",60,35,3800),
         new("オルガン",16,"鍵盤","ドローバー 教会 organ",60),
@@ -54,11 +56,11 @@ public static class Instruments
         new("ビブラフォン",11,"打楽器","鉄琴 ジャズ 揺れ vibraphone",60,32,13600),
         new("カリンバ",108,"打楽器","親指ピアノ 短い 民族 kalimba",67,22,7500),
         new("スチールドラム",114,"打楽器","金属 南国 steel pan",60,40,7400),
-        new("矩形波リード",80,"シンセ","ゲーム 8bit レトロ square",60,32,850),
-        new("ノコギリ波リード",81,"シンセ","電子 鋭い EDM saw",60,50,3200),
-        new("三角波",82,"シンセ","ゲーム 柔らかい triangle",60,60,1500),
-        new("シンセプラック",98,"シンセ","短い 電子 ダンス pluck",60,70,4700),
-        new("スーパーソウ",87,"シンセ","電子 厚い EDM リード supersaw",55,350,8300),
+        new("矩形波リード",80,"シンセ","ゲーム 8bit レトロ square",60,32,850){Role=SynthBank.Lead},
+        new("ノコギリ波リード",81,"シンセ","電子 鋭い EDM saw",60,50,3200){Role=SynthBank.Lead},
+        new("三角波",82,"シンセ","ゲーム 柔らかい triangle",60,60,1500){Role=SynthBank.Lead},
+        new("シンセプラック",98,"シンセ","短い 電子 ダンス pluck",60,70,4700){Role=SynthBank.Pluck},
+        new("スーパーソウ",87,"シンセ","電子 厚い EDM リード supersaw",55,350,8300){Role=SynthBank.Lead},
         new("クワイア",52,"パッド","声 合唱 幻想 choir",55,3600,17000),
         new("グラスパッド",92,"パッド","透明 きらめき 空間 glass",60,3700,20000),
         new("スペースパッド",99,"パッド","宇宙 浮遊 アンビエント space",48,4800,21700),
@@ -86,7 +88,7 @@ public static class Instruments
         new("チューブラーベル",14,"打楽器","鐘 教会 金属 余韻 chimes",60,35,26500),
         new("篠笛",78,"和楽器","しのぶえ 横笛 祭り 和風 shinobue",74,440,5200),
         new("シタール",104,"弦楽器","撥弦 共鳴 インド 民族 sitar",50,30,14300),
-        new("パルスリード",84,"シンセ","矩形波 PWM 動く ゲーム pulse",60,45,2900),
+        new("パルスリード",84,"シンセ","矩形波 PWM 動く ゲーム pulse",60,45,2900){Role=SynthBank.Lead},
         new("スイープパッド",95,"パッド","シンセ 広がり 上昇 空間 sweep",55,3600,22500),
         new("ブラシドラム",40,"ドラム","ジャズ スウィング ブラシ drums brush",36,45,18500),
         new("ラテンパーカッション",56,"ドラム","ボンゴ カウベル マラカス 南米 latin",36,18,10600),
@@ -97,9 +99,9 @@ public static class Instruments
         new("十二弦ギター",25,"ギター","複弦 アコギ フォーク 12弦",52,50,9100),
         new("ハワイアンギター",26,"ギター","スライド ビブラート スチール 南国",60,660,11200),
         new("ファズベース",39,"ベース","低音 歪み ロック fuzz",36,130,6100),
-        new("シンセブラス",62,"シンセ","厚い 金管 レトロ synth brass",53,360,8400),
-        new("チップアルペジオ",80,"シンセ","分散和音 高速 ゲーム 8bit arpeggio",60,27,1950),
-        new("ガラスの雫",98,"シンセ","水滴 金属 FM 雨 droplet",72,28,17800),
+        new("シンセブラス",62,"シンセ","厚い 金管 レトロ synth brass",53,360,8400){Role=SynthBank.Keys},
+        new("チップアルペジオ",80,"シンセ","分散和音 高速 ゲーム 8bit arpeggio",60,27,1950){Role=SynthBank.Steps},
+        new("ガラスの雫",98,"シンセ","水滴 金属 FM 雨 droplet",72,28,17800){Role=SynthBank.Bell},
         new("二胡",110,"弦楽器","民族 中国 弓 揺れ erhu",62,1740,6100),
         new("ダルシマー",15,"弦楽器","打弦 ハンマー 民族 dulcimer",60,18,13700),
         new("パンフルート",75,"管楽器","民族 息 笛 アンデス pan",69,710,5500),
@@ -158,14 +160,14 @@ public static class Instruments
         new("龍笛",77,"和楽器","雅楽 横笛 和風 ryuteki",74),
         new("胡弓",110,"和楽器","弓 和風 揺れ kokyu",62),
         new("篳篥",111,"和楽器","雅楽 リード 和風 hichiriki",64),
-        new("アナログリード",81,"シンセ","リード 太い モノシンセ analog lead",60),
-        new("ソフトリード",80,"シンセ","リード 柔らかい サイン波 soft lead",67),
-        new("シンクリード",81,"シンセ","リード 鋭い ハードシンク sync",60),
-        new("FM リード",84,"シンセ","リード 金属 80年代 FM lead",60),
-        new("フューチャーベースコード",81,"シンセ","和音 EDM 厚い future bass",55),
-        new("ワウリード",84,"シンセ","リード うねり フィルター wah lead",60),
-        new("チップベース",38,"シンセ","ゲーム 8bit 三角波 低音 chip",48),
-        new("ブリップ",98,"シンセ","短い 電子 効果 blip",72),
+        new("アナログリード",81,"シンセ","リード 太い モノシンセ analog lead",60){Role=SynthBank.Lead},
+        new("ソフトリード",80,"シンセ","リード 柔らかい サイン波 soft lead",67){Role=SynthBank.Lead},
+        new("シンクリード",81,"シンセ","リード 鋭い ハードシンク sync",60){Role=SynthBank.Lead},
+        new("FM リード",84,"シンセ","リード 金属 80年代 FM lead",60){Role=SynthBank.Lead},
+        new("フューチャーベースコード",81,"シンセ","和音 EDM 厚い future bass",55){Role=SynthBank.Keys},
+        new("ワウリード",84,"シンセ","リード うねり フィルター wah lead",60){Role=SynthBank.Lead},
+        new("チップベース",38,"シンセ","ゲーム 8bit 三角波 低音 chip",48){Role=SynthBank.Bass},
+        new("ブリップ",98,"シンセ","短い 電子 効果 blip",72){Role=SynthBank.Bell},
         new("アナログパッド",90,"パッド","シンセ 温かい 80年代 analog pad",55),
         new("ボウドパッド",92,"パッド","弦 柔らかい 空間 bowed",55),
         new("ダークドローン",89,"パッド","低音 暗い 持続 drone",43),
@@ -174,7 +176,7 @@ public static class Instruments
         new("シマーパッド",88,"パッド","きらめき 透明 広がり shimmer",60),
         new("男声合唱",52,"パッド","声 コーラス 低い 合唱 male choir",48),
         new("女声合唱",52,"パッド","声 コーラス 高い 合唱 female choir",65),
-        new("ボイスリード",85,"シンセ","声 ソロ 母音 voice lead",65),
+        new("ボイスリード",85,"シンセ","声 ソロ 母音 voice lead",65){Role=SynthBank.Lead},
         new("ライザー",103,"効果音","上昇 盛り上げ EDM riser",60),
         new("ダウンリフター",103,"効果音","下降 展開 EDM downlifter",72),
         new("インパクト",118,"効果音","衝撃 ドーン 映画 impact",36),
@@ -204,12 +206,13 @@ public static class Instruments
         new("トロンボーンセクション",57,"管楽器","金管 合奏 ジャズ ビッグバンド trombones",48,500),
         new("ディジュリドゥ",109,"管楽器","オーストラリア 民族 低音 持続音 didgeridoo",36,800,9000),
         new("ファットベース",38,"ベース","シンセ 太い アナログ fat bass",36),
-        new("トランスリード",81,"シンセ","EDM 厚い ユニゾン trance lead",60),
-        new("プラックベル",98,"シンセ","FM ベル きらきら 粒 pluck bell",72,30,8000),
+        new("トランスリード",81,"シンセ","EDM 厚い ユニゾン trance lead",60){Role=SynthBank.Lead},
+        new("プラックベル",98,"シンセ","FM ベル きらきら 粒 pluck bell",72,30,8000){Role=SynthBank.Pluck},
         new("ベルパッド",88,"パッド","ベル 空間 きらめき bell pad",60,1200,16000),
         new("PWM パッド",90,"パッド","アナログ 80年代 温かい PWM pad",55,2000,16000),
         new("雨音",122,"効果音","自然 環境音 雨 rain",60,2000,16000),
-        new("サイレン",125,"効果音","警報 緊急 上下 siren",72,800,12000)
+        new("サイレン",125,"効果音","警報 緊急 上下 siren",72,800,12000),
+        ..SynthBank.Entries.Select(e=>e.Info)
     ];
 
     // Each entry is a playable, transposed two-second example using its own synthesis path.
@@ -217,6 +220,7 @@ public static class Instruments
     {
         var inst=All[sound];
         var t=new Track{Sound=sound,Name=inst.Name,Volume=87};
+        if(sound>=SynthBank.Start)return SynthBank.Example(t,inst);
         if(inst.Kit)
         {
             Song.AddBeat(t,0,4,4,true);

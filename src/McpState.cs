@@ -94,7 +94,7 @@ public partial class Studio
     {
         var query=a.Str("query","");
         IEnumerable<object> rows=a.Str("type") switch{
-            "sounds"=>Instruments.All.Select((v,i)=>new{sound=i,name=v.Name,category=v.Category,keywords=v.Keywords,drums=v.Kit,tags=Library.Labels.GetValueOrDefault("i."+i),favorite=Library.Stars.Contains("i."+i)}),
+            "sounds"=>Instruments.All.Select((v,i)=>new{sound=i,name=v.Name,category=v.Category,role=v.Role,description=v.Detail,keywords=v.Keywords,drums=v.Kit,tags=Library.Labels.GetValueOrDefault("i."+i),favorite=Library.Stars.Contains("i."+i)}),
             "drums"=>DrumNames.Select((name,i)=>new{pitch=35+i,name}),
             "effects"=>Effects.All.Select(v=>new{key=v.Key,name=v.Name,category=v.Category,description=v.Description,a=v.A,b=v.B,mix=v.Mix,tags=Library.Labels.GetValueOrDefault("f."+v.Key),favorite=Library.Stars.Contains("f."+v.Key)}),
             "vst"=>Catalog.Items.Select(v=>new{id=v.Id,name=v.Name,format=v.Format,vendor=v.Vendor,instrument=v.Instrument}),

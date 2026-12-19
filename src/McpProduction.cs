@@ -94,7 +94,7 @@ public partial class Studio
             case "pause":if(Audio.Playing)PlayPause();break;
             case "stop":Stop();break;
             case "silence":Audio.StopPreview();break;
-            case "audition":Audio.Audition(sound,!testing);break;
+            case "audition":Audio.Audition(sound,!testing,Song.Bpm);break;
             case "preview":Audio.Preview(Current,pitch,velocity,!testing,Selected.FirstOrDefault());break;
         }
         Transport();

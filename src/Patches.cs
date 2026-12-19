@@ -272,7 +272,8 @@ static class Patches
         /*196 ベルパッド*/new AnalogPatch{Oscs=[new(W.Sine),new(W.Sine,2.76,0,.22,.5,2.5),new(W.Sine,5.4,0,.1,.5,1.2),new(W.Tri,1,6,.5)],Unison=3,Spread=9,Width=.9,Filter=1,Cutoff=6000,KeyTrack=.3,A=.004,D=3,S=.6,R=2.2,Drift=2},
         /*197 PWM パッド*/Tweak(Pad([new(W.Square,1,0,1,.5),new(W.Square,1,5,.8,.5)],1800,unison:3,spread:10,a:.7,r:1.4),p=>{p.PwmRate=.35;p.PwmDepth=.5;}),
         /*198 雨音*/new AnalogPatch{Oscs=[],Noise=1,NoiseToFilter=true,NoiseHz=2600,NoiseQ=.3,Filter=1,Cutoff=5200,KeyTrack=0,Res=.5,LfoOct=.5,LfoRate=.23,Trem=.12,TremRate=7,A=.8,D=2,S=1,R=1.5,Width=1},
-        /*199 サイレン*/new AnalogPatch{Oscs=[new(W.Saw),new(W.Square,1,0,.5,.5)],Filter=1,Cutoff=2500,KeyTrack=0,VibCents=500,VibRate=.45,VibDelay=0,A=.3,D=1,S=1,R=.6}
+        /*199 サイレン*/new AnalogPatch{Oscs=[new(W.Saw),new(W.Square,1,0,.5,.5)],Filter=1,Cutoff=2500,KeyTrack=0,VibCents=500,VibRate=.45,VibDelay=0,A=.3,D=1,S=1,R=.6},
+        ..SynthBank.Entries.Select(e=>e.Patch)
     ];
     // Loudness trims: each audition phrase matches the RMS level of the previous engine (entries 0-99)
     // or the median of its category (later entries), so existing mixes keep their balance.
@@ -289,9 +290,21 @@ static class Patches
         19.724,1.230,1.012,1.096,0.861,1.699,0.967,1.216,1.334,1.718,1.161,3.467,1.800,1.429,4.518,1.514,
         1.012,1.840,2.852,2.399,6.918,2.188,2.692,1.047,5.013,1.462,1.950,0.880,0.312,0.536,0.306,1.023,
         2.187,2.066,0.684,1.274,4.365,19.054,12.735,11.886,6.918,0.966,0.645,0.822,1.259,0.813,1.047,0.989,
-        4.121,0.972,1.514,1.365,1.175,1.012,1.110,3.162
+        4.121,0.972,1.514,1.365,1.175,1.012,1.110,3.162,
+        // 200–255: leads, basses, plucks, keys, pads, bells/FX, synced patterns
+        1.706,1.433,1.729,1.437,1.437,0.859,1.077,1.765,
+        1.780,1.319,1.372,2.204,0.883,1.832,2.372,1.186,
+        1.752,1.737,1.673,1.698,1.808,1.303,2.492,1.780,
+        1.192,1.122,1.349,1.041,1.499,1.454,1.366,1.709,
+        1.329,0.862,1.064,1.589,1.003,0.946,1.586,1.159,
+        1.232,1.441,1.696,1.764,2.217,1.572,2.406,2.509,
+        2.227,2.864,2.310,2.840,3.040,1.957,2.213,1.320
     ];
-    static Patches(){for(int i=0;i<All.Length&&i<Trim.Length;i++)All[i].Gain*=Trim[i];}
+    static Patches()
+    {
+        WaveTables.Prepare();
+        for(int i=0;i<All.Length&&i<Trim.Length;i++)All[i].Gain*=Trim[i];
+    }
     static T Tweak<T>(T p,Action<T> change){change(p);return p;}
     static AnalogPatch WithTrem(AnalogPatch p,double depth,double rate,double drive=0){p.Trem=depth;p.TremRate=rate;if(drive>0)p.Drive=drive;return p;}
     static AnalogPatch WithEnv(AnalogPatch p,double decay,double sustain){p.D=decay;p.S=sustain;return p;}

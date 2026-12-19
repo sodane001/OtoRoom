@@ -23,7 +23,7 @@ if($Rebuild) {
     try {
         dotnet run --project tests -c Release -- vst
         if ($LASTEXITCODE -ne 0) {throw 'Rebuilding the source archive failed'}
-        foreach ($suite in 'extended','mcp','vocaloid7','utau','voice8','project9','roll11','tune11','dock'){
+        foreach ($suite in 'extended','mcp','vocaloid7','utau','voice8','project9','roll11','tune11','synth12','dock'){
             dotnet run --project tests -c Release --no-build -- $suite
             if ($LASTEXITCODE -ne 0) {throw "Source archive test failed ($suite)"}
         }
@@ -43,9 +43,11 @@ Write-Output "OK   $version installer and sample archive checksums"
 $zip = [System.IO.Compression.ZipFile]::OpenRead($samples)
 try {
     $names = @(Get-Content -LiteralPath 'checks/Samples/全音色を再生.m3u8' | Where-Object { $_.EndsWith('.wav') })
-    if ($names.Count -lt 200 -or $zip.Entries.Count -ne $names.Count + 2) { throw 'Sample count mismatch' }
+    if ($names.Count -ne 256 -or $zip.Entries.Count -ne $names.Count + 3) { throw 'Sample count mismatch' }
+    $synths = @(Get-Content -LiteralPath 'checks/Samples/追加シンセを再生.m3u8' | Where-Object { $_.EndsWith('.wav') })
+    if ($synths.Count -ne 56 -or ($synths -join '|') -ne ($names[200..255] -join '|')) { throw 'Added synth playlist mismatch' }
     $hashes = @{}
-    foreach ($file in @('全音色を再生.m3u8','音色一覧.txt') + $names) {
+    foreach ($file in @('全音色を再生.m3u8','追加シンセを再生.m3u8','音色一覧.txt') + $names) {
         $entry = $zip.GetEntry($file)
         if ($null -eq $entry) { throw "Missing $file" }
         $stream = $entry.Open()
@@ -54,7 +56,7 @@ try {
         $hashes[$hash] = $file
         if ($file.EndsWith('.wav') -and $entry.Length -ne 44100 * 4 * 2.5 + 46) { throw "WAV length $file" }
     }
-    Write-Output "OK   $($names.Count) individually verified, unique stereo WAV samples and matching playlist"
+    Write-Output "OK   $($names.Count) individually verified, unique stereo WAV samples and matching full and synth playlists"
 } finally { $zip.Dispose() }
 if (!$Upgrade) { return }
 $previous = (Resolve-Path -LiteralPath "dist/OtoLoom-0.0.2-Setup-x64.exe").Path
@@ -75,6 +77,8 @@ $ninth = (Resolve-Path -LiteralPath "dist/OtoRoom-0.0.9-Setup-x64.exe").Path
 Confirm-OtoRoomPackage $ninth
 $tenth = (Resolve-Path -LiteralPath "dist/OtoRoom-0.0.10-Setup-x64.exe").Path
 Confirm-OtoRoomPackage $tenth
+$eleventh = (Resolve-Path -LiteralPath "dist/OtoRoom-0.0.11-Setup-x64.exe").Path
+Confirm-OtoRoomPackage $eleventh
 $dest = Join-Path (Resolve-Path -LiteralPath 'checks').Path ("Upgrade-" + [Guid]::NewGuid().ToString('N'))
 function Install-OtoRoomTestBuild([string] $path, [string] $expected) {
     $brand = if ($path -eq $previous) {'OtoLoom'} else {'OtoRoom'}
@@ -101,6 +105,7 @@ try {
     $oldHash=(Get-FileHash -LiteralPath $edited).Hash
     Install-OtoRoomTestBuild $ninth '0.0.9'
     Install-OtoRoomTestBuild $tenth '0.0.10'
+    Install-OtoRoomTestBuild $eleventh '0.0.11'
     Install-OtoRoomTestBuild $setup $version
     if((Get-FileHash -LiteralPath $edited).Hash -ne $oldHash -or (Test-Path -LiteralPath (Join-Path $oldDemo 'ひかりのつぶ.mid'))){throw 'Retired sample handling'}
     Write-Output 'OK   preserved edited song and removed unmodified demo'
@@ -112,7 +117,7 @@ try {
     foreach ($file in @('OtoRoom.exe','OtoRoom.dll','OtoRoom.VstHost.exe','OtoRoom.Video.exe','OtoRoom.Voice.dll','licenses\World.txt','VST サンプル\RoomKeys.vst3\Contents\x86_64-win\RoomKeys.vst3','VST サンプル\RoomTrim.vst3\Contents\x86_64-win\RoomTrim.vst3','licenses\VST3.txt','Fonts\Bravura.otf','licenses\Bravura.txt','README.md')) {
         if ((Get-FileHash -LiteralPath (Join-Path $dest $file)).Hash -ne (Get-FileHash -LiteralPath (Join-Path 'build/OtoRoom' $file)).Hash) { throw "Upgrade did not replace $file" }
     }
-    Write-Output "OK   isolated upgrade from OtoLoom 0.0.2 via OtoRoom 0.0.3 / 0.0.4 / 0.0.5 / 0.0.6 / 0.0.7 / 0.0.8 / 0.0.9 / 0.0.10 to OtoRoom $version"
+    Write-Output "OK   isolated upgrade from OtoLoom 0.0.2 via OtoRoom 0.0.3 / 0.0.4 / 0.0.5 / 0.0.6 / 0.0.7 / 0.0.8 / 0.0.9 / 0.0.10 / 0.0.11 to OtoRoom $version"
 } finally {
     if (Test-Path -LiteralPath $uninstaller) {
         $uninstall = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -WindowStyle Hidden -Wait -PassThru

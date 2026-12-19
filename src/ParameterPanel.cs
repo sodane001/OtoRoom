@@ -107,25 +107,31 @@ public partial class Studio
     ContextMenu QuickSounds()
     {
         var menu=new ContextMenu();
-        void Group(string group,IEnumerable<int> indices)
+        void Group(string group,IEnumerable<int> indices,ItemsControl? parent=null)
         {
             var category=new MenuItem{Header=group,InputGestureText="▶"};
             foreach(int i in indices)
             {
                 var entry=new MenuItem{Header=Sounds[i],InputGestureText=i==Current.Sound?"✓":"",
-                    ToolTip=Instruments.All[i].Keywords};
+                    ToolTip=Instruments.All[i].Detail is {Length:>0} detail?detail+"\n"+Instruments.All[i].Keywords:Instruments.All[i].Keywords};
                 entry.Click+=(_,_)=>{
                     ApplySound(i,false);
                     if(Prefs.Preview&&!Audio.Playing)PreviewPhrase(i);
                 };
                 category.Items.Add(entry);
             }
-            menu.Items.Add(category);
+            (parent??menu).Items.Add(category);
         }
         var ids=Enumerable.Range(0,Sounds.Length).ToList();
         var favorites=ids.Where(i=>Library.Stars.Contains("i."+i)).ToList();
         if(favorites.Count>0)Group("★ お気に入り",favorites);
-        foreach(var family in ids.GroupBy(i=>Instruments.All[i].Category))Group(family.Key,family);
+        foreach(var family in ids.GroupBy(i=>Instruments.All[i].Category)){
+            if(family.Key!="シンセ"){Group(family.Key,family);continue;}
+            var synth=new MenuItem{Header=family.Key,InputGestureText="▶"};
+            foreach(var role in SynthBank.Roles)
+                Group(role,family.Where(i=>Instruments.All[i].Role==role),synth);
+            menu.Items.Add(synth);
+        }
         menu.Items.Add(new Separator{Opacity=.3});
         var list=new MenuItem{Header="一覧で検索・試聴…",InputGestureText=ShortcutText("sounds")};
         list.Click+=(_,_)=>OpenSounds();menu.Items.Add(list);

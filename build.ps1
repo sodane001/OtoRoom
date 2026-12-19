@@ -11,7 +11,7 @@ foreach ($script in Get-ChildItem -LiteralPath 'tests','native' -File -Filter '*
 }
 dotnet run --project tests -c Release -- samples
 Confirm-BuildStep
-foreach ($suite in 'extended','mcp','vocaloid7','utau','voice8','project9','roll11','tune11','dock'){
+foreach ($suite in 'extended','mcp','vocaloid7','utau','voice8','project9','roll11','tune11','synth12','dock'){
     dotnet run --project tests -c Release --no-build -- $suite
     Confirm-BuildStep
 }
@@ -43,7 +43,7 @@ Confirm-BuildStep
 $version = (Get-Item build/OtoRoom/OtoRoom.exe).VersionInfo.ProductVersion
 $samples = "OtoRoom-$version-Samples.zip"
 $names = Get-Content -LiteralPath 'checks/Samples/全音色を再生.m3u8' | Where-Object { $_.EndsWith('.wav') }
-$files = @('checks/Samples/全音色を再生.m3u8','checks/Samples/音色一覧.txt') + @($names | ForEach-Object {Join-Path 'checks/Samples' $_})
+$files = @('checks/Samples/全音色を再生.m3u8','checks/Samples/追加シンセを再生.m3u8','checks/Samples/音色一覧.txt') + @($names | ForEach-Object {Join-Path 'checks/Samples' $_})
 Compress-Archive -LiteralPath $files -DestinationPath "dist/$samples" -Force
 $examples = "OtoRoom-$version-VST-Examples.zip"
 $files = @('RoomTrim.vst3','RoomKeys.vst3','RoomDrive.dll','使い方.txt','VST3.txt') | ForEach-Object {Join-Path $exampleDir $_}
