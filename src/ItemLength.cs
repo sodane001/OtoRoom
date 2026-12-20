@@ -96,11 +96,11 @@ public partial class Studio
         if(Item.Crop!=null)Status("曲の範囲に収まる分だけ戻しました。アイテムを移動すると残りの音符も戻せます。");
     }
     internal int MaxAudioFrames(AudioClip clip)=>
-        Min(clip.Source.Frames-clip.In,Song.FrameSpan(clip.Tick,Limit));
+        Min(clip.AvailableLength,Song.FrameSpan(clip.Tick,Limit));
     internal bool SetAudioLength(AudioClip clip,int frames)
     {
         if(clip!=ClipSelection||frames<1||frames>MaxAudioFrames(clip)||frames==clip.Frames)return false;
-        Edit(()=>clip.Frames=frames);
+        Edit(()=>clip.SetLength(frames));
         Status($"音声アイテム　｜　{clip.Seconds:0.000} 秒　・　{clip.Frames:N0} フレーム");
         return true;
     }

@@ -163,6 +163,7 @@ public partial class Studio
                 if(!notes.Any(n=>line.Curves.ContainsKey(n)||line.Missing.Contains(n))&&line.Warning==null)continue;
                 var cut=VocalLine.Audition([(line,notes)],out int first,out int last);
                 earliest=Min(first,earliest);latest=Max(last,latest);
+                cut.AuditionPressure=part.VoicePressure;
                 lines.Add((cut,volume,pan));
             }
             return (lines,earliest,latest);

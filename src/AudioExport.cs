@@ -80,7 +80,7 @@ internal sealed class AudioExportPlan
             }
             foreach(var c in t.Clips){
                 if(c.Tick>=to)c.Mute=true;
-                else c.Frames=Min(c.Frames,source.Frame(to)-source.Frame(c.Tick));
+                else c.SetLength(Min(c.Frames,source.Frame(to)-source.Frame(c.Tick)));
             }
         }
     }

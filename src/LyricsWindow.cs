@@ -21,14 +21,17 @@ internal sealed class LyricsWindow:Window
     readonly ValueBox size;
     int mode,active;
     bool changing;
+    readonly bool files;
+    internal Func<FilmScript?,bool>? SaveLyrics;
     FilmLyrics preferences;
     internal FilmScript Script{get;private set;}=null!;
     internal FilmLyrics? Result=>mode==0?null:preferences with{Lines=Words.Text.ReplaceLineEndings("\n")};
-    internal LyricsWindow(Window owner,Song project,FilmLyrics? previous,bool testing=false)
+    internal LyricsWindow(Window owner,Song project,FilmLyrics? previous,bool testing=false,bool files=false)
     {
-        Owner=owner;song=project;preferences=previous??new();
+        Owner=owner;song=project;this.files=files;preferences=previous??new();
         mode=previous==null?0:previous.Follow?2:1;
-        Title="歌詞字幕　—　OtoRoom";Icon=Logo();ShowInTaskbar=false;
+        string label=files?"歌詞ファイル出力":"歌詞字幕";
+        Title=label+"　—　OtoRoom";Icon=Logo();ShowInTaskbar=false;
         WindowStartupLocation=WindowStartupLocation.CenterOwner;
         Width=Min(866,SystemParameters.WorkArea.Width);Height=Min(590,SystemParameters.WorkArea.Height);
         MinWidth=610;MinHeight=448;
@@ -40,15 +43,17 @@ internal sealed class LyricsWindow:Window
         Content=new Border{Child=root,BorderBrush=B("#585C60"),BorderThickness=new(1)};
         var header=root.Put(new DockPanel{Height=36,Background=B(Field)},Dock.Top);
         header.Put(new Image{Source=Logo(),Width=20,Height=20,Margin=new(13,0,8,0)});
-        header.Put(Label("歌詞字幕",14,Ink,true));header.Put(Divider());
+        header.Put(Label(label,14,Ink,true));header.Put(Divider());
         var close=header.Put(UI.Icon("\uE8BB",Close,"閉じる",38,12),Dock.Right);
         WindowChrome.SetIsHitTestVisibleInChrome(close,true);
-        header.Put(Label("音符の位置に合わせて動画に歌詞を表示",12,Muted));
+        header.Put(Label(files?"LRC  /  SRT  /  WebVTT  /  TXT　　曲頭からの時刻で保存":"音符の位置に合わせて動画に歌詞を表示",12,Muted));
 
         var bottom=root.Put(new DockPanel{Height=49,Background=B("#202224")},Dock.Bottom);
-        accept=bottom.Put(Btn(Label("決定",13,Dark,true),Confirm,null,92,29,Accent),Dock.Right,9);
+        accept=bottom.Put(Btn(Label(files?"書き出す…":"決定",13,Dark,true),Confirm,null,92,29,Accent),Dock.Right,9);
         bottom.Put(Btn("キャンセル",Close,null,88,29,Edge),Dock.Right).IsCancel=true;
-        bottom.Put(stats,margin:10);
+        if(files)bottom.Put(Btn("メモを保存…",()=>{if(SaveLyrics?.Invoke(null)==true)DialogResult=true;},
+            "見出しや改行を含め、歌詞メモをそのまま TXT に保存します。",100,29,Edge),Dock.Right,4).IsEnabled=!string.IsNullOrWhiteSpace(song.LyricMemo);
+        bottom.Put(stats,margin:10);stats.TextTrimming=TextTrimming.CharacterEllipsis;
         var row=root.Put(new WrapPanel{Margin=new(8,6,5,5),ItemHeight=32},Dock.Top);
         string[] choices=["なし","1 行表示","色送り"];
         for(int i=0;i<3;i++){
@@ -56,14 +61,18 @@ internal sealed class LyricsWindow:Window
             modes[i]=row.Put(Btn(choices[i],()=>SelectMode(id),id==2?"歌っている音符に合わせ、左から右に色を送ります。":null,
                 i==0?54:74,26),margin:1);
         }
+        if(files)foreach(var button in modes)button.Visibility=Visibility.Collapsed;
         row.Put(Label("歌詞のトラック",12,Muted),margin:6);
-        track=row.Put(Picker(181,TrackMenu,"音声として出力される歌詞付きトラックを使います。"),margin:2);
+        track=row.Put(Picker(181,TrackMenu,files?"ミュート中の歌詞も含めます。":"音声として出力される歌詞付きトラックを使います。"),margin:2);
+        if(files)row.Put(Label("音符の位置に合わせて 1 フレーズずつ保存します",12,Muted),margin:8);
+        int visible=row.Children.Count;
         row.Put(Label("文字",12,Muted),margin:5);
         size=row.Put(new ValueBox(60,155,preferences.Size,57,"文字の大きさ　60 ～ 155 %"),margin:2);
         row.Put(Label("%",12,Muted));
         size.Edited+=value=>{preferences=preferences with{Size=value};Draw();};
         row.Put(Check("背景帯",preferences.Plate,x=>{preferences=preferences with{Plate=x};Draw();}),margin:8);
 
+        if(files)foreach(UIElement child in row.Children.Cast<UIElement>().Skip(visible))child.Visibility=Visibility.Collapsed;
         var transport=root.Put(new DockPanel{Background=B("#111920"),Margin=new(9,0,9,0)},Dock.Top);
         var seek=transport.Put(new Fader(0,1000,455,Accent){Height=21,Margin=new(8,1,8,3),
             ToolTip="スライダーで選んだ行の色送りを確認"},Dock.Bottom);
@@ -95,7 +104,7 @@ internal sealed class LyricsWindow:Window
         Words=new TextBox{MaxLength=FilmLyrics.MaxText,Text=preferences.Lines,AcceptsReturn=true,AcceptsTab=false,IsUndoEnabled=true,
             TextWrapping=TextWrapping.NoWrap,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
             VerticalContentAlignment=VerticalAlignment.Top,Padding=new(8,5,8,5),FontSize=14,Foreground=B(Ink),Background=B(Field),
-            ToolTip="空の行は音符の読みを使います。入力中の歌詞は動画にだけ反映します。"};
+            ToolTip="空の行は音符の読みを使います。入力しても歌声や歌詞メモは変わりません。"};
         TextBlock.SetLineHeight(Words,23);
         stack.Children.Add(Words);
         prompt=ToolsUI.Note("空欄では音符の読みを表示します。\n入力しても歌声や歌詞メモは変わりません。\n\n例　君に届け\n音符ごとに区切る例　君||に|届||け");
@@ -147,6 +156,7 @@ internal sealed class LyricsWindow:Window
     {
         RefreshSheet();
         if(!accept.IsEnabled)return;
+        if(files&&SaveLyrics?.Invoke(Script)!=true)return;
         DialogResult=true;
     }
     internal void SelectMode(int id){mode=id;RefreshSheet();}
@@ -166,11 +176,13 @@ internal sealed class LyricsWindow:Window
         entries.ItemsSource=Script.Lines.Select((line,i)=>$"{i+1:00}　{TimeSpan.FromSeconds(line.Begin/(double)Synth.Rate):mm\\:ss\\.f}　{line.Reading}").ToArray();
         int written=Words.Text.Length==0?0:Words.Text.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n').Length;
         int n=Script.Lines.Length;
-        accept.IsEnabled=mode==0||n>0;
+        accept.IsEnabled=files?n>0&&written<=n:mode==0||n>0;
         stats.Text=mode==0?"動画に歌詞を表示しません。":n==0?"UTAU や MIDI の歌詞付き音符が必要です。":
             written>n?$"表示行が {written-n} 行多いため、末尾は表示されません。":
             written>0&&written<n?$"表示用 {written} 行　・　残りの {n-written} 行は音符の読みを使います。":
             $"字幕 {n} 行　｜　"+TrackName(Script.Track);
+        if(files&&written>n&&n>0)stats.Text=$"表示用の歌詞を {n} 行に収めてください。";
+        if(files&&n==0)stats.Text="時刻を付けるには歌詞付き音符が必要です。";
         stats.ToolTip=stats.Text;stats.Foreground=B(mode!=0&&(n==0||written>n)?"#FFBC82":Muted);
         active=Clamp(active,0,Max(n-1,0));changing=false;
         ShowLine();Draw();

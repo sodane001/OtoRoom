@@ -21,7 +21,7 @@ public sealed partial class AudioAsset
 internal sealed class ClipPitch
 {
     const int Hop=64,Look=3456,Drift=770,Radius=24,Taps=Radius*2,Phases=128;
-    readonly AudioAsset source;
+    readonly ClipSamples source;
     readonly int begin,size;
     readonly MotionLane lane;
     readonly TempoClock clock;
@@ -31,11 +31,11 @@ internal sealed class ClipPitch
     static readonly float[] kernels=Filters();
     internal ClipPitch(AudioClip clip,MotionLane line,TempoClock map)
     {
-        source=clip.Source;begin=clip.In;size=clip.Frames;lane=line;clock=map;origin=clip.Tick;
+        source=new(clip);begin=clip.In;size=clip.Frames;lane=line;clock=map;origin=clip.Tick;
         _=kernels.Length;
     }
     internal bool Continues(AudioClip clip,MotionLane line,TempoClock map)=>
-        clock==map&&begin==clip.In&&source==clip.Source&&size==clip.Frames&&origin==clip.Tick&&
+        clock==map&&begin==clip.In&&source.Matches(clip)&&size==clip.Frames&&origin==clip.Tick&&
         (lane==line||lane.Points.SequenceEqual(line.Points));
     internal void Reset()=>expected=-1;
     void Restart(int at)

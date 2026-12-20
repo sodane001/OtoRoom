@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>OtoRoom 0.0.16 ｜ 図解ガイド</title>
+<title>OtoRoom 0.0.17 ｜ 図解ガイド</title>
 <style>
 * { box-sizing:border-box }
 :root { font-family: "Yu Gothic UI","Hiragino Kaku Gothic ProN",Meiryo,sans-serif; color-scheme:dark; --ink:#f1f5f5; --muted:#acb5bf; --soft:#c7cfd6; --dark:#141618; --panel:#1c1f22; --boundary:#363b40; --accent:#6ae6d3; --light:#93c3ff; --hot:#ffcc80; --side:237px; --top:59px; scroll-padding-top:calc(var(--top) + 25px) }
@@ -81,7 +81,7 @@ dialog button { color:var(--accent); background:#243737; padding:2px 13px; margi
 @media print { :root{color-scheme:light; --ink:black; --muted:#444; --soft:#222; --accent:#14675c; --dark:white; --panel:white; --hot:#905900; --boundary:#aaa} header{position:static} aside,header a,figcaption,.lead,.keys,footer,.rect.on,dialog{display:none} header .mark,kbd{background:white} main{margin:0;padding:0} .steps{grid-template-columns:1fr;background:white} .steps button{display:block;padding:6px 12px;color:black} .steps button strong{display:inline;margin-right:8px} section{break-after:page;break-inside:avoid; padding:12px 0; border:0} section:last-of-type{break-after:auto} .photo img{max-height:49vh;object-fit:contain} }
 </style></head>
 <body id="home">
-<header><img src="{{Logo}}" width="32" height="32" alt=""><strong>OtoRoom</strong><span class="mark">0.0.16</span><b>図解ガイド</b><a href="#home">目次へ ↑</a></header>
+<header><img src="{{Logo}}" width="32" height="32" alt=""><strong>OtoRoom</strong><span class="mark">0.0.17</span><b>図解ガイド</b><a href="#home">目次へ ↑</a></header>
 <aside><input type="search" id="find" aria-label="目次を検索" placeholder="機能や操作から探す"><div id="none" role="status" hidden>該当する項目がありません</div>
 <nav aria-label="図解ガイドの目次"><h3>最初の操作</h3><a href="#NewInstruments"><b>01</b>基本操作</a>
 <h3>作曲とアレンジ</h3><a href="#Tempo"><b>02</b>テンポマップ</a>
@@ -104,10 +104,16 @@ dialog button { color:var(--accent); background:#243737; padding:2px 13px; margi
 <a href="#Visualizer"><b>19</b>楽曲ビジュアライザー</a>
 <a href="#LyricsFilm"><b>20</b>歌詞字幕</a>
 <a href="#ExportFilm"><b>21</b>書き出し</a>
+<a href="#Pitch"><b>22</b>歌声のピッチ補正</a>
+<a href="#VoiceProperties"><b>23</b>UTAU と声の音圧</a>
+<a href="#Lyrics"><b>24</b>歌詞ファイル</a>
+<a href="#Theme3"><b>25</b>レイアウトとテーマ</a>
+<a href="#History"><b>26</b>操作履歴</a>
+<a href="#Monitor"><b>27</b>パフォーマンス</a>
 <p>検索後に Enter を押すと先頭の項目に移ります。Esc で検索を解除できます。</p></nav></aside>
 <main><article>
 <div class="lead">
-<div class="eyebrow">OtoRoom　／　全 21 レッスン</div>
+<div class="eyebrow">OtoRoom　／　全 27 レッスン</div>
 <h1>最初の一音から、曲の書き出しまで</h1>
 <p>起動画面で曲名と作業フォルダーを指定し「作成して開く」を押します。左上の「ツール」から、使いたいウィンドウを選びましょう。タブをつかんで端へ運ぶと画面を分割でき、ダブルクリックで分離できます。</p>
 <div class="keys"><a href="#Tempo"><kbd>Shift + T</kbd>　テンポ</a><a href="#Motion"><kbd>Shift + A</kbd>　中間点</a><a href="#Expression"><kbd>Ctrl + U</kbd>　歌声</a><a href="#ExportFilm"><kbd>Ctrl + E</kbd>　書き出し</a></div>
@@ -118,7 +124,7 @@ dialog button { color:var(--accent); background:#243737; padding:2px 13px; margi
 <figure><div class="frame"><button class="photo" type="button" aria-label="基本操作の操作画面を拡大">
 <img src="{{NewInstruments}}" width="1440" height="900" alt="01　基本操作　音色を選んで音符を置く" loading="eager">
 <span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
-<div class="steps"><button type="button" aria-pressed="false" data-area="75,10,24,35"><strong><span>01</span>気になる音を試す</strong>「音源」で ▶ を押すと試聴できます。名前を押して音源を選びます。「新着」なら今回の 84 音色だけを表示します。</button>
+<div class="steps"><button type="button" aria-pressed="false" data-area="75,10,24,35"><strong><span>01</span>気になる音を試す</strong>「音源」で ▶ を押すと試聴できます。名前を押して音源を選びます。「新着」なら今回の 48 音色だけを表示します。</button>
 <button type="button" aria-pressed="false" data-area="1,51,72,39"><strong><span>02</span>ピアノロールに書く</strong>「入力」を選び、C4、E4、G4 の高さを順番にクリックします。音符の右端を引くと長さが変わります。</button>
 <button type="button" aria-pressed="false" data-area="30,4,14,5"><strong><span>03</span>通して聴いて保存する</strong>Space で再生・一時停止、Shift + Space で先頭に戻ります。気に入ったら Ctrl + S で保存します。</button></div><p class="tip"><b>TIP</b>F4 で右上のツール一覧が開きます。ウィンドウ名のほか、「歌声」「マイク」「保存」などでも検索できます。</p>
 </section>
@@ -298,7 +304,7 @@ dialog button { color:var(--accent); background:#243737; padding:2px 13px; margi
 <figure><div class="frame"><button class="photo" type="button" aria-label="楽曲ビジュアライザーの操作画面を拡大">
 <img src="{{Visualizer}}" width="1440" height="900" alt="19　楽曲ビジュアライザー　曲に合わせて光る映像を作る" loading="eager">
 <span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
-<div class="steps"><button type="button" aria-pressed="false" data-area="1,10,22,5"><strong><span>01</span>形と配色を選ぶ</strong>8 種類の映像から好みの形を選び、配色を変えます。トラックの色も使えます。</button>
+<div class="steps"><button type="button" aria-pressed="false" data-area="1,10,22,5"><strong><span>01</span>形と配色を選ぶ</strong>18 種類の映像から好みの形を選び、20 種類の配色を試します。トラックの色も使えます。</button>
 <button type="button" aria-pressed="false" data-area="22,10,28,5"><strong><span>02</span>動きと光を整える</strong>感度や滑らかさを調整し、光や星を切り替えます。静かな部分と音が大きな部分の両方で確かめます。</button>
 <button type="button" aria-pressed="false" data-area="1,45,49,5"><strong><span>03</span>曲名や作者名を入れる</strong>タイトル、アーティスト、区間名や再生バーを調整します。「動画 MP4」から保存の設定に進めます。</button></div><p class="tip"><b>TIP</b>「歌詞字幕…」で歌詞を出せます。区間名にはタイムスタンプの名前を表示します。音符が鍵盤へ降る演出は F7 で開きます。</p>
 </section>
@@ -322,7 +328,67 @@ dialog button { color:var(--accent); background:#243737; padding:2px 13px; margi
 <button type="button" aria-pressed="false" data-area="37,8,61,37"><strong><span>02</span>出力トラックを選ぶ</strong>「全体ミックス」は再生中のバランスです。指定した音をまとめるなら「選択ミックス」、別々のファイルなら「トラック別」です。</button>
 <button type="button" aria-pressed="false" data-area="37,46,61,37"><strong><span>03</span>試写してから書き出す</strong>MP4 は下のバーで開始位置を決め「試写」で最大 8 秒間確認します。「保存先を選択…」で書き出します。</button></div><p class="tip"><b>TIP</b>余韻を残したいときは「余韻」を増やします。トラック別で元の音量バランスを残したいときは、ピークをそろえる処理とマスタリングの設定も確認します。</p>
 </section>
-<footer><span>OtoRoom 0.0.16　・　初期キーで説明しています。現在の割り当ては F1 で確認できます。</span><a href="#home">目次へ ↑</a></footer>
+<section id="Pitch">
+<div class="section-title"><b>22</b> <span class="topic">歌声のピッチ補正</span></div>
+<h2>録った歌の気になる音だけ直す</h2><p>伴奏が入っていない一人分の歌声を用意します。MP3・WAV を読み込むか、録音したテイクをタイムラインに置きます。</p>
+<figure><div class="frame"><button class="photo" type="button" aria-label="歌声のピッチ補正の操作画面を拡大">
+<img src="{{Pitch}}" width="1440" height="900" alt="22　歌声のピッチ補正　録った歌の気になる音だけ直す" loading="eager">
+<span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
+<div class="steps"><button type="button" aria-pressed="false" data-area="73,18,25,11"><strong><span>01</span>クリップを選ぶ</strong>タイムラインで対象の音声を選び、プロパティの「ボーカルのピッチ補正」を押します。ピアノロールの「音程を解析」からも始められます。</button>
+<button type="button" aria-pressed="false" data-area="5,64,64,21"><strong><span>02</span>上下にドラッグする</strong>音の枠を動かすと半音単位、Shift を押しながら動かすと 1 cent 単位で調整できます。音を分けたい位置で右クリックすると分割できます。</button>
+<button type="button" aria-pressed="false" data-area="1,53,52,4"><strong><span>03</span>自動補正と原音を比べる</strong>空白から囲んで選択し、強さと揺れ補正を決めます。選択がないときはクリップ全体を補正します。再生して「原音」を切り替えましょう。</button></div><p class="tip"><b>TIP</b>元の音声ファイルは変わりません。「逆再生」をオンにすると波形と補正が一緒に反転します。音符の入力に戻るには「音符へ」を押します。</p>
+</section>
+<section id="VoiceProperties">
+<div class="section-title"><b>23</b> <span class="topic">UTAU と声の音圧</span></div>
+<h2>小さな母音を伴奏の前に出す</h2><p>歌声の音量を上げると強い子音ばかりが目立つときは、声の音圧を少しずつ上げて聴き比べます。</p>
+<figure><div class="frame"><button class="photo" type="button" aria-label="UTAU と声の音圧の操作画面を拡大">
+<img src="{{VoiceProperties}}" width="1440" height="900" alt="23　UTAU と声の音圧　小さな母音を伴奏の前に出す" loading="eager">
+<span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
+<div class="steps"><button type="button" aria-pressed="false" data-area="13,24,29,8"><strong><span>01</span>歌声を選ぶ</strong>タイムラインで UTAU のアイテムを選択します。「声の音圧」は録音した音声クリップのプロパティにもあります。</button>
+<button type="button" aria-pressed="false" data-area="55,56,18,5"><strong><span>02</span>自動調声を試す</strong>「自然」で母音の中心を整えた声を聴きます。自動調声の「声の音圧」には「前に出す」「力強く」などの設定があります。</button>
+<button type="button" aria-pressed="false" data-area="73,30,25,4"><strong><span>03</span>声の音圧を調整する</strong>0% と 30% を比べます。伴奏と一緒に聴き、必要なら上げてください。最後にミキサーで全体のピークを見ます。</button></div><p class="tip"><b>TIP</b>子音の強さをさらに調節するときは、F5 の「ボーカル音圧」を使います。両方の処理が重なるので、まずプロパティ側を 0% にして試しましょう。</p>
+</section>
+<section id="Lyrics">
+<div class="section-title"><b>24</b> <span class="topic">歌詞ファイル</span></div>
+<h2>歌詞と時刻を動画編集に渡す</h2><p>「ファイル」→「歌詞ファイルを書き出す」を開きます。UTAU や歌詞付き MIDI の音符の位置から、テンポの変化を含めた時刻を計算します。</p>
+<figure><div class="frame"><button class="photo" type="button" aria-label="歌詞ファイルの操作画面を拡大">
+<img src="{{Lyrics}}" width="866" height="590" alt="24　歌詞ファイル　歌詞と時刻を動画編集に渡す" loading="eager">
+<span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
+<div class="steps"><button type="button" aria-pressed="false" data-area="1,7,31,6"><strong><span>01</span>歌詞のトラックを選ぶ</strong>トラックを選び、左のフレーズ一覧でどこから歌い始めるか確認します。行をクリックすると上の表示例が切り替わります。</button>
+<button type="button" aria-pressed="false" data-area="38,38,61,49"><strong><span>02</span>漢字や空白を入れる</strong>右欄でフレーズごとに改行して入力します。空欄では音符の読みを使います。「歌詞メモから」で下書きも取り込めます。</button>
+<button type="button" aria-pressed="false" data-area="65,92,34,7"><strong><span>03</span>保存する形式を選ぶ</strong>「書き出す」で、歌詞再生用の LRC、字幕の SRT・WebVTT、文字だけの TXT を選びます。メモだけなら「メモを保存」を選びます。</button></div><p class="tip"><b>TIP</b>書き出し画面での修正は歌声やメモに反映されません。歌詞を曲と一緒に残すには、楽曲ビジュアライザーの「歌詞字幕」で設定します。</p>
+</section>
+<section id="Theme3">
+<div class="section-title"><b>25</b> <span class="topic">レイアウトとテーマ</span></div>
+<h2>よく使う画面をすぐ呼び出す</h2><p>上部の「レイアウト」から、作曲、ボーカル編集、録音・ピッチ補正、音作り、ミックス、映像・歌詞、標準を選べます。</p>
+<figure><div class="frame"><button class="photo" type="button" aria-label="レイアウトとテーマの操作画面を拡大">
+<img src="{{Theme3}}" width="1440" height="900" alt="25　レイアウトとテーマ　よく使う画面をすぐ呼び出す" loading="eager">
+<span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
+<div class="steps"><button type="button" aria-pressed="false" data-area="29,0,4,4"><strong><span>01</span>目的に合う配置を選ぶ</strong>まずは「作曲」を選び、コードとピアノロールを並べます。「直前の配置と切り替え」で前の画面に戻せます。</button>
+<button type="button" aria-pressed="false" data-area="0,49,22,5"><strong><span>02</span>タブを移して保存する</strong>タブをドラッグして並べ替え、「レイアウト」→「現在の配置を保存」で名前を付けます。別の曲でも同じ配置を選べます。</button>
+<button type="button" aria-pressed="false" data-area="0,57,71,7"><strong><span>03</span>テーマを切り替える</strong>F9 で「設定」を開き、「一般」の「外観」からテーマを選びます。画面例の色は「アメジスト」です。</button></div><p class="tip"><b>TIP</b>設定はこの PC に保存されます。映像の色は「楽曲ビジュアライザー」側で設定してください。</p>
+</section>
+<section id="History">
+<div class="section-title"><b>26</b> <span class="topic">操作履歴</span></div>
+<h2>複数の編集を一度に戻す</h2><p>「ツール」→「操作履歴」を開きます。いくつか編集したあと、変更前と変更後を聴き比べてみましょう。</p>
+<figure><div class="frame"><button class="photo" type="button" aria-label="操作履歴の操作画面を拡大">
+<img src="{{History}}" width="1440" height="900" alt="26　操作履歴　複数の編集を一度に戻す" loading="eager">
+<span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
+<div class="steps"><button type="button" aria-pressed="false" data-area="73,46,26,4"><strong><span>01</span>履歴を開く</strong>タブをピアノロールやミキサーの隣に移動すると、編集しながら結果を確かめられます。</button>
+<button type="button" aria-pressed="false" data-area="73,53,26,13"><strong><span>02</span>戻りたい行を押す</strong>その行の操作を終えた時点に移ります。▶ は現在地、「保存済」はファイルに保存した状態です。下の薄い行を押すとやり直せます。</button>
+<button type="button" aria-pressed="false" data-area="73,49,19,4"><strong><span>03</span>一手ずつ比べる</strong>「元に戻す」と「やり直す」には Ctrl + Z と Ctrl + Y も使えます。曲の再生位置をそろえて聴き比べましょう。</button></div><p class="tip"><b>TIP</b>戻った状態から新しく編集すると、その先の操作をやり直せなくなります。履歴は曲を閉じるまでのものです。大切な別案は Ctrl + Shift + S で保存します。</p>
+</section>
+<section id="Monitor">
+<div class="section-title"><b>27</b> <span class="topic">パフォーマンス</span></div>
+<h2>重い箇所を再生しながら探す</h2><p>「ツール」→「パフォーマンスモニター」を開きます。「レイアウト」→「ミックス」ならミキサーと並べて表示できます。</p>
+<figure><div class="frame"><button class="photo" type="button" aria-label="パフォーマンスの操作画面を拡大">
+<img src="{{Monitor}}" width="1440" height="900" alt="27　パフォーマンス　重い箇所を再生しながら探す" loading="eager">
+<span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
+<div class="steps"><button type="button" aria-pressed="false" data-area="73,9,26,10"><strong><span>01</span>一度計測をリセット</strong>トラックが重なる区間を選び、「計測をリセット」を押します。再生して、CPU・音声処理の負荷とメモリ使用量を見ます。</button>
+<button type="button" aria-pressed="false" data-area="73,19,26,16"><strong><span>02</span>直近 60 秒の傾向を見る</strong>音声処理の時間をバッファーの再生時間と比較します。100% を超えると、その区間の処理が再生時間を超えています。</button>
+<button type="button" aria-pressed="false" data-area="73,35,26,11"><strong><span>03</span>設定を変えて比べる</strong>ピーク、超過回数、素材やエフェクトの数を確認します。エフェクトを一つずつオフにし、同じ区間で計測し直します。</button></div><p class="tip"><b>TIP</b>超過回数は音切れを調べる手掛かりです。CPU とメモリの値は OtoRoom 本体のみで、別プロセスの VST ホストは含みません。</p>
+</section>
+<footer><span>OtoRoom 0.0.17　・　初期キーで説明しています。現在の割り当ては F1 で確認できます。</span><a href="#home">目次へ ↑</a></footer>
 </article></main>
 <dialog aria-labelledby="zoom-name"><div><strong id="zoom-name"></strong><button autofocus>閉じる　Esc</button></div><div class="imagebox"><img alt="" title="クリックで元の大きさと全体表示を切り替えます"></div></dialog>
 <script>

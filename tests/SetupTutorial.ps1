@@ -3,8 +3,8 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $root
 $version = (Get-Item -LiteralPath 'build/OtoRoom/OtoRoom.exe').VersionInfo.ProductVersion
-if ($version -ne '0.0.16') { throw 'Build 0.0.16 first.' }
-$work = Join-Path $root ('checks/Studio016/Setup-' + [guid]::NewGuid().ToString('N'))
+if ($version -ne '0.0.17') { throw 'Build 0.0.17 first.' }
+$work = Join-Path $root ('checks/Studio017/Setup-' + [guid]::NewGuid().ToString('N'))
 [void](New-Item -ItemType Directory -Path $work)
 $work = (Resolve-Path -LiteralPath $work).Path
 function Test-OtoRoomInstaller([string]$release, [string]$name, [string]$dest, [string]$prior) {
@@ -29,7 +29,7 @@ function Get-OtoRoomAssociation {
     return [Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\Software\Classes\OtoRoom.Project\shell\open\command','','')
 }
 $assoc = Get-OtoRoomAssociation
-$priorVersions = if ($Quick) { @('fresh','0.0.14') } else { @('fresh','0.0.14','0.0.15') }
+$priorVersions = if ($Quick) { @('fresh','0.0.16') } else { @('fresh','0.0.14','0.0.15','0.0.16') }
 foreach ($previous in $priorVersions) {
     $dir = Join-Path $work "from-$previous"
     [void](New-Item -ItemType Directory -Path $dir)

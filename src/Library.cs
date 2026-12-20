@@ -37,7 +37,7 @@ public sealed class LibraryView:DockPanel
     readonly StackPanel rows=new();
     readonly TextBox search;
     readonly Button filter,star,latest;
-    const string Additions="0.0.16";
+    const string Additions="0.0.17";
     internal void FilterAdditions()=>SelectCategory(category==Additions?"":Additions);
     readonly Button? newSynths,synthGroup;
     readonly ScrollViewer scroll;
@@ -62,7 +62,7 @@ public sealed class LibraryView:DockPanel
         star=query.Put(Icon("\uE734",()=>{favorites=!favorites;Refresh();},"お気に入りだけを表示",27,14),Dock.Right);
         filter=query.Put(UI.Drop("全分類 ▾",GroupMenu,"カテゴリ・タグで絞り込む"),Dock.Right);
         filter.Background=B(Edge);filter.Width=94;filter.Height=26;filter.Padding=new(4,0,4,0);
-        latest=query.Put(Btn(Label("新着",11.5,Accent,true),FilterAdditions,"0.0.16 で加わった"+(sounds?"楽器":"エフェクト")+"だけを表示 / 解除",40,25,Edge),Dock.Right,2);
+        latest=query.Put(Btn(Label("新着",11.5,Accent,true),FilterAdditions,Additions+" で加わった"+(sounds?"楽器":"エフェクト")+"だけを表示 / 解除",40,25,Edge),Dock.Right,2);
         var find=query.Put(new Grid{Margin=new(0,0,4,0)});
         search=find.Put(new TextBox{FontFamily=Face,FontSize=12.5,Height=26,MaxLength=70,Padding=new(5,0,19,0)});
         var prompt=find.Put(Label("名前・タグを検索",11.5,Muted));
@@ -129,7 +129,8 @@ public sealed class LibraryView:DockPanel
             menu.Items.Add(opt);
         }
         Option("すべての分類","");
-        Option("0.0.16 の新着",Additions);
+        Option(Additions+" の新着",Additions);
+        Option("0.0.16 の追加分","0.0.16");
         foreach(var group in catalog.Select(item=>item.Category).Distinct())Option(group,group);
         var custom=catalog.SelectMany(i=>Tags(owner.Library.Labels.GetValueOrDefault(i.Id,""))).Distinct().ToArray();
         if(custom.Length>0)menu.Items.Add(new Separator{Opacity=.3});
@@ -143,7 +144,9 @@ public sealed class LibraryView:DockPanel
         {
             string labels=owner.Library.Labels.GetValueOrDefault(item.Id,"");
             if(favorites&&!owner.Library.Stars.Contains(item.Id))continue;
-            if(category==Additions){if(item.Index<(sounds?Patches.EnsembleBank.Start:StudioEffects.Start))continue;}
+            if(category is Additions or "0.0.16"){
+                if(!item.Keywords.EndsWith(" "+category,StringComparison.Ordinal))continue;
+            }
             else if(category!=""&&category!=item.Category&&!(category.StartsWith('#')&&Tags(labels).Contains(category[1..])))continue;
             if(newOnly&&!SynthBank.Contains(item.Index))continue;
             string role=sounds?Instruments.All[item.Index].Role:"";

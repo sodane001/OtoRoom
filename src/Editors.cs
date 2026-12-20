@@ -261,7 +261,7 @@ public sealed partial class Arrangement(Studio s):Board(s)
         if(labelHeight!=0)
         {
             d.Rect(Alpha(t.Tint,"50"),x,top,w,labelHeight);
-            if(w>25)d.Txt(c.Name+"  ·  "+c.Source.Type,x+5,top+7,10.5,Ink,true,max:w-8);
+            if(w>25)d.Txt((c.Reverse?"◀  ":"")+c.Name+"  ·  "+c.Source.Type,x+5,top+7,10.5,Ink,true,max:w-8);
         }
         double amplitude=(h-labelHeight-2)/2,center=top+labelHeight+amplitude+1;
         double offset=Song.Clock.Sample(c.Tick);
@@ -270,7 +270,7 @@ public sealed partial class Arrangement(Studio s):Board(s)
         {
             int local=Math.Clamp((int)(Song.Clock.Sample(c.Tick+(a-x)/Pixels)-offset),0,c.Frames-1);
             int to=Math.Clamp((int)Math.Ceiling(Song.Clock.Sample(c.Tick+(a+2-x)/Pixels)-offset),local+1,c.Frames);
-            float peak=c.Source.Peak(c.In+local,c.In+to)*(float)(c.Automation.Active("Gain")?.Value((a-x)/Pixels)??c.Gain)/100f;
+            float peak=c.Peak(local,to)*(float)(c.Automation.Active("Gain")?.Value((a-x)/Pixels)??c.Gain)/100f;
             if(c.FadeIn!=0)peak*=(float)Math.Min(1,local/(c.FadeIn*44.1));
             if(c.FadeOut!=0)peak*=(float)Math.Min(1,(c.Frames-local)/(c.FadeOut*44.1));
             double v=Math.Clamp(Math.Sqrt(peak),.05,1)*amplitude;
@@ -324,17 +324,17 @@ public sealed partial class Arrangement(Studio s):Board(s)
         }
         else if(operation=="left")
         {
-            int lower=Math.Max(0,Song.Clock.AtOrAfter(Song.Frame(held.Tick)-held.In));
+            int lower=Math.Max(0,Song.Clock.AtOrAfter(Song.Frame(held.Tick)-held.Headroom));
             int upper=Song.Clock.FloorTick(Song.Frame(held.Tick)+held.Frames-1);
             ghost.Tick=Math.Clamp(held.Tick+delta,lower,upper);
-            int step=Math.Clamp(Song.Frame(ghost.Tick)-Song.Frame(held.Tick),-held.In,held.Frames-1);
-            ghost.In=held.In+step;ghost.Frames=held.Frames-step;
+            int step=Math.Clamp(Song.Frame(ghost.Tick)-Song.Frame(held.Tick),-held.Headroom,held.Frames-1);
+            ghost.CropFrom(held,step,held.Frames-step);
         }
         else
         {
-            int max=Math.Min(held.Source.Frames-held.In,Song.FrameSpan(held.Tick,Limit));
+            int max=Math.Min(held.AvailableLength,Song.FrameSpan(held.Tick,Limit));
             double tail=Song.Clock.Tick((double)Song.Frame(held.Tick)+held.Frames);
-            ghost.Frames=Math.Clamp((int)Math.Round(Song.Clock.Sample(tail+delta)-Song.Frame(held.Tick)),1,max);
+            ghost.CropFrom(held,0,Math.Clamp((int)Math.Round(Song.Clock.Sample(tail+delta)-Song.Frame(held.Tick)),1,max));
         }
         InvalidateVisual();
         S.Status($"音声　{Song.Position(ghost.Tick)}　{ghost.Seconds:0.00} 秒　｜　Alt でグリッドを無視");

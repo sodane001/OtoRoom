@@ -46,12 +46,13 @@ public sealed partial class Synth:ISampleProvider,IDisposable
     {
         readonly Voice[] events;
         readonly VocalLine? singer;
+        readonly VocalPressure? vocalPressure;
         readonly VstInstrument? generator;
         public VstInstrument? Generator=>generator;
         public bool IsVocal=>singer!=null;
         public int TimelineFrame(int frame)=>singer?.TimelineFrame(frame)??frame;
         readonly List<Sounding> active=[];
-        readonly (AudioClip Clip,int At,EffectUnit[] Rack,MixMotion? Motion)[] clips;
+        readonly (AudioClip Clip,int At,EffectUnit[] Rack,MixMotion? Motion,PitchPlayback? Vocal,VocalPressure? Pressure)[] clips;
         readonly MixMotion? motion;
         readonly float trackGain;
         readonly float[] clipBuffer=new float[Block*2];
@@ -78,6 +79,7 @@ public sealed partial class Synth:ISampleProvider,IDisposable
         {
             Index=id;mediaTail=clipTail;
             part??=t.Item;singer=vocal;
+            if(vocal!=null&&(part.VoicePressure>0||vocal.AuditionPressure>0))vocalPressure=new(part.VoicePressure>0?part.VoicePressure:vocal.AuditionPressure);
             if(vst!=null)generator=continuing?.GetValueOrDefault(vst) is {} prior&&prior.Reuse(part,clock)?prior:new(vst,part,clock);
             double pan=(Math.Clamp(t.Pan+(media?0:part.Pan),-100,100)+100)*Math.PI/400;
             left=(float)Math.Cos(pan);
@@ -102,7 +104,7 @@ public sealed partial class Synth:ISampleProvider,IDisposable
             clips=media?t.Clips.Where(c=>!c.Mute).Select(c=>{
                 var move=MixMotion.Create(c,timing,c.Tick,prior:readers?.GetValueOrDefault(c));
                 var copy=c.Copy();if(move!=null)copy.Gain=100;
-                return (copy,clock(c.Tick),Rack(c.Effects,c.Tick),move);
+                return (copy,clock(c.Tick),Rack(c.Effects,c.Tick),move,move?.FilePitch==null?copy.PreparePitch():null,c.VoicePressure>0?new VocalPressure(c.VoicePressure):null);
             }).OrderBy(c=>c.Item2).ToArray():[];
         }
         public Channel(List<MusicItem> parts,int bpm,TempoClock? score=null)
@@ -151,7 +153,8 @@ public sealed partial class Synth:ISampleProvider,IDisposable
             {
                 motion?.Clear();
                 foreach(var fx in effects)fx.Clear();
-                foreach(var clip in clips){clip.Motion?.Clear();foreach(var fx in clip.Rack)fx.Clear();}
+                vocalPressure?.Clear();
+                foreach(var clip in clips){clip.Pressure?.Clear();clip.Motion?.Clear();foreach(var fx in clip.Rack)fx.Clear();}
             }
         }
         public float Monitor(float[] work,float[] dest,int offset,int position,int length)
@@ -177,7 +180,7 @@ public sealed partial class Synth:ISampleProvider,IDisposable
             }
             if(active.Count>256)active.RemoveRange(0,active.Count-256);
             if(active.Count==0&&clips.Length==0&&effects.Length==0&&singer==null&&generator==null)return 0;
-            Array.Clear(work,0,count);singer?.Mix(work,position,stop);generator?.Mix(work,position,stop);
+            Array.Clear(work,0,count);singer?.Mix(work,position,stop);vocalPressure?.Process(work,count);generator?.Mix(work,position,stop);
             for(int j=active.Count-1;j>=0;j--)
             {
                 var s=active[j];var v=s.V;
@@ -190,22 +193,23 @@ public sealed partial class Synth:ISampleProvider,IDisposable
                 }
                 if(v.End<=stop||s.Dsp?.Done==true)active.RemoveAt(j);
             }
-            foreach(var (clip,at,rack,move) in clips)
+            foreach(var (clip,at,rack,move,pitchReader,pressure) in clips)
             {
                 if(at>=stop)break;
                 int finish=at+clip.Frames,tail=rack.Length==0?0:mediaTail;
                 if(finish+tail<=position)continue;
                 int first=Math.Max(at,position),n=Math.Max(0,Math.Min(finish,stop)-first);
-                if(rack.Length==0&&clip.Pan==0&&move==null)
-                    clip.Source.Mix(clip,work,(first-position)*2,first-at,n);
+                if(rack.Length==0&&clip.Pan==0&&move==null&&pressure==null)
+                    clip.Source.Mix(clip,work,(first-position)*2,first-at,n,pitchReader);
                 else
                 {
                     int processed=(Math.Min(finish+tail,stop)-first)*2;
                     Array.Clear(clipBuffer,0,processed);
                     if(n>0){
                         if(move?.FilePitch is {} reader)reader.Mix(clip,clipBuffer,first,first-at,n);
-                        else clip.Source.Mix(clip,clipBuffer,0,first-at,n);
+                        else clip.Source.Mix(clip,clipBuffer,0,first-at,n,pitchReader);
                     }
+                    pressure?.Process(clipBuffer,n*2);
                     move?.Before(clipBuffer,processed,first,true);
                     foreach(var fx in rack)fx.Process(clipBuffer,processed,first);
                     for(int j=0,k=2*(first-position);j<processed;j+=2,k+=2){
@@ -434,7 +438,7 @@ public sealed partial class Synth:ISampleProvider,IDisposable
             if(tick==bar.End)bar=timebase.At(tick);
         }
     }
-    public int Read(float[] buffer,int offset,int count)
+    int ReadAudio(float[] buffer,int offset,int count)
     {
         lock(gate)
         {

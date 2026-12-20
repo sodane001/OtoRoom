@@ -3,7 +3,7 @@
  <Style TargetType="Button">
   <Setter Property="FontFamily" Value="Segoe UI, Yu Gothic UI"/>
   <Setter Property="FontSize" Value="13"/>
-  <Setter Property="Foreground" Value="#D9DEE7"/>
+  <Setter Property="Foreground" Value="{DynamicResource ChromeD9DEE7}"/>
   <Setter Property="Background" Value="Transparent"/>
   <Setter Property="Padding" Value="7,2"/>
   <Setter Property="BorderThickness" Value="0"/>
@@ -27,11 +27,11 @@
   </Setter>
  </Style>
  <Style TargetType="TextBox">
-  <Setter Property="Foreground" Value="#EEF1F6"/>
-  <Setter Property="Background" Value="#1B1C1E"/>
-  <Setter Property="CaretBrush" Value="#5BDECA"/>
-  <Setter Property="SelectionBrush" Value="#39867E"/>
-  <Setter Property="BorderBrush" Value="#56585A"/>
+  <Setter Property="Foreground" Value="{DynamicResource ChromeEEF1F6}"/>
+  <Setter Property="Background" Value="{DynamicResource Chrome1B1C1E}"/>
+  <Setter Property="CaretBrush" Value="{DynamicResource Chrome5BDECA}"/>
+  <Setter Property="SelectionBrush" Value="{DynamicResource Chrome39867E}"/>
+  <Setter Property="BorderBrush" Value="{DynamicResource Chrome56585A}"/>
   <Setter Property="Padding" Value="7,3"/>
   <Setter Property="VerticalContentAlignment" Value="Center"/>
   <Setter Property="Template"><Setter.Value>
@@ -39,7 +39,7 @@
     <Border x:Name="box" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="0" Background="{TemplateBinding Background}">
      <ScrollViewer x:Name="PART_ContentHost"/>
     </Border>
-    <ControlTemplate.Triggers><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="box" Property="BorderBrush" Value="#5BDECA"/></Trigger></ControlTemplate.Triggers>
+    <ControlTemplate.Triggers><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource Chrome5BDECA}"/></Trigger></ControlTemplate.Triggers>
    </ControlTemplate>
   </Setter.Value></Setter>
  </Style>
@@ -50,50 +50,50 @@
   <Setter Property="FontSize" Value="13"/>
   <Setter Property="Template"><Setter.Value>
    <ControlTemplate TargetType="ContextMenu">
-    <Border Background="#2D2E31" BorderThickness="1" BorderBrush="#53565B" CornerRadius="0" Padding="4">
+    <Border Background="{DynamicResource Chrome2D2E31}" BorderThickness="1" BorderBrush="{DynamicResource Chrome53565B}" CornerRadius="0" Padding="4">
      <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="590"><ItemsPresenter/></ScrollViewer>
     </Border>
    </ControlTemplate>
   </Setter.Value></Setter>
  </Style>
  <Style TargetType="MenuItem">
-  <Setter Property="Foreground" Value="#E9EDF3"/>
+  <Setter Property="Foreground" Value="{DynamicResource ChromeE9EDF3}"/>
   <Setter Property="Template"><Setter.Value>
    <ControlTemplate TargetType="MenuItem">
     <Grid>
     <Border x:Name="row" Padding="10,5" Background="Transparent">
      <DockPanel>
-      <TextBlock DockPanel.Dock="Right" Text="{TemplateBinding InputGestureText}" Foreground="#AFBAC6" Margin="28,0,0,0"/>
+      <TextBlock DockPanel.Dock="Right" Text="{TemplateBinding InputGestureText}" Foreground="{DynamicResource ChromeAFBAC6}" Margin="28,0,0,0"/>
       <ContentPresenter ContentSource="Header"/>
      </DockPanel>
     </Border>
     <Popup x:Name="PART_Popup" Placement="Right" AllowsTransparency="True" Focusable="False" IsOpen="{Binding IsSubmenuOpen,RelativeSource={RelativeSource TemplatedParent}}">
-     <Border Background="#2D2E31" BorderThickness="1" BorderBrush="#636569" Padding="3">
+     <Border Background="{DynamicResource Chrome2D2E31}" BorderThickness="1" BorderBrush="{DynamicResource Chrome636569}" Padding="3">
       <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="540"><ItemsPresenter/></ScrollViewer>
      </Border>
     </Popup>
     </Grid>
     <ControlTemplate.Triggers>
-     <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="row" Property="Background" Value="#40515B"/></Trigger>
+     <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="row" Property="Background" Value="{DynamicResource Chrome40515B}"/></Trigger>
      <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".45"/></Trigger>
     </ControlTemplate.Triggers>
    </ControlTemplate>
   </Setter.Value></Setter>
  </Style>
  <Style TargetType="ToolTip">
-  <Setter Property="Background" Value="#343944"/><Setter Property="Foreground" Value="#F6FAFF"/>
-  <Setter Property="BorderBrush" Value="#555D66"/><Setter Property="Padding" Value="9,5"/>
+  <Setter Property="Background" Value="{DynamicResource Chrome343944}"/><Setter Property="Foreground" Value="{DynamicResource ChromeF6FAFF}"/>
+  <Setter Property="BorderBrush" Value="{DynamicResource Chrome555D66}"/><Setter Property="Padding" Value="9,5"/>
   <Setter Property="FontFamily" Value="Yu Gothic UI"/><Setter Property="FontSize" Value="13"/>
  </Style>
  <Style TargetType="ScrollBar">
-  <Setter Property="Background" Value="#1B1C1E"/>
+  <Setter Property="Background" Value="{DynamicResource Chrome1B1C1E}"/>
   <Setter Property="Width" Value="11"/>
   <Setter Property="Template"><Setter.Value>
    <ControlTemplate TargetType="ScrollBar">
     <Border Background="{TemplateBinding Background}" Padding="2">
      <Track x:Name="PART_Track" IsDirectionReversed="True">
       <Track.DecreaseRepeatButton><RepeatButton Focusable="False" Opacity="0" Command="ScrollBar.PageUpCommand"/></Track.DecreaseRepeatButton>
-      <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Border CornerRadius="0" Background="#57595D"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+      <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Border CornerRadius="0" Background="{DynamicResource Chrome57595D}"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
       <Track.IncreaseRepeatButton><RepeatButton Focusable="False" Opacity="0" Command="ScrollBar.PageDownCommand"/></Track.IncreaseRepeatButton>
      </Track>
     </Border>
@@ -119,7 +119,7 @@
    <ScrollBar Grid.Row="1" x:Name="PART_HorizontalScrollBar" Orientation="Horizontal"
      Visibility="{TemplateBinding ComputedHorizontalScrollBarVisibility}" Maximum="{TemplateBinding ScrollableWidth}"
      ViewportSize="{TemplateBinding ViewportWidth}" Value="{Binding HorizontalOffset,Mode=OneWay,RelativeSource={RelativeSource TemplatedParent}}"/>
-   <Border Grid.Row="1" Grid.Column="1" Background="#1B1C1E"/>
+   <Border Grid.Row="1" Grid.Column="1" Background="{DynamicResource Chrome1B1C1E}"/>
   </Grid>
  </ControlTemplate>
 </Application.Resources>

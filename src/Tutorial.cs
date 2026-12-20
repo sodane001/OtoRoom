@@ -60,7 +60,7 @@ internal sealed class Tutorial:Window
         for(int i=0;i<pages.Length;i++){
             int n=i;
             var lesson=pages[i];
-            int section=from>0?lesson.Since:lesson.Since==16?16:0;
+            int section=from>0||lesson.Since>=16?lesson.Since:0;
             if(section!=group){
                 var tag=tabs.Put(Label(section==0?"基本の操作":"0.0."+section+"  の新機能",11.8,Muted,true));
                 tag.Margin=new(14,12,3,6);group=section;
@@ -113,7 +113,8 @@ internal sealed class Tutorial:Window
         navigation[Index].BringIntoView();
         var c=Chapter;
         string section=studio?.Workspace.All.First(t=>t.Id==c.Tool).Title??c.Label;
-        string key=studio!=null&&studio.Shortcuts.Any(t=>t.Id==c.Tool)?studio.ShortcutText(c.Tool):"";
+        string shortcut=c.Diagram switch{"reverse"=>"clipReverse","pitch"=>"clipPitch","textfile"=>"lyricOut",_=>c.Tool};
+        string key=studio!=null&&studio.Shortcuts.Any(t=>t.Id==shortcut)?studio.ShortcutText(shortcut):"";
         kicker.Text="STEP "+(Index+1).ToString("00")+"     /     "+c.Label+(key!=""?"     "+key:"");
         heading.Text=c.Title;
         sample.Child=new TourDiagram(c.Diagram.Length==0?c.Tool:c.Diagram);

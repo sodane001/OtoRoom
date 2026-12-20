@@ -431,16 +431,12 @@ public sealed class DockWorkspace:Grid
             Dispatcher.BeginInvoke(()=>Place(src,active,zone),DispatcherPriority.Input);
         };
     }
-    public void Restore(bool read=false,string? path=null)
+    internal WorkspaceState ParseLayout(string json)
     {
-        enlarged=null;
-        var existing=windows.Values.ToArray();windows.Clear();
-        foreach(var win in existing){win.Content=null;win.Close();}
-        state=new WorkspaceState();AddMissing(state);
-        path??=Config;
-        if(read&&File.Exists(path))try
-        {
-            var data=JsonSerializer.Deserialize<WorkspaceState>(File.ReadAllText(path))!;
+            if(json.Length>1048576)throw new InvalidDataException("レイアウトが大きすぎます。");
+            var data=JsonSerializer.Deserialize<WorkspaceState>(json)??throw new InvalidDataException();
+            if(data.Root==null||data.Hidden==null||data.Floating==null||!data.Root.Valid())
+                throw new InvalidDataException("レイアウトの分割情報が不正です。");
             // Add tools introduced since 0.0.1 without disturbing existing splits or floating groups.
             foreach(var (id,target) in new[]{("view","arrange"),("score","roll"),("actions","track"),("settings","roll"),("vst","fx"),("fxpanel","track"),("utau","roll"),("mcp","roll"),("vocaloid","roll"),("tune","fx"),("synth","track"),("chord","track"),("arp","track"),("lyrics","fx"),("stamps","fx"),("beat","roll")})
             {
@@ -450,12 +446,33 @@ public sealed class DockWorkspace:Grid
                 if(id is "settings" or "vst" or "fxpanel" or "utau" or "mcp" or "vocaloid" or "tune" or "synth" or "lyrics" or "stamps" or "chord" or "arp" or "beat")data.Hidden.Add(id);
             }
             AddMissing(data);
+            if(data.Floating.Any(f=>f?.Tabs==null||f.Tabs.Count==0||!double.IsFinite(f.Width+f.Height+f.X+f.Y)))
+                throw new InvalidDataException("子ウィンドウの位置が不正です。");
             var away=data.Floating.SelectMany(f=>f.Tabs).Concat(data.Hidden).ToList();
             if(!data.Root.Valid()||!data.Root.Keys().Order().SequenceEqual(tools.Keys.Order())||
                 !away.All(tools.ContainsKey)||away.Distinct().Count()!=away.Count||
                 data.Floating.Any(f=>!f.Tabs.Contains(f.Active)))throw new InvalidDataException();
-            state=data;
+            return data;
+    }
+    public void Restore(bool read=false,string? path=null)
+    {
+        WorkspaceState? data=null;
+        path??=Config;
+        if(read&&File.Exists(path))try
+        {
+            if(new FileInfo(path).Length>1048576)throw new InvalidDataException();
+            data=ParseLayout(File.ReadAllText(path));
         }catch(Exception){owner.Status("レイアウトを初期化しました。");}
+        if(data==null){data=new();AddMissing(data);}
+        ApplyLayout(data);
+    }
+    internal void ApplyLayout(WorkspaceState data)
+    {
+        enlarged=null;
+        owner.Loaded-=OpenRestored;
+        var existing=windows.Values.ToArray();windows.Clear();
+        foreach(var win in existing){win.Content=null;win.Close();}
+        state=data;
         if(owner.IsLoaded)foreach(var host in state.Floating)OpenFloat(host,true);
         else if(state.Floating.Count>0)owner.Loaded+=OpenRestored;
         Redraw();
@@ -466,19 +483,23 @@ public sealed class DockWorkspace:Grid
         foreach(var host in state.Floating)OpenFloat(host,true);
         Redraw();
     }
+    internal string CaptureLayout()
+    {
+        foreach(var (host,win) in windows)
+        {
+            var r=win.RestoreBounds;
+            if(r.IsEmpty)continue;
+            host.X=r.Left;host.Y=r.Top;host.Width=r.Width;host.Height=r.Height;
+        }
+        return JsonSerializer.Serialize(state);
+    }
     public void Save(string? path=null)
     {
         path??=Config;
         try
         {
-            foreach(var (host,win) in windows)
-            {
-                var r=win.RestoreBounds;
-                if(r.IsEmpty)continue;
-                host.X=r.Left;host.Y=r.Top;host.Width=r.Width;host.Height=r.Height;
-            }
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-            Atomic(path,p=>File.WriteAllText(p,JsonSerializer.Serialize(state)));
+            Atomic(path,p=>File.WriteAllText(p,CaptureLayout()));
         }catch(IOException){}catch(UnauthorizedAccessException){}
     }
 }

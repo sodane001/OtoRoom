@@ -8,6 +8,7 @@ internal sealed class TourDiagram:DockPanel
     readonly Button[] buttons;
     readonly TourSketch? sketch;
     readonly SpectralArt? movie;
+    readonly bool session;
     internal TourDiagram(string kind)
     {
         string[] options=kind switch{
@@ -24,6 +25,14 @@ internal sealed class TourDiagram:DockPanel
             "presets"=>["元の音色","＋ EQ","＋ ディレイ"],
             "breath"=>["元のフレーズ","＋ ブレス","＋ 揺れ"],
             "harmony"=>["主旋律","上のハモリ","下のハモリ"],
+            "pitch"=>["解析結果","自動補正","1 音を移動"],
+            "reverse"=>["通常","逆再生"],
+            "textfile"=>["LRC","SRT","VTT","TXT"],
+            "pressure"=>["原音","音圧 45 %","音圧 85 %"],
+            "layout"=>["作曲","ミックス","映像・歌詞"],
+            "history"=>["音符を追加","音源を変更","エフェクトを追加"],
+            "monitor"=>["再生中","負荷が高い例"],
+            "scenes"=>["夜の街","ネオン街道","花万華鏡","渦巻銀河"],
             "visual"=>["光のリング","星の軌道","上下ミラー","波の稜線"],
             _=>["ド・ミ・ソ","長さを変更","音を追加"]
         };
@@ -33,9 +42,10 @@ internal sealed class TourDiagram:DockPanel
         bar.Put(new ScrollViewer{Content=row,HorizontalScrollBarVisibility=ScrollBarVisibility.Hidden,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled});
         buttons=options.Select((s,i)=>row.Put(Btn(s,()=>Choose(i),s,double.NaN,26),margin:1)).ToArray();
         foreach(var b in buttons){b.Focusable=true;b.FontSize=12.5;}
-        if(kind=="visual")movie=this.Put(new SpectralArt());
+        session=kind=="scenes";
+        if(session||kind=="visual")movie=this.Put(new SpectralArt());
         else sketch=this.Put(new TourSketch(kind));
-        Choose(kind switch{"tempo" or "backing" or "arrange" or "breath" or "presets"=>2,"expression" or "drums" or "visual" or "progression" or "scale"=>0,_=>1});
+        Choose(kind switch{"tempo" or "backing" or "arrange" or "breath" or "presets"=>2,"expression" or "drums" or "visual" or "scenes" or "monitor" or "textfile" or "progression" or "scale"=>0,_=>1});
     }
     internal void Choose(int index)
     {
@@ -43,14 +53,15 @@ internal sealed class TourDiagram:DockPanel
             buttons[i].Background=B(i==index?"#315955":"#303338");buttons[i].Foreground=B(i==index?Accent:Ink);
         }
         if(movie!=null){
-            var style=new VisualStyle(Mode:new[]{1,7,6,4}[index],Palette:new[]{0,7,1,2}[index],ShowTitle:false);
+            var style=new VisualStyle(Mode:(session?new[]{8,9,10,15}:new[]{1,7,6,4})[index],
+                Palette:(session?new[]{10,11,12,17}:new[]{0,7,1,2})[index],ShowTitle:false);
             movie.SetPalette(style);movie.Sound.Illustration(style);movie.Picture("","",.3,1.2);
         }
         sketch?.Set(index);
     }
 }
 
-internal sealed class TourSketch:FrameworkElement
+internal sealed partial class TourSketch:FrameworkElement
 {
     const string Blue="#78C8FE",Peach="#FFBA80",Pink="#FF9BC3",Grey="#2B3239",Purple="#C3AAF7";
     readonly string kind;
@@ -99,7 +110,11 @@ internal sealed class TourSketch:FrameworkElement
         w=ActualWidth;if(w<230||ActualHeight<16)return;
         d.Rect("#181D21",0,0,w,ActualHeight);
         switch(kind){
-            case "visual":break;
+            case "pitch":PitchChart(d);break;
+            case "reverse":case "pressure":ClipChart(d);break;
+            case "textfile":case "history":TextChart(d);break;
+            case "layout":LayoutChart(d);break;
+            case "monitor":LoadChart(d);break;
             case "motion":case "expression":Curve(d);break;
             case "drums":Drums(d);break;
             case "tempo":Tempo(d);break;

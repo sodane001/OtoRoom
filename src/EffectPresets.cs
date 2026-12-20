@@ -138,6 +138,6 @@ static class EffectPresets
         "sinefold"=>(new("淡い倍音",17,31,42),new("鐘の歪み",86,78,77)),
         "slew"=>(new("高域を丸める",84,84),new("上りを抑える",95,36,76)),
         "sampler"=>(new("古い鍵盤",15500,66),new("小さな玩具",4200,25,83)),
-        _=>StudioEffects.Pair(id)
+        _=>SessionEffects.Pair(id)??StudioEffects.Pair(id)
     };
 }

@@ -47,6 +47,7 @@ internal readonly partial record struct VoiceCurve(int Pitch,int Detune,int Slid
     internal int TimingShift {get;init;}
     internal int Wander {get;init;}
     internal int WanderSeed {get;init;}
+    internal double LandingTrim {get;private init;}
     VibratoLink? VibratoAnchor {get;init;}
     internal int? LocalPower {get;init;}
     internal VocalPhrasing Phrase {get;init;}
@@ -160,6 +161,7 @@ internal readonly partial record struct VoiceCurve(int Pitch,int Detune,int Slid
         double fall=Release*Ease((t-len+releaseLength)/releaseLength);
         double vib=Oscillation(Held&&Continuous?Min(seconds,len):t);
         double pitch=Detune+scoop+vib+Intonation(t,u)+Intent(t)+HumanCents(t)+TextureCents(t)+RecordedCents(t)+fall+(Tune.Pitch?.Evaluate(u)??0);
+        if(LandingTrim!=0)pitch-=LandingTrim*LandingWindow(t);
         if(seconds<0&&joined&&Previous!=int.MinValue){
             double incoming=Tail?.Offset(seconds,Pitch)??Previous;
             return incoming+(pitch-incoming)*JoinShape(seconds);

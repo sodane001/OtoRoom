@@ -275,7 +275,8 @@ static partial class Patches
         /*199 サイレン*/new AnalogPatch{Oscs=[new(W.Saw),new(W.Square,1,0,.5,.5)],Filter=1,Cutoff=2500,KeyTrack=0,VibCents=500,VibRate=.45,VibDelay=0,A=.3,D=1,S=1,R=.6},
         ..SynthBank.Entries.Select(e=>e.Patch),
         ..DrumExpansion.All.Select(e=>new DrumPatch(e.Style)),
-        ..Enumerable.Range(0,EnsembleBank.All.Length).Select(EnsembleBank.Create)
+        ..Enumerable.Range(0,EnsembleBank.All.Length).Select(EnsembleBank.Create),
+        ..Enumerable.Range(0,SessionBank.All.Length).Select(SessionBank.Create)
     ];
     // Loudness trims: each audition phrase matches the RMS level of the previous engine (entries 0-99)
     // or the median of its category (later entries), so existing mixes keep their balance.

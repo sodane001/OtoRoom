@@ -6,7 +6,8 @@ public sealed record VisualStyle(int Mode=1,int Palette=0,int Sensitivity=105,in
     bool Glow=true,bool Particles=true,bool ShowTitle=true,bool Progress=true,bool Sections=false,
     string Title="",string Artist="",string? Color=null,FilmLyrics? Lyrics=null)
 {
-    internal static readonly string[] Modes=["スペクトラム","光のリング","ステレオ波形","粒子の帯","波の稜線","ステレオスコープ","上下ミラー","星の軌道"];
+    internal static readonly string[] Modes=["スペクトラム","光のリング","ステレオ波形","粒子の帯","波の稜線","ステレオスコープ","上下ミラー","星の軌道",
+        "夜の街","ネオン街道","花万華鏡","光のトンネル","流星雨","音の蝶","ドットメーター","渦巻銀河","レコード","光のカーテン"];
     internal static readonly (string Name,string A,string B,string C,string Base,string Center)[] Palettes=[
         ("オーロラ","#67F8DB","#3DD6FF","#BC92FF","#060B18","#123B54"),
         ("夕映え","#FFD989","#FF9379","#F95AA0","#1C0B24","#6D293E"),
@@ -17,7 +18,17 @@ public sealed record VisualStyle(int Mode=1,int Palette=0,int Sensitivity=105,in
         ("モノクロ","#FFFFFF","#D0D0D0","#EAEAEA","#020202","#2A2A2A"),
         ("紫電","#A4ACFF","#9667FF","#FD82E3","#0E0523","#382268"),
         ("焚き火","#FFEAA3","#FF9C3F","#FF4F32","#170A0A","#632216"),
-        ("水辺","#65FFF5","#9DC3FF","#FFC5D1","#081C2F","#225E7A")
+        ("水辺","#65FFF5","#9DC3FF","#FFC5D1","#081C2F","#225E7A"),
+        ("シティライト","#73FFF3","#F4D3FF","#FF79B1","#060C24","#392965"),
+        ("サンセット","#FFF08B","#FF776A","#D84CFF","#110B2C","#6A234E"),
+        ("藤の花","#FFF3FF","#C6A3FF","#7C83FA","#100D29","#342777"),
+        ("ミント","#B2FFF1","#2EE7B3","#7DA4FF","#03141A","#10404A"),
+        ("月明かり","#FCF2CF","#94C0FF","#627BFA","#05091C","#162B53"),
+        ("孔雀","#73FFDE","#4EE4FF","#D779FF","#040B23","#204B65"),
+        ("信号灯","#8EFFC0","#FFE44B","#FF514C","#0D131B","#282A37"),
+        ("銀河","#FFEFD4","#FA9EFF","#679BFF","#070419","#34204F"),
+        ("琥珀","#FFE0AF","#EFAA69","#B5774F","#150F0C","#473525"),
+        ("北極光","#9DFFF8","#66FAAA","#9A82FF","#05131E","#0E3C48")
     ];
     internal bool Valid()=>Mode>=0&&Mode<Modes.Length&&Palette>=0&&Palette<Palettes.Length&&
         Sensitivity is >=10 and <=300&&Smoothing is >=0 and <=100&&Density is >=12 and <=160&&

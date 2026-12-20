@@ -167,6 +167,7 @@ internal sealed partial class VocalTake
             bool held=key.Sustain||key.Take.InitialLead>=0&&curve.OpenVowel;
             var path=new VowelPath(features!,lead,held?heldFrom:anchor,transition,held?tail:finish,body,Pre,held,key.Early,total);
             if(features!.Reliable&&curve.Auto>0&&!held){trace=path;curve=curve with{Vowel=path};}
+            if(trace!=null||onset!=default)curve=curve.Land();
             for(int j=0;j<rows;j++){
                 double age=Age(j*Step,extra),t=age-lead;
                 // Length marks use just the stable voiced body of the take.

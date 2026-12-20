@@ -45,6 +45,7 @@ internal sealed partial class VocalLine
             return (float)(gain*(hold==null?Wave[age]:hold.Sample(age)));
         }
     }
+    internal int AuditionPressure {get;set;}
     readonly Event[] events;
     readonly Dictionary<Note,Event> rendered=[];
     readonly (int From,int Skipped)[] jumps=[];
@@ -206,6 +207,7 @@ internal sealed partial class VocalLine
                     Tail=new VowelTail(prevDetail.Curve with{Tail=null},at-priorTime.Start)
                 };
             }
+            curve=curve.Land();
             Curves[written]=(curve,early,joined);
             var clip=new Event{Start=start,End=end,FadeIn=fadeIn,FadeOut=curve.ReleaseFrames(Min(550,Max(1,len/4))),Gain=.77f*n.Velocity/127};
             if(joined&&curve.Auto>0&&early>0&&jobs.Count>0&&clip.Gain!=jobs[^1].Sound.Gain){
@@ -237,7 +239,7 @@ internal sealed partial class VocalLine
             // The onset finishes before a following pre-utterance can
             // enter this note. It need not alter the neighbouring cache key.
             if(current.Onset!=default||current.Vowel!=null)
-                Curves[note]=(key.Curve with{Recorded=current.Onset,Vowel=current.Vowel},key.Early,key.Joined);
+                Curves[note]=((key.Curve with{Recorded=current.Onset,Vowel=current.Vowel}).Land(),key.Early,key.Joined);
             current.PrepareLoop(key);
             rendered[note]=current;
             if(i==0||!key.Joined||key.Early<VocalTake.Ms(key.Sustain?26:48))continue;

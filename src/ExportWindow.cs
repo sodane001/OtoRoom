@@ -160,7 +160,7 @@ internal sealed class ExportWindow:Window
         links.Put(Label("他の形式",12,Muted)).Width=91;
         void Switch(string type){Other=type;DialogResult=true;}
         links.Put(Btn("MIDI…",()=>Switch("midi"),"ノートとテンポ情報",73,26,Edge),margin:1);
-        links.Put(Label("音符・テンポ",11,Muted),margin:4);
+        links.Put(Btn("歌詞…",ExportWords,"LRC・SRT・WebVTT・TXT",77,26,Edge),margin:3);
         var right=area.Put(new DockPanel{Margin=new(2,0,0,0)});Grid.SetColumn(right,1);
         var modeRow=right.Put(new UniformGrid{Columns=3,Height=30},Dock.Top);
         foreach(var (caption,mode) in new[]{("全体ミックス",TrackOutput.Mix),("選択ミックス",TrackOutput.Selected),("トラック別",TrackOutput.Separate)}){
@@ -216,6 +216,7 @@ internal sealed class ExportWindow:Window
     {
         video=true;film=film with{Scene=id,OnlyCurrent=onlyCurrent&&id==0};Update();
     }
+    void ExportWords(){Preview.Stop();studio.OpenLyricFile(this,film.Design.Lyrics);}
     void EditCaptions()
     {
         Preview.Stop();

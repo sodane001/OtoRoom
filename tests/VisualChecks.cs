@@ -87,7 +87,10 @@ static partial class Studio16Checks
         s.Audio.Playing=true;
         var data=new float[96000];s.Audio.Read(data,0,data.Length);panel.Update(true);
         Check(panel.Art.Sound.Level>.003&&panel.Art.Sound.Values.Max()>.05,"real time analyzer follows master tap");
-        view("Visualizer");
+        panel.Set(design with{Mode=8,Palette=10});
+        panel.Update(true);view("Visualizer");
+        panel.Set(design);panel.Update(true);
+        Check(VisualStyle.Modes.Length==18&&VisualStyle.Palettes.Length==20&&FilmSettings.Scenes.Length==19,"18 visualizer modes and 20 palettes in editor and export");
         var outputs=new HashSet<uint>();
         var scene=new SpectralArt{Width=640,Height=360};
         scene.Measure(new Size(640,360));scene.Arrange(new Rect(0,0,640,360));
@@ -161,6 +164,14 @@ static partial class Studio16Checks
         var first=s.PositionTick;var revision=s.Song.Copy();
         await FilmOrder(s,tune,0);
         await FilmOrder(s,tune,2);
+        await FilmOrder(s,tune,16);
+        foreach(int id in new[]{9,10,11,18}){
+            var film=new FilmSettings(id,id%3,960,24,design with{Palette=id+1});
+            string movie=Root+"Scene"+id+"-new.mp4";
+            await s.WriteFilm(movie,film,audio with{End=831});
+            var info=System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(movie));
+            Check(info.Contains("avc1")&&info.Contains("mp4a")&&info.Length>15000,"video with AAC soundtrack for "+FilmSettings.Scenes[id]);
+        }
         for(int i=0;i<3;i++){
             string file=Root+"Film"+i+".mp4";
             await s.WriteFilm(file,new(i+1,i,960,i switch{0=>24,1=>30,_=>60},design),audio);

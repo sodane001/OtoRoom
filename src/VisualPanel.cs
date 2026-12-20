@@ -95,7 +95,7 @@ internal sealed class VisualPanel:DockPanel
             options.Color==null?options.Palette:-1,i=>apply(options with{Palette=i,Color=null}));
         for(int i=0;i<menu.Items.Count;i++){
             var theme=VisualStyle.Palettes[i];
-            ((MenuItem)menu.Items[i]).Icon=new Border{Width=16,Height=13,Background=new LinearGradientBrush(B(theme.A).Color,B(theme.C).Color,30)};
+            ((MenuItem)menu.Items[i]).Icon=new Border{Width=16,Height=13,Background=new LinearGradientBrush(Raw(theme.A).Color,Raw(theme.C).Color,30)};
         }
         menu.Items.Add(new Separator());
         var track=new MenuItem{Header="選択トラックの色を使う",IsChecked=options.Color!=null,Icon=new Border{Width=16,Height=13,Background=B(s.Current.Tint)}};

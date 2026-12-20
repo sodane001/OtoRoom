@@ -193,12 +193,12 @@ internal sealed class SynthDesigner:DockPanel
             if(motion!=null){
                 motion.Follow(dial,num,dial.Reflect);
                 bool wrote=false;
-                dial.Begin=()=>{if(motion.Begin()){s.Checkpoint();wrote=true;}};
+                dial.Begin=()=>{if(motion.Begin()){s.Checkpoint("シンセの音色を編集");wrote=true;}};
                 dial.Change=n=>{motion.Write(n);num.Content=spec.Display(n);FollowAutomation();};
                 dial.Done=()=>{if(wrote){wrote=false;motion.Done();s.Commit();}};
                 return;
             }
-            dial.Begin=s.Checkpoint;
+            dial.Begin=()=>s.Checkpoint("シンセの音色を編集");
             dial.Change=n=>{
                 if(s.Item!=selected||!s.CanDesign)return;
                 s.SetDesign(change(Tone,n),false);shown=Tone;num.Content=spec.Display(n);reset.IsEnabled=Tone!=SynthTone.Original;

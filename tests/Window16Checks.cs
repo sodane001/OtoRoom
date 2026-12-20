@@ -22,8 +22,12 @@ static partial class Studio16Checks
         Check(Shown().Length==1&&Shown()[0].Tag as string=="show.expression","search tool by Japanese expression alias");
         text.Text="マイク";Paint("WindowsInput");
         Check(Shown().Length==1&&Shown()[0].Tag as string=="show.record","find recorder by microphone");
+        foreach(var (query,id) in new[]{("ピッチ補正","roll"),("逆再生","track"),("SRT","lyrics"),("テーマ","settings"),("CPU","monitor"),("操作履歴","history")}){
+            text.Text=query;
+            Check(Shown().Any(b=>b.Tag as string=="show."+id),"tool search "+query);
+        }
         text.Text="";Press(Find<Button>(control).Single(b=>b.Tag as string=="新機能"));Paint("NewWindows");
-        Check(Shown().Length==10&&Shown().All(b=>dock.All.Any(t=>"show."+t.Id==b.Tag as string)),"display only ten new workspaces");
+        Check(Shown().Length==12&&Shown().All(b=>dock.All.Any(t=>"show."+t.Id==b.Tag as string)),"display new workspaces including monitor and history");
         var menu=(ContextMenu)typeof(Studio).GetMethod("ToolbarMenu",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(s,null);
         menu.Measure(new Size(920,710));menu.Arrange(new Rect(menu.DesiredSize));menu.UpdateLayout();
         Smoke.Png(menu,(int)System.Math.Ceiling(menu.ActualWidth),(int)System.Math.Ceiling(menu.ActualHeight),Root+"ToolsDirect.png");

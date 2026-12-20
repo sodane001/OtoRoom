@@ -178,13 +178,13 @@ public partial class Studio
         int at=PositionTick,cut=Song.Frame(at)-Song.Frame(clip.Tick);
         if(cut<1||cut>=clip.Frames){Status("分割する位置に再生カーソルを合わせてください。");return;}
         Edit(()=>{
-            var right=clip.Copy();right.TrimMotion(clip.Tick-at);right.Tick=at;right.In+=cut;right.Frames-=cut;right.FadeIn=0;
-            clip.Frames=cut;clip.FadeOut=0;
+            var right=clip.Copy();right.TrimMotion(clip.Tick-at);right.Tick=at;right.CropFrom(clip,cut,clip.Frames-cut);right.FadeIn=0;
+            clip.SetLength(cut);clip.FadeOut=0;
             Current.Clips.Add(right);ClipSelection=right;
         });
     }
-    public ContextMenu ClipMenu()=>MenuOf(("中間点・移動方法",ShortcutText("motion"),()=>OpenMotion()),("再生位置で分割",ShortcutText("split"),SplitAudio),("位置を指定…","",MoveAudioTo),
-        ("長さを変更…",ShortcutText("itemLength"),SetItemLength),
+    public ContextMenu ClipMenu()=>MenuOf(("ボーカルのピッチ補正…",ShortcutText("clipPitch"),OpenPitch),("中間点・移動方法",ShortcutText("motion"),()=>OpenMotion()),("再生位置で分割",ShortcutText("split"),SplitAudio),("位置を指定…","",MoveAudioTo),
+        ("長さを変更…",ShortcutText("itemLength"),SetItemLength),(ClipSelection?.Reverse==true?"✓ 逆再生":"逆再生",ShortcutText("clipReverse"),ToggleReverse),
         ("複製",ShortcutText("duplicate"),()=>Paste(true)),("コピー",ShortcutText("copy"),()=>CopyNotes()),("削除",ShortcutText("delete"),DeleteNotes),
         ("タグを編集…","",()=>{if(ClipSelection!=null)EditClipTags(ClipSelection);}),
         ("エフェクトを追加…",ShortcutText("fx"),BrowseEffects));

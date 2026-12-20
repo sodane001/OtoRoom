@@ -25,13 +25,13 @@ public partial class Studio
             e.Handled=true;
             int prior=motion?.Reading??value;
             int next=Math.Clamp(prior+Math.Sign(e.Delta)*(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)?10:1),knob.Low,knob.High);
-            if(prior!=next){if(motion!=null)motion.Apply(next);else Edit(()=>update(next));}
+            if(prior!=next){if(motion!=null)motion.Apply(next);else Edit(()=>update(next),knob.Name+" を調整");}
         };
         var slider=row.Put(new Fader(knob.Low,knob.High,current,motion?.Tint??tint){Margin=new(0,0,6,0)});
         bool edited=false;
         slider.Begin=()=>edited=false;
         slider.Changed=n=>{
-            if(!edited){if(motion!=null&&!motion.Begin())return;Checkpoint();edited=true;}
+            if(!edited){if(motion!=null&&!motion.Begin())return;Checkpoint(knob.Name+" を調整");edited=true;}
             number.Content=format(n);
             if(motion!=null){motion.Write(n);return;}
             update(n);
@@ -79,8 +79,12 @@ public partial class Studio
             span.Put(Label("長さ",12,Muted)).Width=81;
             span.Put(Btn($"{selected.Seconds:0.000} 秒　・　{selected.Frames:N0} フレーム",SetItemLength,
                 Hint("元の音源の範囲で長さを指定","itemLength"),double.NaN,22,Field));
+            var direction=properties.Put(Row());direction.Height=30;
+            direction.Put(ToolsUI.Check("逆再生",selected.Reverse,_=>ToggleReverse(),Hint("選択した音声を逆向きに再生","clipReverse")),margin:4);
+            direction.Put(Btn("ボーカルのピッチ補正…",OpenPitch,Hint("ピアノロールで音程を解析・補正","clipPitch"),156,24,Edge),margin:4);
             TagEditor(properties,"タグ",selected.Tags,v=>selected.Tags=v);
             Parameter(properties,new("素材の音量",0,200,100," %"),selected.Gain,v=>selected.Gain=v,t.Tint,source:selected,lane:"Gain");
+            PressureRow(selected.VoicePressure,n=>selected.VoicePressure=n,t.Tint);
             PanControl(selected.Pan,v=>selected.Pan=v);
             ItemMotion(selected);
             Parameter(properties,new("フェードイン",0,10000,0," ms"),selected.FadeIn,v=>selected.FadeIn=v,t.Tint);
@@ -120,6 +124,7 @@ public partial class Studio
                 string value=StyleName(Item.VoiceStyle)+(Item.VoiceStyle==VoiceStyle.Manual?"":$"　{Item.Expression??100}%");
                 var menu=tuning.Put(UI.Drop(value+"  ▾",VoiceStyleMenu,"歌声の自動調声と試聴"));
                 menu.Background=B(Field);menu.Height=22;
+                var singer=Item;PressureRow(singer.VoicePressure,n=>singer.VoicePressure=n,t.Tint);
             }
             ItemProperties();
         }

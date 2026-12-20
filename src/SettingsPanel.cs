@@ -55,6 +55,7 @@ public partial class Studio
             settingsNote.Text="設定はこのパソコンに保存されます。";
             var stack=new StackPanel{Margin=new(12,6,12,8)};
             preferenceHost.Put(new ScrollViewer{Content=stack,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false});
+            ThemeRow(stack);
             Heading(stack,"タイムライン・ピアノロール");
             var wheel=stack.Put(new DockPanel{Height=36});
             wheel.Put(Label("横スクロール",12.5)).Width=98;

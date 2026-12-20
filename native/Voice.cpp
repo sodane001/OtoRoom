@@ -299,6 +299,48 @@ static void supportVowel(double* power,int fft,double hz,double confidence,doubl
     }
 }
 
+// Analysis-only path for recorded vocal clips. The host submits overlapping
+// blocks (the outer context is discarded) so even a long take can be
+// cancelled. No spectral envelope or synthesis model is needed here.
+extern "C" __declspec(dllexport) int MeasureSinger(const float* pcm,int count,
+    float* hz,int capacity) noexcept {
+    if(!pcm||!hz||count<200||count>Rate*15)return 0;
+    try {
+        constexpr int stride=Rate/100;
+        int length=std::max(count,Rate/8);
+        int frames=GetSamplesForDIO(Rate,length,FrameMs);
+        int result=(count+stride-1)/stride;
+        if(capacity<result||frames<3)return 0;
+        std::vector<double> x(length),f0(frames),time(frames),refined(frames);
+        double dc=0;
+        for(int i=0;i<count;i++){
+            double v=std::isfinite(pcm[i])?std::clamp(double(pcm[i]),-2.,2.):0;
+            dc+=.003*(v-dc);
+            x[i]=v-dc;
+        }
+        DioOption dio;InitializeDioOption(&dio);
+        dio.speed=4;dio.f0_floor=64;dio.f0_ceil=1080;dio.frame_period=FrameMs;
+        Dio(x.data(),length,Rate,&dio,time.data(),f0.data());
+        StoneMask(x.data(),length,Rate,time.data(),f0.data(),frames,refined.data());
+        for(auto& v:refined)if(!std::isfinite(v)||v<61||v>1100)v=0;
+        recheckPitch(x,time,refined);
+        repairPitchGaps(x,time,refined);
+        for(int i=0;i<result;i++){
+            int j=std::min(2*i+1,frames-1);
+            double f=refined[j];
+            // DIO can mistake a consonant transient for one pitched frame.
+            // Require periodic energy in the source before shifting it.
+            if(f>0){
+                auto cycle=localCycle(x,time[j],f);
+                if(cycle.quality>.93)f=cycle.hz;
+                else if(repetition(x.data(),length,time[j],f)<.56)f=0;
+            }
+            hz[i]=float(f);
+        }
+        return result;
+    }catch(...){return 0;}
+}
+
 // One packed row = F0 (zero when unvoiced), power spectrum, aperiodicity.
 // All buffers belong to the caller. No callbacks into the audio thread.
 extern "C" __declspec(dllexport) int AnalyzeVoice(const float* pcm,int count,

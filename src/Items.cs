@@ -47,7 +47,7 @@ public sealed partial class MusicItem
         Tick=Span==0?time:Tick+delta;
         foreach(var n in Notes)n.Tick+=delta;
     }
-    public bool Valid(int duration)=>this.ValidMotion()&&Name is {Length:<=128}&&Tags is {Length:<=100}&&
+    public bool Valid(int duration)=>this.ValidMotion()&&VoicePressure is >=0 and <=100&&Name is {Length:<=128}&&Tags is {Length:<=100}&&
         (Tone==null||Tone.Valid())&&(Humanize?.Valid()??true)&&Enum.IsDefined(VoiceStyle)&&Expression is null or >=0 and <=150&&
         Singer is {Length:<=150}&&SingerName is {Length:<=128}&&Sound>=0&&Sound<Sounds.Length&&
         ViewColor>=-1&&ViewColor<StageColors.Length&&Tick>=0&&Tick<=duration&&Span>=0&&Span<=duration-Tick&&

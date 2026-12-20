@@ -1,0 +1,94 @@
+using static System.Math;
+namespace OtoRoom;
+
+internal sealed partial class TourSketch
+{
+    void PitchChart(DrawingContext d)
+    {
+        double span=w-65;
+        Grid(d,43,span,16,99);
+        for(int i=0;i<5;i++){
+            double y=32+i*20;
+            d.Txt(new[]{"E4","D♯4","D4","C♯4","C4"}[i],7,y,11,Muted,true);
+            d.Rect(Grey,43,y+9,span,1);
+        }
+        double[] offsets=[6,-7,5,-5];
+        int[] pitches=[0,2,3,2];
+        for(int i=0;i<4;i++){
+            double x=45+i*span*.25,width=span*.25-6,y=112-pitches[i]*20;
+            var color=i==2?Peach:Accent;
+            double target=y+(option==0?offsets[i]:option==2&&i==2?-20:0);
+            d.Rect(Alpha(color,"36"),x,target-8,width,16);
+            for(int k=0;k<width;k++){
+                double wav=Sin(k/width*21)*2;
+                d.Rect(Muted,x+k,y+offsets[i]+wav,1.4,1);
+                d.Rect(color,x+k,target+wav,1.5,2);
+            }
+        }
+    }
+    void ClipChart(DrawingContext d)
+    {
+        double width=w-28;
+        for(int i=0;i<width;i+=2){
+            double t=i/width;
+            if(kind=="reverse"&&option==1)t=1-t;
+            double v=Exp(-(t*4%1)*2.6)*(.55+.42*Abs(Sin(724*t)))*(1-.59*t);
+            double height=42*v;
+            if(kind=="pressure")height*=1+option*1.8/(1+5*v);
+            d.Rect(Accent,14+i,72-height,1.3,height*2);
+        }
+        d.Rect(Grey,14,72,width,1);
+        d.Txt(kind=="reverse"&&option==1?"終わりから再生  →":"先頭から再生  →",14,13,11.5,Muted,true);
+    }
+    void TextChart(DrawingContext d)
+    {
+        string[][] examples=[
+            ["[00:00.00]空の向こうへ","[00:02.50]君と歩く"],
+            ["1","00:00:00,000 --> 00:00:02,500","空の向こうへ"],
+            ["WEBVTT","","00:00:00.000 --> 00:00:02.500","空の向こうへ"],
+            ["空の向こうへ","君と歩く"]
+        ];
+        bool history=kind=="history";
+        string[] lines=history?["音符を追加","音源を変更","エフェクトを追加"]:examples[option];
+        for(int i=0;i<lines.Length;i++){
+            double y=21+i*30;
+            bool active=history&&option==i;
+            if(history)d.Rect(active?"#264A46":Grey,14,y-13,w-28,26);
+            string prefix=history?(active?"▶  ":"    ")+(i+1)+"     ":"";
+            d.Txt(prefix+lines[i],21,y,12.5,active?Accent:history&&i>option?Muted:Ink,active);
+        }
+    }
+    void LayoutChart(DrawingContext d)
+    {
+        string[][] names=[
+            ["タイムライン","ピアノロール","コード","プロパティ"],
+            ["タイムライン","ミキサー","負荷","エフェクト"],
+            ["映像","タイムライン","歌詞","マーカー"]
+        ];
+        double a=(w-25)*(option==2?.735:.676);
+        for(int i=0;i<4;i++){
+            double split=i>=2?64:option==2?80:47;
+            double x=i<2?10:15+a,y=i%2==0?9:13+split;
+            d.Rect(new[]{"#245953","#564378","#384B64","#663C54"}[i],x,y,i<2?a:w-25-a,i%2==0?split:110-split);
+            d.Txt(names[option][i],x+6,y+15,11,Ink,true);
+        }
+    }
+    void LoadChart(DrawingContext d)
+    {
+        d.Txt("CPU",13,13,11,Accent,true);
+        d.Txt("音声",63,13,11,Peach,true);
+        for(int i=0;i<3;i++){
+            d.Txt((100-i*50)+"%",11,34+39*i,11,Muted);
+            d.Rect(i==0?Hot:Edge,54,34+39*i,w-64,1);
+        }
+        for(int i=0;i<2;i++){
+            Point PointAt(double u){
+                double load=i==0?13+4*Sin(28*u):30+19*u+6*Sin(38*u);
+                if(i==1&&option==1)load+=63*Exp(-Pow((u-.725)*15,2));
+                return new(54+u*(w-64),112-.78*load);
+            }
+            var pen=new Pen(B(i==0?Accent:Peach),1.7);
+            for(int j=1;j<=110;j++)d.DrawLine(pen,PointAt((j-1)/110d),PointAt(j/110d));
+        }
+    }
+}

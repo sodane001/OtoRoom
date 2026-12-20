@@ -20,6 +20,7 @@ public partial class App:Application
             int code=Task.Run(McpTransport.Stdio).GetAwaiter().GetResult();Shutdown(code);return;
         }
         if(MainWindow!=null)return;
+        AppTheme.Apply(Preferences.Load(Preferences.Config).Theme);
         ShutdownMode=ShutdownMode.OnExplicitShutdown;
         if(Tutorial.Run(e.Args)){Shutdown();return;}
         ProjectPicker? start=null;
@@ -40,7 +41,8 @@ public static class UI
     public const string Bg="#282A2D", Base="#151617",Header="#343639",Field="#1D1F21",Edge="#414346",Ink="#F0F0F0",Muted="#B9BEC3",Accent="#61DDCA",Dark="#112824",Hot="#FF7174";
     public static readonly FontFamily Face=new("Segoe UI, Yu Gothic UI"),Icons=new("Segoe Fluent Icons, Segoe MDL2 Assets"),Mono=new("Consolas");
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string,SolidColorBrush> brushes=new();
-    public static SolidColorBrush B(string hex)
+    public static SolidColorBrush B(string hex)=>AppTheme.Brush(hex);
+    internal static SolidColorBrush Raw(string hex)
     {
         if(!brushes.TryGetValue(hex,out var b)){b=new((Color)ColorConverter.ConvertFromString(hex));b.Freeze();brushes[hex]=b;}
         return b;
@@ -101,13 +103,14 @@ public static class UI
     {
         if(w>0&&h>0)dc.DrawRectangle(B(c),null,new Rect(x,y,w,h));
     }
-    // Brushes are frozen. FormattedText, in contrast, can cache dispatcher-
+    // FormattedText can cache dispatcher-
     // specific glyph runs. Each offline renderer keeps an independent cache.
-    [ThreadStatic] static Dictionary<(string,string,double,bool,FontFamily,double),FormattedText>? glyphs;
+    [ThreadStatic] static Dictionary<(string,string,double,bool,FontFamily,double,bool),FormattedText>? glyphs;
+    internal static void ClearTextCache()=>glyphs?.Clear();
     public static void Txt(this DrawingContext dc,string text,double x,double y,double size=12,string color=Muted,bool bold=false,FontFamily? font=null,double max=0)
     {
         var textCache=glyphs??=[];
-        var k=(text,color,size,bold,font??Face,max);
+        var k=(text,color,size,bold,font??Face,max,AppTheme.Literal);
         if(!textCache.TryGetValue(k,out var ft))
         {
             ft=new(text,CultureInfo.CurrentCulture,FlowDirection.LeftToRight,new Typeface(font??Face,FontStyles.Normal,bold?FontWeights.SemiBold:FontWeights.Normal,FontStretches.Normal),size,B(color),1.0);
@@ -119,6 +122,7 @@ public static class UI
     }
     public static DrawingImage Logo()
     {
+        using var colors=AppTheme.Artwork();
         var group=new DrawingGroup();
         using(var dc=group.Open())
         {

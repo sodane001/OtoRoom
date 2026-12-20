@@ -4,7 +4,7 @@ namespace OtoRoom;
 
 // Shared renderer for the dock, the export preview, and each encoded frame.
 // Geometry is based on the output aspect ratio, including vertical films.
-internal sealed class SpectralArt:FrameworkElement
+internal sealed partial class SpectralArt:FrameworkElement
 {
     internal readonly SpectrumFrame Sound=new();
     VisualStyle style=new();
@@ -36,6 +36,7 @@ internal sealed class SpectralArt:FrameworkElement
     }
     void Palette()
     {
+        using var colors=AppTheme.Artwork();
         var theme=VisualStyle.Palettes[style.Palette];
         var a=B(theme.A).Color;var b=B(theme.B).Color;var c=B(theme.C).Color;
         if(style.Color!=null){
@@ -90,12 +91,13 @@ internal sealed class SpectralArt:FrameworkElement
     }
     protected override void OnRender(DrawingContext d)
     {
+        using var colors=AppTheme.Artwork();
         w=ActualWidth;h=ActualHeight;
         if(w<2||h<2)return;
         u=Min(w,h);cx=w*.5;cy=h*.5;
         d.DrawRectangle(background,null,new Rect(0,0,w,h));
         if(style.Particles)Stars(d);
-        bool center=style.Mode is 1 or 7;
+        bool center=style.Mode is 1 or 7 or 10 or 11 or 16;
         // Leave a steady subtitle lane below the central graphic, even
         // during instrumental bars. Do not resize every time a line starts.
         double normal=u;
@@ -113,6 +115,16 @@ internal sealed class SpectralArt:FrameworkElement
             case 5:Stereo(d);break;
             case 6:Bars(d,true);break;
             case 7:Ring(d,true);break;
+            case 8:City(d);break;
+            case 9:Sunset(d);break;
+            case 10:Kaleidoscope(d);break;
+            case 11:Tunnel(d);break;
+            case 12:Meteors(d);break;
+            case 13:Butterfly(d);break;
+            case 14:MatrixMeter(d);break;
+            case 15:Galaxy(d);break;
+            case 16:Vinyl(d);break;
+            case 17:Aurora(d);break;
         }
         if(w>95&&h>50)Labels(d,center);
         u=normal;

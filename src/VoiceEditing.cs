@@ -167,6 +167,7 @@ public partial class Studio
             if(Number("自動調声の強さ（%）",amount,0,150) is int n)SetVoiceStyle(current,n);
         });
         m.Items.Add(new Separator());
+        VoicePressureMenu(m);
         Option("歌唱表現を開く",ShortcutText("expression"),false,()=>OpenExpression());
         Option("手動調声を開く",ShortcutText("tune"),false,OpenTuner);
         Option("歌声だけを試聴",Selected.Count>0?"選択範囲":"全体",false,PlayVoiceSelection);

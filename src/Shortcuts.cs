@@ -3,6 +3,7 @@ namespace OtoRoom;
 
 public sealed class Preferences
 {
+    public int Theme {get;set;}
     public Dictionary<string,string> Bindings {get;set;}=[];
     public int Wheel {get;set;}
     public int ItemBars {get;set;}=4;
@@ -40,6 +41,7 @@ public sealed class Preferences
             if(p!=null)
             {
                 p.Bindings??=[];
+                if(!AppTheme.Valid(p.Theme))p.Theme=0;
                 if(p.BackupMinutes is not (0 or 1 or 2 or 5 or 10 or 15))p.BackupMinutes=2;
                 p.ItemBars=Math.Clamp(p.ItemBars,1,16);p.Velocity=Math.Clamp(p.Velocity,1,127);
                 if(p.RowHeight is <32 or >144)p.RowHeight=0;
@@ -77,6 +79,7 @@ public partial class Studio
     void ConfigureShortcuts()
     {
         if(!testing)Prefs=Preferences.Load(Preferences.Config);
+        AppTheme.Apply(Prefs.Theme);
         string section="再生";
         void Add(string id,string label,string key,Action run,bool repeat=false)
             =>Shortcuts.Add(new(id,label,section,key,run,repeat));
@@ -98,6 +101,7 @@ public partial class Studio
         Add("vstImport","VSTエフェクトを読み込む","",BrowseVst);
         Add("vstFolder","VST3フォルダーを読み込む","",BrowseVstFolder);
         Add("midiIn","MIDI を素材に追加","",BrowseMidiMaterials);
+        Add("lyricOut","歌詞ファイルを書き出す","",ExportLyrics);
         Add("midiOut","MIDI を書き出す","",ExportMidi);
         Add("video","ピアノロールビューを MP4 に書き出す","Ctrl+Shift+E",ExportMovie);
         Add("export","書き出し（WAV・MP3・MP4）","Ctrl+E",ExportAudio);
@@ -178,6 +182,10 @@ public partial class Studio
         Add("expression","UTAU 歌唱表現","Ctrl+U",()=>OpenExpression());
         Add("vst","VSTエフェクト","",()=>OpenVstPanel());
         Add("help","操作ガイド","F1",Help);
+        Add("history","操作履歴","",()=>Workspace.Activate("history"));
+        Add("monitor","パフォーマンスモニター","",()=>Workspace.Activate("monitor"));
+        Add("clipPitch","ボーカルのピッチ補正","",OpenPitch);
+        Add("clipReverse","音声クリップの逆再生","",ToggleReverse);
         Add("center","音域を中央に表示","F",()=>{Roll.Center();if(Item.Vocal)VocalRoll.Center();});
         Add("sounds","音源を選択","F3",OpenSounds);
         Add("tools","ウィンドウ一覧","F4",ShowTools);
@@ -267,9 +275,11 @@ public partial class Studio
     {
         if(loading!=null||vocaloidView.EditorFocused||WritingText()||panelList?.IsOpen==true||Mouse.Captured is System.Windows.Controls.ContextMenu)return false;
         if(Keyboard.FocusedElement is Dial&&key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Home)return false;
+        if(key==Key.Escape&&PitchEditor?.Graph.IsMouseCaptured==true){PitchEditor.Graph.Cancel();return true;}
         if(key==Key.Escape&&AutomationEditor?.Graph.IsKeyboardFocused==true)return false;
         if(key==Key.Escape&&mods==ModifierKeys.None&&(SingingPanel?.Graph.Cancel()==true||Tuner?.CancelGesture()==true||Roll.CancelSelection()||VocalRoll.CancelSelection()))return true;
         if(!byGesture.TryGetValue(Gesture(key,mods),out var cmd))return false;
+        if(PitchEditor?.Graph.Command(cmd.Id)==true)return true;
         if(AutomationEditor?.KeyCommand(cmd.Id)==true)return true;
         if(Roll.IsKeyboardFocusWithin&&SequencerNotes!=null&&(cmd.Id=="copy"||cmd.Id=="all"&&!Roll.EditableItems().Any()))return true;
         if((Score.IsKeyboardFocusWithin||Roll.IsKeyboardFocusWithin&&SequencerNotes!=null)&&cmd.Id is "cut" or "paste" or "delete" or "split" or "duplicate" or "up" or "down" or "left" or "right" or "octaveUp" or "octaveDown" or "velocity" or "quantize" or "variation" or "chord" or "pattern")return true;

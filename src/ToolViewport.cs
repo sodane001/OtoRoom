@@ -13,6 +13,8 @@ internal sealed class ToolViewport:ScrollViewer
         body=content;Content=body;
         if(TryFindResource("ToolScrolling") is ControlTemplate scroll)Template=scroll;
         (minWidth,minHeight)=id switch{
+            "history"=>(310,165),
+            "monitor"=>(336,180),
             "scale"=>(274,156),
             "presets"=>(344,220),
             "master"=>(375,194),
@@ -29,6 +31,8 @@ internal sealed class ToolViewport:ScrollViewer
         HorizontalContentAlignment=HorizontalAlignment.Stretch;VerticalContentAlignment=VerticalAlignment.Stretch;
     }
     internal static Size Floating(string id)=>id switch{
+        "monitor"=>new(630,488),
+        "history"=>new(460,568),
         "scale"=>new(440,602),
         "record"=>new(918,495),
         "master"=>new(997,638),

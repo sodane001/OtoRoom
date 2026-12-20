@@ -184,6 +184,7 @@ public sealed partial class ScoreSurface
     }
     protected override void OnRender(DrawingContext d)
     {
+        using var colors=AppTheme.Artwork();
         double w=ActualWidth,height=ActualHeight,h=height-Footer;
         d.Rect(Paper,0,0,w,height);
         if(w<225||height<76)

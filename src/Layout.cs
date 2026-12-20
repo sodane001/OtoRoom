@@ -21,7 +21,7 @@ public partial class Studio
         var menus=top.Put(Row());
         menusBar=menus;WindowChrome.SetIsHitTestVisibleInChrome(menus,true);
         menus.Put(UI.Drop("ファイル",Files));menus.Put(UI.Drop("編集",NoteMenu));menus.Put(UI.Drop("トラック",TrackMenu));
-        menus.Put(UI.Drop("ボーカロイド",VocaloidMenu));menus.Put(UI.Drop("ツール",ToolbarMenu));menus.Put(UI.Drop("表示",WindowsMenu));menus.Put(HintFor(Btn("設定",()=>OpenSettings(),"設定を開く"),"settings"));menus.Put(UI.Drop("ヘルプ",()=>MenuOf(
+        menus.Put(UI.Drop("ボーカロイド",VocaloidMenu));menus.Put(UI.Drop("ツール",ToolbarMenu));menus.Put(UI.Drop("表示",WindowsMenu));menus.Put(UI.Drop("レイアウト",LayoutMenu));menus.Put(HintFor(Btn("設定",()=>OpenSettings(),"設定を開く"),"settings"));menus.Put(UI.Drop("ヘルプ",()=>MenuOf(
             ("チュートリアル","",TutorialFull),("このバージョンの新機能",UI.Version,TutorialChanges),("図解ガイドを開く","",OpenHandbook),("操作ガイド",ShortcutText("help"),Help),("-","",null),("OtoRoom について","",()=>MessageBox.Show(this,"OtoRoom   "+UI.Version+"   開発版\n\nWindows x64  •  内蔵シンセサイザー\nNAudio ・ NLayer ・ VST 3 Interfaces   /   MIT License\nBravura   /   SIL Open Font License","OtoRoom")))));
         var buttons=top.Put(Row(),Dock.Right);WindowChrome.SetIsHitTestVisibleInChrome(buttons,true);
         toolsTab=buttons.Put(HintFor(Btn(Pair("\uE8B9","ツール  ▾",Ink,12.5),ShowTools,"ウィンドウの表示・非表示を管理",94,27,Header),"tools"),margin:6);
@@ -99,12 +99,12 @@ public partial class Studio
         melodicTools.Put(HintFor(UI.Icon("\uE8F1",()=>Workspace.Activate("scale"),"スケールガイド",27,13),"scale"));
         DrumEntryTools(rollEntryTools);ZoomButtons(r,Roll);
         var piano=new DockPanel();piano.Put(VoiceControls(true),Dock.Top);piano.Put(VocaloidRollBar(),Dock.Top);piano.Put(Roll);
-        Workspace.AddPanel("roll","ピアノロール","\uE8F1",WithTools(piano,r),Row());
+        Workspace.AddPanel("roll","ピアノロール","\uE8F1",PianoWorkspace(WithTools(piano,r)),Row());
         var inspect=new ScrollViewer{Content=properties,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false};
         Workspace.AddPanel("track","プロパティ","\uE9E9",inspect,Row());
         var mix=new ScrollViewer{Content=channels,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled,Focusable=false};
         Workspace.AddPanel("mix","ミキサー","\uE9D9",mix,Row());
-        BuildLibraries();BuildSettings();BuildPerformance();BuildVstPanel();BuildEffectPanel();BuildUtau();BuildTuner();BuildVocaloidDock();BuildMcp();BuildSongTools();BuildHarmonyTools();BuildSynthTool();BuildBeat();BuildTempoMap();BuildMotion();BuildShelf();BuildMaster();BuildScale();BuildProgression();BuildBacking();BuildRecorder();BuildVisualizer();BuildVoiceExpression();
+        BuildLibraries();BuildSettings();BuildPerformance();BuildVstPanel();BuildEffectPanel();BuildUtau();BuildTuner();BuildVocaloidDock();BuildMcp();BuildSongTools();BuildHarmonyTools();BuildSynthTool();BuildBeat();BuildTempoMap();BuildMotion();BuildShelf();BuildMaster();BuildScale();BuildProgression();BuildBacking();BuildRecorder();BuildVisualizer();BuildVoiceExpression();BuildHistory();BuildMonitor();
         RollHint();
     }
     readonly List<(Button grid,Button length)> noteUnits=[];
@@ -233,7 +233,7 @@ public partial class Studio
             if(t!=null){
                 var balance=strip.Put(new Fader(-100,100,t.Pan,tint){Margin=new(7,0,7,0),MaxWidth=92,Height=19,
                     ToolTip="パン　｜　左右にドラッグ　・　右クリックで中央"},Dock.Top);
-                balance.Begin=Checkpoint;
+                balance.Begin=()=>Checkpoint("パンを調整");
                 balance.Changed=v=>{t.Pan=v;pan.Text=v==0?"C":(v<0?"L ":"R ")+Math.Abs(v);Audio.SetSong(Song);};
                 balance.Done=Commit;
                 balance.MouseRightButtonDown+=(_,e)=>{e.Handled=true;Edit(()=>t.Pan=0);};
@@ -242,7 +242,7 @@ public partial class Studio
             var meter=pair.Put(new Meter(Audio,master?64:id,false){Width=8,Margin=new(0,7,1,7),HorizontalAlignment=HorizontalAlignment.Right});
             meters.Add(meter);
             var f=pair.Put(new Fader(0,100,volume,tint,true){HorizontalAlignment=HorizontalAlignment.Left});
-            f.Begin=Checkpoint;f.Changed=n=>{if(t!=null)t.Volume=n;else Song.Master=n;text.Text=n.ToString();Audio.SetSong(Song);};f.Done=Commit;
+            f.Begin=()=>Checkpoint(t==null?"マスター音量を調整":"トラック音量を調整");f.Changed=n=>{if(t!=null)t.Volume=n;else Song.Master=n;text.Text=n.ToString();Audio.SetSong(Song);};f.Done=Commit;
         }
     }
 }

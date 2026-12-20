@@ -10,7 +10,7 @@ static partial class Studio16Checks
     static void EffectChecks16(Studio s,Action<string> view)
     {
         var all=Effects.All;
-        Check(all.Length==192&&StudioEffects.All.Length==72&&StudioEffects.Start==120&&all.Select(e=>e.Name).Distinct().Count()==192,"192 named effects including 72 new");
+        Check(all.Length==224&&SessionEffects.Start==192&&SessionEffects.All.Length==32&&StudioEffects.All.Length==72&&StudioEffects.Start==120&&all.Select(e=>e.Name).Distinct().Count()==224,"224 named effects with 32 added after 192");
         int rate=Synth.Rate;var original=new float[rate*3];
         for(int i=0;i<original.Length/2;i++){
             double t=i/(double)rate;
@@ -20,7 +20,7 @@ static partial class Studio16Checks
         }
         var hashes=new HashSet<string>();
         List<string> notes=[];
-        foreach(var entry in StudioEffects.All){
+        foreach(var entry in StudioEffects.All.Concat(SessionEffects.All)){
             var spec=entry.Info;var fx=Effect.Create(spec.Key);
             var unit=new EffectUnit(fx);
             float[] RenderEffect(int size){
@@ -61,19 +61,19 @@ static partial class Studio16Checks
             notes.Add(report);
         }
         File.WriteAllLines(Root+"Effects.tsv",notes);
-        Check(hashes.Count==72,"distinct, audible stereo output is identical across callback sizes after reset");
-        Check(notes.Count==72,"two controls, both presets, finite samples and EQ responses verified for all additions");
+        Check(hashes.Count==104,"distinct, audible stereo output is identical across callback sizes after reset");
+        Check(notes.Count==104,"two controls, both presets, finite samples and EQ responses verified for all additions");
         Reset(s,MelodyExample());
         s.Workspace.Activate("fxpanel");view("");
-        foreach(var name in new[]{"lowfocus","gallery","sideharmony","tapestop"}){
+        foreach(var name in new[]{"lowfocus","gallery","sideharmony","tapestop","vocalbody","swellroom","breathdouble","sonarpulse"}){
             var fx=Effect.Create(name);
             s.Item.Effects.Add(fx);s.ChooseEffect(fx,false);view("FX-"+name);
         }
         s.FxBrowser.FilterAdditions();
-        Check(s.FxBrowser.Matching("").Count()==72,"new filter in effect library");
+        Check(s.FxBrowser.Matching("").Count()==32,"new filter in effect library");
         s.FxBrowser.FilterAdditions();
         var path=Root+"NewFX.otoroom";s.Song.Save(path);
-        Check(Song.Load(path).Tracks[0].Item.Effects.Last().Kind=="tapestop","save and recall additional processors");
+        Check(Song.Load(path).Tracks[0].Item.Effects.Last().Kind=="sonarpulse","save and recall additional processors");
         Reset(s);
     }
 }

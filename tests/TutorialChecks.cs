@@ -8,12 +8,12 @@ static partial class Studio16Checks
 {
     static void TutorialChecks(Studio s,Action<string> view)
     {
-        Check(Lesson.Latest==16&&Lesson.From("fresh")==0&&Lesson.From("0.0.14.0")==14&&Lesson.From("0.0.15")==15,
+        Check(Lesson.Latest==17&&Lesson.From("fresh")==0&&Lesson.From("0.0.14.0")==14&&Lesson.From("0.0.15")==15,
             "installer version, file or product version, fresh install");
-        var newest=Lesson.For(15);var upgrade=Lesson.For(14);
-        Check(newest.Length>=12&&newest.All(l=> l.Since==16)&&upgrade.Length==newest.Length+1&&upgrade[0].Since==15&&
-            Lesson.For(13).Select(l=>l.Since).Distinct().SequenceEqual(new[]{14,15,16}),"only new tutorials including skipped releases");
-        Check(Lesson.For(16).Length==0&&Tutorial.Run(["--tutorial-only=0.0.16.0"])&&!Tutorial.Run(["--mcp"])&&!Tutorial.Run(["曲.otoroom"]),"same-version setup exits, normal startup and MCP unaffected");
+        var newest=Lesson.For(16);var previous=Lesson.For(15);var upgrade=Lesson.For(14);
+        Check(newest.Length==9&&newest.All(l=>l.Since==17)&&previous.Count(l=>l.Since==16)==14&&upgrade.Length==previous.Length+1&&upgrade[0].Since==15&&
+            Lesson.For(13).Select(l=>l.Since).Distinct().SequenceEqual(new[]{14,15,16,17}),"only new tutorials including skipped releases");
+        Check(Lesson.For(17).Length==0&&Tutorial.Run(["--tutorial-only=0.0.17.0"])&&!Tutorial.Run(["--mcp"])&&!Tutorial.Run(["曲.otoroom"]),"same-version setup exits, normal startup and MCP unaffected");
         Check(Lesson.All.All(l=>s.Workspace.All.Any(t=>t.Id==l.Tool)),"all lessons target real dockable tools");
         void Capture(Window window,string name)
         {
@@ -49,16 +49,22 @@ static partial class Studio16Checks
         var more=new Tutorial(s,15,true);
         try{
             more.Show();Capture(more,"Help");
-            more.Select(Array.FindIndex(newest,c=>c.Diagram=="harmony"));more.UpdateLayout();
+            more.Select(Array.FindIndex(previous,c=>c.Diagram=="harmony"));more.UpdateLayout();
             var button=Find<Button>(more).First(b=>Find<TextBlock>(b).Any(t=>t.Text.Contains("歌唱表現を開く")));
             Press(button);view("");
             Check(!more.IsVisible&&s.Workspace.IsCurrent("expression")&&s.SingingPanel.Mode==DirectionMode.Harmony,
                 "in-project walkthrough opens the chosen subpage");
         }finally{if(more.IsVisible)more.Close();}
+        var recent=new Tutorial(null,16,true);
+        try{
+            recent.Show();Capture(recent,"Latest");
+            Check(recent.Count==9&&recent.Chapter.Diagram=="pitch","0.0.16 upgrade starts on pitch and contains only 0.0.17 chapters");
+            recent.Select(8);Check(recent.Chapter.Diagram=="scenes","last lesson previews new scenes");
+        }finally{recent.Close();}
         var guide=new OperationGuide(s,true);
         try{
             guide.Show();
-            foreach(string query in new[]{"感情カーブ","自動ブレス","中間点","伴奏を配置","出力を補正","曲名 MP4","マイクを選び","テンポマップ","新着"}){
+            foreach(string query in new[]{"感情カーブ","自動ブレス","中間点","伴奏を配置","出力を補正","曲名 MP4","マイクを選び","テンポマップ","新着","ピッチ補正","レイアウト","パフォーマンス","操作履歴","SRT","音圧","逆再生"}){
                 guide.Search.Text=query;guide.UpdateLayout();Check(!guide.Section.StartsWith("該当"),"F1 help for "+query);
             }
         }finally{guide.Close();}

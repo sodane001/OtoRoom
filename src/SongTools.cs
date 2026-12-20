@@ -42,6 +42,7 @@ public partial class Studio
             bar.Put(Btn(d>0?"大":"小",()=>LyricPad.FontSize=Math.Clamp(LyricPad.FontSize+d,11,29),
                 d>0?"文字を大きく":"文字を小さく",28,23,Edge),Dock.Right,2);
         }
+        bar.Put(UI.Icon("\uE898",ExportLyrics,"歌詞ファイル出力 / メモを TXT で保存",28,13),Dock.Right,2);
         bar.Put(memoCounter,margin:6);
         var footer=note.Put(Label("曲に保存されるメモです。歌声の歌詞は変更しません。",11,Muted),Dock.Bottom);
         footer.TextWrapping=TextWrapping.Wrap;footer.Margin=new(7,4,5,4);

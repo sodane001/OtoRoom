@@ -38,11 +38,11 @@ public partial class Studio
     static readonly string[] menuOrder=[
         "arrange","roll","track","mix","motion","tempo","sounds","synth","fx","fxpanel",
         "media","presets","chord","arp","scale","progression","backing","beat","utau","vocaloid",
-        "tune","expression","lyrics","stamps","record","master","view","visual","score","mcp","actions","settings","vst"];
+        "tune","expression","lyrics","stamps","record","master","view","visual","score","mcp","actions","history","monitor","settings","vst"];
     static string ToolKeywords(string id)=>id switch{
         "arrange"=>"編集 アイテム レイヤー トラック",
-        "roll"=>"編集 音符 ノート ドラム",
-        "track"=>"編集 属性 アイテム 音量 タグ",
+        "roll"=>"編集 音符 ノート ドラム ボーカル ピッチ補正 音程を解析 自動補正 MP3 WAV",
+        "track"=>"編集 属性 アイテム 音量 タグ 逆再生 反転 声の音圧",
         "mix"=>"音作り パン 音量 左右",
         "motion"=>"音作り 新機能 アニメーション オートメーション キーフレーム 音量 パン 音程 フェード",
         "tempo"=>"作曲 新機能 BPM 拍子 リズム 変拍子 速度",
@@ -62,7 +62,7 @@ public partial class Studio
         "vocaloid"=>"歌声 ボーカロイド ボカロ ミク",
         "tune"=>"歌声 手動 ピッチ ビブラート",
         "expression"=>"歌声 新機能 歌い方 感情 ハモリ コーラス ブレス 息継ぎ 人間らしさ 揺らぎ UTAU 自動調声",
-        "lyrics"=>"歌声 メモ",
+        "lyrics"=>"歌声 メモ 歌詞ファイル 書き出し LRC 字幕 SRT VTT TXT",
         "stamps"=>"編集 マーカー 区間 Aメロ サビ",
         "record"=>"音作り 新機能 マイク 入力 録音 テイク",
         "master"=>"音作り 新機能 音圧 音量 LUFS リミッター",
@@ -70,7 +70,9 @@ public partial class Studio
         "visual"=>"映像 新機能 ビジュアライザ 波形 スペクトラム 動画 MP4 星",
         "score"=>"作曲 表示 楽譜 スコア",
         "mcp"=>"設定 AI 接続",
-        "settings"=>"設定 キー ショートカット",
+        "settings"=>"設定 キー ショートカット テーマ 外観 配色",
+        "history"=>"新機能 操作 履歴 取り消し やり直し undo",
+        "monitor"=>"新機能 CPU メモリ 負荷 パフォーマンス 音声",
         "actions"=>"編集 操作 設定 ショートカット",
         "vst"=>"音作り プラグイン 拡張",
         _=>""

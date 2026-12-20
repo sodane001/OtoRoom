@@ -129,7 +129,8 @@ public static class Effects
         new("duckverb","ダッキングリバーブ","空間","音が鳴っている間は残響を控え、すき間で響かせます。ボーカルをくっきり保てます。","残響 ボーカル 明瞭 ducking reverb",35,Percent("残響の長さ",60),Percent("ダッキング",70)),
         new("dist","ディストーション","歪み","低域を締めた硬いクリッピングで、ロック向けの鋭い歪みを作ります。","ギター ロック ハード distortion",100,Percent("歪み",55),Percent("明るさ",45)),
         ..ExpandedEffects.All,
-        ..StudioEffects.All.Select(slot=>slot.Info)
+        ..StudioEffects.All.Select(slot=>slot.Info),
+        ..SessionEffects.All.Select(slot=>slot.Info)
     ];
     public static readonly Dictionary<string,EffectInfo> ByKey=All.ToDictionary(e=>e.Key);
 }

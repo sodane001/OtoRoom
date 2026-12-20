@@ -201,6 +201,7 @@ public sealed class FallingView:FrameworkElement
     protected override void OnRender(DrawingContext d)
     {
         double w=ActualWidth,h=ActualHeight;
+        using var colors=AppTheme.Artwork();
         bars.Clear();legend.Clear();hits.Clear();Array.Clear(held);
         d.Rect("#10141C",0,0,w,h);
         if(w<50||h<42)return;

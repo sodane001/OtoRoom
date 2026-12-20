@@ -11,6 +11,8 @@ internal static class ToolMark
         ["progression"]=Shape("M1,3 H10 V12 H1 Z M14,10 H23 V19 H14 Z M14,3 H19 V6 M9,19 H4 V16"),
         ["master"]=Shape("M3,19 A10,10 0 1 1 21,19 Z M11,16 L17,8 M5,13 H6 M12,6 V7 M18,13 H19"),
         ["expression"]=Shape("M3,7 C3,1 10,1 12,6 C14,1 21,1 21,7 C21,11 18,15 12,21 C9,18 7,16 5,13 M1,11 H7 L9,8 L12,15 L14,11 H17"),
+        ["history"]=Shape("M3,3 V9 H9 M3,9 A9,9 0 1 1 4,17 M12,6 V12 L16,15"),
+        ["monitor"]=Shape("M2,3 H22 V18 H2 Z M8,22 H16 M12,18 V22 M5,11 H8 L10,6 14,15 16,10 H19"),
         ["scale"]=Shape("M2,3 H22 V20 H2 Z M7,12 V20 M12,12 V20 M17,12 V20 M6,3 V12 H8 V3 M11,3 V12 H13 V3 M16,3 V12 H18 V3"),
         ["backing"]=Shape("M6,15 V5 L17,2 V13 M6,15 a3,2.4 0 1 1 -6,0 a3,2.4 0 0 1 6,0 M17,13 a3,2.4 0 1 1 -6,0 a3,2.4 0 0 1 6,0 M21,9 V19 H12"),
         ["record"]=Shape("M12,2 A10,10 0 1 1 11.99,2 M12,8 A4,4 0 1 1 11.99,8"),

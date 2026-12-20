@@ -68,6 +68,7 @@ public partial class Studio:Window
         Timeline=new(this);Roll=new(this);Workspace=new(this);
         if(!testing)MigrateProfile();
         ConfigureShortcuts();
+        Background=B(Base);Foreground=B(Ink);
         GridTicks=Prefs.Grid;LengthTicks=Prefs.Length;DefaultVel=Prefs.Velocity;Roll.Ghost=Prefs.ShowGhost;
         if(test)Song=Song.Demo();
         BuildUI();
@@ -95,6 +96,9 @@ public partial class Studio:Window
             if(Prefs.Follow){Timeline.Follow(tick);Roll.Follow(tick);}
             else{Roll.InvalidateVisual();Timeline.InvalidateVisual();}
             if(Prefs.Follow)VocalRoll.Follow(tick);else VocalRoll.InvalidateVisual();
+            if(PitchEditor.Graph.IsVisible){
+                if(Prefs.Follow)PitchEditor.Graph.Follow(tick);else PitchEditor.Graph.InvalidateVisual();
+            }
             UpdatePerformance(tick,exact);Transport();
             wasPlaying=Audio.Playing;
         }
@@ -105,31 +109,14 @@ public partial class Studio:Window
         foreach(var m in meters)m.InvalidateVisual();MasterTool?.Meter();Recorder?.Meter();VisualTool?.Update();
     }
     public void Status(string text)=>status.Text=text;
-    public void Checkpoint()
+    public void Checkpoint([System.Runtime.CompilerServices.CallerMemberName]string operation="")
     {
         past.Add(Snapshot(true));
         int capacity=Math.Clamp(250000/Math.Max(1,Song.Tracks.Sum(t=>t.Items.Sum(p=>p.Notes.Count+(p.Crop?.Hidden.Count??0)))),3,70);
         if(past.Count>capacity)past.RemoveRange(0,past.Count-capacity);
-        future.Clear();revision=++counter;
+        future.Clear();revision=++counter;RecordHistory(operation);
     }
-    public void Undo(bool redo=false)
-    {
-        if(Recorder?.Active==true){Status("録音中は取り消しとやり直しをお待ちください。");return;}
-        if(!FlushVst())return;
-        var src=redo?future:past;var dest=redo?past:future;
-        if(src.Count==0)return;
-        var state=src[^1];
-        dest.Add(Snapshot(false) with{Selection=state.Selection==null?null:SelectionIndices()});
-        int clip;(Song,Index,revision,clip,ItemFocus,_)=state;src.RemoveAt(src.Count-1);
-        ClipSelection=clip>=0&&clip<Current.Clips.Count?Current.Clips[clip]:null;
-        Audio.Plugins.RestoreUnchanged(Song);
-        Selected.Clear();
-        if(state.Selection!=null)foreach(var (i,j) in state.Selection)
-            if(i<Current.Items.Count&&j<Current.Items[i].Notes.Count)Selected.Add(Current.Items[i].Notes[j]);
-        RefreshAll();Roll.Center();Timeline.Reveal();
-        if(Selected.MinBy(n=>n.Tick) is {} selected){Roll.Reveal(selected);if(Item.Vocal)VocalRoll.Reveal(selected);}
-        Status(redo?"やり直しました":"元に戻しました");
-    }
+    public void Undo(bool redo=false)=>GoToHistory(null,redo);
     void RefreshAll(bool rebuildAudio=true)
     {
         if(ClipSelection!=null&&!Current.Clips.Contains(ClipSelection))ClipSelection=null;
@@ -145,6 +132,7 @@ public partial class Studio:Window
     }
     void UpdateTitle()
     {
+        HistoryTool?.Sync();
         Title=(saved==revision?"":"* ")+title+"   —   OtoRoom";
         project.Text=(saved==revision?"":"●  ")+title;
         undoBtn.IsEnabled=past.Count>0&&Recorder?.Active!=true;redoBtn.IsEnabled=future.Count>0&&Recorder?.Active!=true;
@@ -155,9 +143,10 @@ public partial class Studio:Window
         Song.FitSongItems();
         RefreshAll();
     }
-    public void Edit(Action action){Checkpoint();action();Commit();}
+    public void Edit(Action action,[System.Runtime.CompilerServices.CallerMemberName]string operation=""){Checkpoint(operation);action();Commit();}
     public void UpdateSelection()
     {
+        SyncPianoWorkspace();
         if(Selected.Count>0)ItemFocus=false;
         if(arpeggios?.IsVisible==true)arpeggios.Refresh();
         AutomationEditor?.CheckSelection();Shelf?.Sync();SyncDrumSwitch();ScaleTool?.UpdateSelection();SingingPanel?.Refresh();
@@ -205,7 +194,7 @@ public partial class Studio:Window
     {
         if(ClipSelection is AudioClip clip)
         {
-            Edit(()=>{Current.Clips.Remove(clip);ClipSelection=null;});Status("クリップを削除しました");return;
+            Edit(()=>{Current.Clips.Remove(clip);ClipSelection=null;},"音声を削除");Status("クリップを削除しました");return;
         }
         if(ItemFocus){RemovePart();return;}
         if(Selected.Count==0)return;
@@ -268,6 +257,7 @@ public partial class Studio:Window
     {
         if(Recorder?.Active==true){Status("録音中は開始位置を固定しています。録音終了後に「今の赤線へ」で配置先を変更できます。");return;}
         tick=Math.Clamp(tick,0,Song.Duration);Audio.Seek(tick);
+        if(PitchEditor?.Graph is {IsVisible:true} graph){graph.ResumeFollow();if(source!=graph)graph.Follow(tick);graph.InvalidateVisual();}
         Roll.ResumeFollow();Timeline.ResumeFollow();VocalRoll.ResumeFollow();if(source!=VocalRoll)VocalRoll.Follow(tick);VocalRoll.InvalidateVisual();
         if(source!=Roll)Roll.Follow(tick);
         if(source!=Timeline)Timeline.Follow(tick);
@@ -336,8 +326,9 @@ public partial class Studio:Window
     {
         if(Work!=null&&Work!=folder)SaveProjectOptions();
         Stop();ClipSelection=null;copiedItem=null;copiedClip=null;Song=song;Index=0;Selected.Clear();file=path;title=name;
+        previousLayout=null;
         ChangeWork(folder);
-        past.Clear();future.Clear();saved=revision=counter=0;CloseEffectsList();ItemFocus=false;
+        descriptions.Clear();past.Clear();future.Clear();saved=revision=counter=0;CloseEffectsList();ItemFocus=false;
         BeatTool?.ResetGrid();Timeline.Zoom(0);Roll.Zoom(0);Timeline.Reveal();RefreshAll();Roll.Center();RollHint();
     }
     const string ProjectFilter="OtoRoom プロジェクト|*.otoroom";
