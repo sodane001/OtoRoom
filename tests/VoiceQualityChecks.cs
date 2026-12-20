@@ -80,7 +80,7 @@ static class VoiceQualityChecks
         Check(s.SequencerNotes.All(s.Roll.InView),"both voice tracks fit the default pitch range");
         Check(s.SequencerNotes?.Count==12&&s.Item.Notes.Single()==draft&&s.SequencerNotes[0].Tick==48,"editor projection and draft remain independent");
         s.Roll.MoveTo(s.Roll.Cell(76,64));
-        Check(s.Roll.ToolTip is string tip&&tip.Contains("あ")&&tip.Contains("E4")&&tip.Contains("トラック 01")&&s.Roll.Cursor==Cursors.Hand,"hover uses the actual VOCALOID lyric, pitch and track");
+        Check(s.SequencerNotes.Any(n=>n.Tick==48&&n.Pitch==64&&n.Lyric=="あ")&&s.Roll.ToolTip is string tip&&tip.Contains("あ")&&tip.Contains("E3")&&tip.Contains("トラック 01")&&s.Roll.Cursor==Cursors.Hand,"hover matches the VOCALOID editor octave for MIDI 64, lyric and track");
         s.Roll.MoveTo(s.Roll.Cell(76,65));Check(s.Roll.ToolTip==null,"no lyric tooltip in empty space");
         s.Roll.Press(s.Roll.Cell(76,64));s.Roll.Release();Check(s.PositionTick==48,"click seeks to editor note");
         s.Roll.Press(s.Roll.Cell(64,64),MouseButton.Right);s.Roll.Release();

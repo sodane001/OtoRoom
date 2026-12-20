@@ -1,12 +1,12 @@
 namespace OtoRoom;
 
 internal enum VocaloidDirection { Auto, Capture, Receive, Replace }
-internal enum VocaloidChange { None, Received, Sent, Conflict, Hold, Failed }
+internal enum VocaloidChange { None, Received, Sent, Conflict, Hold, Failed, Preview }
 
 internal sealed record VocaloidResult(VocaloidChange Change,byte[] State,VocaloidSequence.Part? Part=null,
-    string Message="",List<Note>? Notes=null)
+    string Message="",List<Note>? Notes=null,VocaloidScore? Preview=null,int? Observed=null)
 {
-    internal bool Blocked=>Change is VocaloidChange.Failed or VocaloidChange.Conflict or VocaloidChange.Hold;
+    internal bool Blocked=>Change is VocaloidChange.Failed or VocaloidChange.Conflict or VocaloidChange.Hold or VocaloidChange.Preview;
 }
 
 // All inputs are immutable snapshots taken on the UI thread. No live Note or
@@ -19,7 +19,7 @@ internal sealed record VocaloidTransfer(byte[] State,byte[] Accepted,VocaloidTar
     {
         var patch=item.Generator!.External!;
         return new(patch.State,accepted??patch.State,patch.EditTarget!,
-            Ordered(item).Select(n=>n.Copy()).ToArray(),item.From,Math.Min(item.End,limit),item.Crop!=null,direction,patch.DraftBase);
+            Ordered(item).Select(n=>n.Copy()).ToArray(),item.From,item.WholeSong?limit:Math.Min(item.End,limit),item.Crop!=null,direction,patch.DraftBase);
     }
     internal bool Current(MusicItem item)
     {
@@ -29,7 +29,7 @@ internal sealed record VocaloidTransfer(byte[] State,byte[] Accepted,VocaloidTar
         for(int i=0;i<notes.Length;i++){
             var a=notes[i];var b=Melody[i];
             if(a.Tick!=b.Tick||a.Length!=b.Length||a.Pitch!=b.Pitch||a.Lyric!=b.Lyric||
-               a.Velocity!=b.Velocity||a.Vocaloid!=b.Vocaloid)return false;
+               a.Velocity!=b.Velocity||a.Vocaloid!=b.Vocaloid||!Equals(a.Tune.Pitch,b.Tune.Pitch))return false;
         }
         return true;
     }
@@ -40,8 +40,13 @@ internal sealed record VocaloidTransfer(byte[] State,byte[] Accepted,VocaloidTar
         var latest=VocaloidSequence.TryRead(live);
         var actual=latest?.Find(Target);
         VocaloidResult Conflict(string message)=>new(VocaloidChange.Conflict,live,actual,message);
-        if(latest==null)
-            return new(VocaloidChange.Failed,State,null,"歌声データの形式を確認できません。VOCALOID7 側でも保存してください。");
+        if(latest==null){
+            // The projection reader does not supply offsets for writing.
+            // Retain the editable draft until the plug-in returns a known format.
+            if(VocaloidScore.ReadState(live) is {Entries.Count:>0} score)
+                return new(VocaloidChange.Preview,live,null,"歌声を表示のみで取得。下書きは保持しています。",Preview:score);
+            return new(VocaloidChange.Failed,State,null,"歌声を再取得中です。続く場合は VOCALOID7 側でも保存してください。");
+        }
         if(actual==null||actual.Ai!=Target.Ai)
             return Conflict("編集先が見つかりません。「歌声」からパートを選び直してください。");
         if(Cropped)return new(VocaloidChange.Hold,live,actual,"端を縮めたアイテムです。端を戻してから同期してください。");
@@ -59,7 +64,7 @@ internal sealed record VocaloidTransfer(byte[] State,byte[] Accepted,VocaloidTar
         bool incoming=baseline?.Target!=actual.Target;
         if(!replace&&incoming&&(edited||history||Direction==VocaloidDirection.Capture))return Conflict(collision);
         if(!replace&&!edited&&!history){
-            if(incoming)return ReadPart();
+            if(incoming||Melody.Any(n=>n.Vocaloid is {CurveKnown:false}))return ReadPart();
             return new(saved!.Equivalent(latest)?VocaloidChange.None:VocaloidChange.Received,live,actual);
         }
         if(Direction==VocaloidDirection.Capture)
@@ -74,7 +79,8 @@ internal sealed record VocaloidTransfer(byte[] State,byte[] Accepted,VocaloidTar
             var from=draft?.Target==Target?draft:actual;
             var composed=edited||replace?from.Write(Melody,Origin):State;
             desired=VocaloidSequence.TryRead(composed)?.Find(Target)??throw VocaloidSequence.Unsupported();
-            candidate=DraftBase==null&&actual.Target==from.Target&&saved!=null&&saved.Equivalent(latest)?composed:actual.WithNotesFrom(desired);
+            candidate=DraftBase==null&&actual.Target==from.Target&&saved!=null&&saved.SameControls(latest)&&saved.Equivalent(latest)?
+                composed:actual.WithNotesFrom(desired);
         }catch(InvalidDataException ex){return new(VocaloidChange.Hold,live,actual,ex.Message);}
         if(desired.Target==actual.Target)return new(VocaloidChange.Sent,live,actual);
         send(candidate);
@@ -102,7 +108,7 @@ public sealed partial class VstSession
                 if(!Healthy||Offline||!Sequencer||VstEditorWindow.DialogOpen(ProcessId))
                     throw new InvalidOperationException("VOCALOID7 の接続と確認画面を確認してください。");
                 int revision=Revision;
-                return transfer.Exchange(()=>Snapshot(forDisplay:!manual),data=>ApplySequence(data,revision),idle);
+                return transfer.Exchange(()=>Snapshot(forDisplay:!manual),data=>ApplySequence(data,revision),idle) with{Observed=revision};
             }catch(Exception e){
                 return new(VocaloidChange.Failed,transfer.State,null,e.Message);
             }

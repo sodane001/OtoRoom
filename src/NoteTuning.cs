@@ -57,9 +57,16 @@ public sealed record NoteTuning
     public bool Straight {get;init;}
     public bool NoScoop {get;init;}
     public PitchEnvelope? Pitch {get;init;}
+    // Per-syllable expression transferred between engines. 50 is neutral.
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public int? StartPower {get;init;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public int? EndPower {get;init;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public int? LeadingDepth {get;init;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public int? FollowingDepth {get;init;}
     internal static readonly NoteTuning Default=new();
     internal bool Valid()=>(StartPercent is null or >=0 and <=100)&&(RateTenths is null or >=20 and <=120)
-            &&(AttackMs is null or >=10 and <=500)&&(Fall is null or >=-1200 and <=1200);
+            &&(AttackMs is null or >=10 and <=500)&&(Fall is null or >=-1200 and <=1200)
+            &&(StartPower is null or >=0 and <=100)&&(EndPower is null or >=0 and <=100)
+            &&(LeadingDepth is null or >=0 and <=100)&&(FollowingDepth is null or >=0 and <=100);
 }
 public sealed partial class Note
 {

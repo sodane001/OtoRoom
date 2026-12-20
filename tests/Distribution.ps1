@@ -68,14 +68,16 @@ foreach ($file in '図解ガイド.html','リリースノート.md') {
 }
 $guide=Get-Content -Raw -LiteralPath 'build/OtoRoom/図解ガイド.html'
 if ($guide.Contains('{{') -or $guide -match 'src="(?!data:image/png;base64,)' -or
-        ([regex]::Matches($guide,'data:image/png;base64,').Count -ne 33) -or
-        ([regex]::Matches($guide,'data-area=').Count -ne 96) -or
+        ([regex]::Matches($guide,'data:image/png;base64,').Count -ne 37) -or
+        ([regex]::Matches($guide,'data-area=').Count -ne 108) -or
+        -not $guide.Contains('id="PitchRoll"') -or -not $guide.Contains('id="HumDialog"') -or
+        -not $guide.Contains('id="AutoTuning"') -or -not $guide.Contains('id="ToVocaloid"') -or
         -not $guide.Contains('id="VocaloidPiano"') -or -not $guide.Contains('id="VocaloidTuning"') -or
         -not $guide.Contains('id="PluginManager"') -or -not $guide.Contains('id="OrganizerGuide"') -or
         -not $guide.Contains('id="AiSetup"') -or -not $guide.Contains('暗号化して保存') -or
         -not $guide.Contains('公開 YouTube') -or -not $guide.Contains('＋ 添付') -or
         -not $guide.Contains("OtoRoom $version")) { throw 'Invalid chapter images or annotations in offline guide' }
-Write-Output "OK   $version documentation with 32 embedded screens and 96 controls"
+Write-Output "OK   $version documentation with 36 embedded screens and 108 controls"
 if ((Test-Path -LiteralPath "dist/OtoRoom-$version-ひかりのつぶ.otoroom") -or (Test-Path -LiteralPath "dist/OtoRoom-$version-VOCALOID7-Demo.zip")) {throw "Unexpected demo package"}
 if($Rebuild) {
     $fresh = Join-Path (Resolve-Path 'build').Path "SourceCheck-$version"
@@ -85,7 +87,7 @@ if($Rebuild) {
     try {
         dotnet run --project tests -c Release -- vst
         if ($LASTEXITCODE -ne 0) {throw 'Rebuilding the source archive failed'}
-        foreach ($suite in 'extended','mcp','vocaloid7','utau','voice8','project9','roll11','tune11','synth12','studio13','studio14','studio16','studio17','studio18','dock'){
+        foreach ($suite in 'extended','mcp','vocaloid7','utau','voice8','project9','roll11','tune11','synth12','studio13','studio14','studio16','studio17','studio18','studio22','dock'){
             dotnet run --project tests -c Release --no-build -- $suite
             if ($LASTEXITCODE -ne 0) {throw "Source archive test failed ($suite)"}
         }

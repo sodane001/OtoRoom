@@ -54,6 +54,35 @@ internal sealed partial class TourSketch
             d.Txt(action,w-85,y,12,active?Accent:Muted,true);
         }
     }
+    void VoiceSketch(DrawingContext d)
+    {
+        bool hum=kind=="voiceCapture",input=hum&&option==0;
+        d.Txt(hum?"鼻歌から自動採譜":"ピアノロール　／　調声",14,13,12,Ink,true);
+        double step=(w-31)/7;
+        if(step<=0)return;
+        double[] rise=[0,2,4,5,4,2,0];
+        var pen=new Pen(B(Peach),1.8);
+        for(int i=0;i<7;i++){
+            double x=15+i*step,y=77-rise[i]*8;
+            d.Rect(Grey,x,28,1,61);
+            if(!input)d.Rect(hum&&option==2?Purple:Accent,x,y-6,step-3,13);
+            if(hum&&option==2)d.Txt("そらのひかりよ"[i].ToString(),x+3,y,10,Dark,true);
+            else{
+                double Y(double t)=>y+(input?5*Sin(t*14):option switch{
+                    1=>12*Exp(-t*6)+4*Sin(t*14)*t+9*t*t,
+                    2=>4*Exp(-t*8)-3*t,
+                    _=>5*Sin(6*t)+2*Cos(11*t)});
+                Point last=new(x,Y(0));
+                for(int k=1;k<=36;k++){
+                    var next=new Point(x+(step-3)*k/36,Y(k/36.0));
+                    d.DrawLine(pen,last,next);last=next;
+                }
+            }
+        }
+        d.Rect("#264A46",12,94,w-24,27);
+        string[] captions=hum?["録音した声の高さ","7 音　／　ピアノで試聴","UTAU　→　VOCALOID7"]:["音符の上をドラッグ","語尾を下げて余韻を残す","歌い始めを強く、音程を安定させる"];
+        d.Txt(captions[option],19,107,12,Accent,true,max:w-36);
+    }
     void VocaloidChart(DrawingContext d)
     {
         d.Txt("ピアノロール",13,15,12,Ink,true);

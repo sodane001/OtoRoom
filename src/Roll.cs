@@ -125,8 +125,8 @@ public sealed partial class PianoRoll(Studio s):Board(s)
                 if(black)d.Rect("#343A44",0,y,Gutter-19,RowH-1,1);
                 if(degree>=0){
                     d.Rect(degree==0?"#288D7C":"#6ECAB9",Gutter-9,y+1,7,RowH-3);
-                    d.Txt(KeyName(p),Gutter-39,y+RowH/2,10.5,black?"#F0F7FA":"#273649",degree==0);
-                }else if(p%12==0)d.Txt(KeyName(p),Gutter-25,y+6.5,10.5,"#273649",true);
+                    d.Txt(NoteLabel(p,T.Item),Gutter-39,y+RowH/2,10.5,black?"#F0F7FA":"#273649",degree==0);
+                }else if(p%12==0)d.Txt(NoteLabel(p,T.Item),Gutter-25,y+6.5,10.5,"#273649",true);
             }
         }
         if(!DrumMode)VerticalLines(d,Line,Pixels*S.GridTicks<6?0:S.GridTicks);
@@ -134,6 +134,7 @@ public sealed partial class PianoRoll(Studio s):Board(s)
         if(Ghost)foreach(var other in Song.Tracks.Where(t=>t!=T).SelectMany(t=>t.Items).Where(m=>m.Drums==T.Drums))
             foreach(var n in other.Notes)if(n.End>=Start&&n.Tick<Last)d.Rect("#444D5B",X(n.Tick),Y(n.Pitch)+2,n.Length*Pixels-1,RowH-4,2);
         foreach(var m in InPaintOrder())PaintItem(d,m);
+        PaintPitch(d);
         if(mode is "box" or "time" && ranged)
         {
             var r=mode=="box"?new Rect(origin,last):new Rect(new Point(origin.X,GridTop),new Point(last.X,Line));
@@ -170,7 +171,7 @@ public sealed partial class PianoRoll(Studio s):Board(s)
         string lyric=part.Vocal||projected||Vocaloid7.IsEditor(part.Generator)?n.Lyric??(projected?"":"あ"):"";
         string source=projected?part==T.Item?S.SequencerSource(n):"VOCALOID7":
             S.Audio.VoiceOf(part)?.Missing.Contains(n)==true?"原音なし　・　歌詞または原音を確認してください":part.Instrument;
-        return $"{lyric}　{KeyName(n.Pitch,part.Drums)}　　{Song.Position(n.Tick)}　・　{n.Length} tick　・　ベロシティ {n.Velocity}\n{T.Items.IndexOf(part)+1:00}　{part.Title}　｜　{source}"+(part.Vocal&&n.Delivery is {} d?"\n選択調声　｜　"+d.Hint:"")+(part.Vocal&&n.Emotion is {} moods?"\n感情カーブ　｜　"+moods.Label:"")+(part.Vocal&&(n.Humanize??part.Humanize) is {} h?"\n揺らぎ　｜　"+h.Hint:"")+(part.Vocal&&n.GeneratedBreath?"\n自動ブレス":"")+(part.Vocal&&n.PhraseBreak?"\nフレーズの区切り":"")+(part.Vocal&&n.LongVowel?"\n長音　｜　つながる前の母音を伸ばします":"");
+        return $"{lyric}　{NoteLabel(n.Pitch,part)}　　{Song.Position(n.Tick)}　・　{n.Length} tick　・　ベロシティ {n.Velocity}\n{T.Items.IndexOf(part)+1:00}　{part.Title}　｜　{source}"+(part.Vocal&&n.Delivery is {} d?"\n選択調声　｜　"+d.Hint:"")+(part.Vocal&&n.Emotion is {} moods?"\n感情カーブ　｜　"+moods.Label:"")+(part.Vocal&&(n.Humanize??part.Humanize) is {} h?"\n揺らぎ　｜　"+h.Hint:"")+(part.Vocal&&n.GeneratedBreath?"\n自動ブレス":"")+(part.Vocal&&n.PhraseBreak?"\nフレーズの区切り":"")+(part.Vocal&&n.LongVowel?"\n長音　｜　つながる前の母音を伸ばします":"");
     }
     protected override void OnMouseLeave(MouseEventArgs e)
     {
@@ -181,7 +182,7 @@ public sealed partial class PianoRoll(Studio s):Board(s)
     {
         if(e.ChangedButton is not (MouseButton.Left or MouseButton.Right))return;
         ToolTip=null;
-        if(e.ClickCount==2&&e.ChangedButton==MouseButton.Left&&p.X>=Gutter&&p.Y>=GridTop&&p.Y<Line){
+        if(!Pencil&&e.ClickCount==2&&e.ChangedButton==MouseButton.Left&&p.X>=Gutter&&p.Y>=GridTop&&p.Y<Line){
             var (part,n)=NoteAt(p);
             if(part!=null&&Projection(part)!=null||part==null&&Mirrored){
                 if(part!=null&&part!=T.Item)S.FocusRollItem(part,true);
@@ -213,6 +214,7 @@ public sealed partial class PianoRoll(Studio s):Board(s)
         pitch=Pitch(p.Y);origin=last=p;anchor=Time(p.X);changed=ranged=false;
         dragPart=null;hit=null;
         if(p.X<Gutter){if(p.Y<Line&&!Mirrored)S.Preview(pitch);return false;}
+        if(Pencil&&p.Y<Line)return StartStroke(p,button);
         if(DrumMode&&p.Y<Line&&Tool is RollTool.Draw or RollTool.Erase&&modifiers is ModifierKeys.None or ModifierKeys.Shift or ModifierKeys.Control){
             var inFront=PartAt(anchor);
             if(inFront==null||inFront.Drums)return StartDrum(p,button,modifiers);
@@ -222,7 +224,7 @@ public sealed partial class PianoRoll(Studio s):Board(s)
             if(button==MouseButton.Left){
                 if(dragPart!=null&&dragPart!=T.Item)S.FocusRollItem(dragPart,true);
                 S.Seek(hit?.Tick??anchor,this);
-                if(hit!=null)S.Status($"VOCALOID7　｜　{hit.Lyric}　{KeyName(hit.Pitch)}　・　{hit.Length} tick　｜　ダブルクリックで編集");
+                if(hit!=null)S.Status($"VOCALOID7　｜　{hit.Lyric}　{NoteLabel(hit.Pitch,T.Item)}　・　{hit.Length} tick　｜　ダブルクリックで編集");
             }
             return false;
         }
@@ -302,6 +304,10 @@ public sealed partial class PianoRoll(Studio s):Board(s)
     }
     public bool CancelSelection()
     {
+        if(mode=="pitch"){
+            EndStroke(true);if(IsMouseCaptured)ReleaseMouseCapture();
+            S.Status("ピッチの描画を取り消しました。");return true;
+        }
         if(mode is not ("box" or "time"))return false;
         dragPart=null;S.Selected.Clear();S.Selected.UnionWith(prior);
         Release();if(IsMouseCaptured)ReleaseMouseCapture();
@@ -326,6 +332,10 @@ public sealed partial class PianoRoll(Studio s):Board(s)
     protected override void MovePoint(Point p)
     {
         Point previous=last;last=p;
+        if(mode=="pitch"){DrawStroke(previous,p);return;}
+        if(mode==""&&Pencil&&p.Y>=GridTop&&p.Y<Line&&p.X>=Gutter){
+            Cursor=Cursors.Pen;ToolTip=null;return;
+        }
         if(mode=="")
         {
             if(p.Y>=Ruler&&p.Y<GridTop){
@@ -413,6 +423,7 @@ public sealed partial class PianoRoll(Studio s):Board(s)
     }
     protected override void Finish()
     {
+        if(mode=="pitch"){EndStroke(false);return;}
         if(mode is "move" or "resize"&&!changed&&!add&&hit!=null&&Tool==RollTool.Select)
         {S.Selected.Clear();S.Selected.Add(hit);}
         stroked.Clear();bool choose=mode is "drum" or "move" or "resize" or "velocity" or "draw" or "box" or "time";

@@ -8,7 +8,7 @@ public partial class Studio
         if(VocaloidSlot is not {} slot)return;
         if(slot.Track!=Index||slot.Part!=Current.ActiveItem||ClipSelection!=null)
             SelectPart(slot.Track,slot.Part,false);
-        ItemFocus=false;Workspace.Activate("roll");UpdateVocaloidRoll();
+        ItemFocus=false;Workspace.Activate("roll");WakeVocaloid();UpdateVocaloidRoll();
         if(Item.Generator?.External is not {} patch)return;
         if(patch.EditTarget!=null){
             if(SequencerNotes!=null)ToggleDraft();
@@ -70,10 +70,13 @@ public partial class Studio
             bool dirty=Item.Notes.Count!=0&&(original==null||original.Target!=patch.EditTarget||
                 !original.Matches(VocaloidTransfer.Ordered(Item),Item.From));
             bool carry=dirty&&part.Count==0&&patch.EditTarget==null;
+            bool omitAi=carry&&!part.Ai&&Item.Notes.Any(n=>n.Vocaloid?.Adjusted==true);
+            if(omitAi&&!ConfirmVocaloid("従来のパートでは AI 用の声量などを反映できません。AI 調声を除いた音符を送りますか？"))return false;
             if(dirty&&!ConfirmVocaloid(carry?$"下書き {Item.Notes.Count} 音を空の {part.Target.Label} に同期しますか？":
                 $"下書きを {part.Target.Label} の {part.Count} 音に入れ替えますか？\n必要な下書きは先に歌詞付き MIDI で保存できます。"))return false;
             Checkpoint("VOCALOID7 のパートを選択");
             if(!carry)Item.Notes=notes;
+            else if(omitAi)foreach(var n in Item.Notes)n.Vocaloid=new(Phoneme:n.Vocaloid?.Phoneme,CurveKnown:true);
             patch.ScoreReference=null;patch.EditTarget=part.Target;patch.SyncPaused=false;patch.DraftBase=null;
             if(Audio.Plugins.Get(fx) is {} host)host.Link.Accepted=patch.State;
             Selected.Clear();ItemFocus=false;voiceTrack=0;draftChosen=true;readError="";

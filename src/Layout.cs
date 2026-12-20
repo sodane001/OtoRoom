@@ -171,22 +171,18 @@ public partial class Studio
             System.Windows.Automation.AutomationProperties.SetName(button,PianoRoll.ToolTitle(tool));
             rollButtons.Add((tool,button,text,icon));
         }
+        AddVoicePencil(row);
         SetRollTool((RollTool)Prefs.NoteTool,false);
         row.Put(Divider());
     }
     void RollHint()=>Status(SequencerNotes!=null?"歌声の表示中　｜　ダブルクリックで音符を編集します。":
+        DrawingPitch?PitchTip:
         EditingVocaloid?"VOCALOID7　｜　ダブルクリックで歌詞入力　・　Enter で次の音符へ　・　音符の右端をドラッグして長さを調整":
         Roll.Tool==RollTool.Draw?Hint("クリックで入力　・　右クリックで削除　・　再生","play"):PianoRoll.ToolTitle(Roll.Tool)+"　｜　"+PianoRoll.ToolInfo(Roll.Tool));
     public void SetRollTool(RollTool selected,bool save=true)
     {
         Roll.Tool=selected;if(VocalRoll!=null)VocalRoll.Tool=selected;Prefs.NoteTool=(int)selected;
-        foreach(var (kind,button,text,icon) in rollButtons)
-        {
-            string c=kind==RollTool.Erase?Hot:Accent;
-            bool on=selected==kind;
-            Mark(button,on,c);
-            text.Foreground=icon.Stroke=B(on?c:Ink);
-        }
+        DrawingPitch=false;RefreshVoicePencil();Roll.InvalidateVisual();VocalRoll?.InvalidateVisual();
         if(save){RefreshVocal();SavePreferences();Status(PianoRoll.ToolTitle(selected)+"　｜　"+PianoRoll.ToolInfo(selected));}
     }
     static void ZoomButtons(StackPanel row,Board b)

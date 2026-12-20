@@ -84,6 +84,7 @@ internal sealed class PitchPanel:DockPanel
         var bar=Toolbar(this);
         bar.Put(Label("ボーカル補正",12,Accent,true),margin:5);
         analyze=bar.Put(Primary("音程を解析",()=>_=s.AnalyzePitch(),84,"伴奏の入っていない単独の歌声に適しています。"),margin:3);
+        bar.Put(Btn("鼻歌を採譜",()=>_=s.Transcribe(s.ClipSelection),"選択中の音声の補正・トリミングを反映して音符を作ります。",85,25,"#315957"),margin:2);
         bar.Put(UI.Icon("\uE768",s.HearPitch,"選択した音を試聴・停止（最長 10 秒）",30,13,Accent),margin:2);
         bar.Put(Divider());
         bar.Put(Label("強さ",11.8,Muted),margin:3);bar.Put(amount);bar.Put(Label("%",11.5,Muted),margin:2);

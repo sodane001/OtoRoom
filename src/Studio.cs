@@ -162,7 +162,7 @@ public partial class Studio:Window
         if(Selected.Count==1)
         {
             var n=Selected.First();
-            Status($"{KeyName(n.Pitch,Current.Drums)}     位置  {Position(n.Tick)}     長さ  {n.Length} tick     ベロシティ  {n.Velocity}");
+            Status($"{PianoRoll.NoteLabel(n.Pitch,Item)}     位置  {Position(n.Tick)}     長さ  {n.Length} tick     ベロシティ  {n.Velocity}");
         }
     }
     public void SelectTrack(int i)

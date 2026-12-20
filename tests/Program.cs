@@ -70,7 +70,7 @@ static class Smoke
             if(args.Contains("sdk")){VstChecks.Sdk(args[1]);return 0;}
             if(args.Contains("vst")){VstChecks.Core();return 0;}
             if(args.Contains("media")){RouteChecks.Media("checks/formats");return 0;}
-            if(!args.Contains("studio18")&&!args.Contains("studio17")&&!args.Contains("studio16")&&!args.Contains("studio14")&&!args.Contains("studio13")&&!args.Contains("synth12")&&!args.Contains("roll11")&&!args.Contains("tune11")&&!args.Contains("project9")&&!args.Contains("voice8")&&!args.Contains("dock")&&!args.Contains("utau")&&!args.Contains("vocaloid7")&&!args.Contains("ui")&&!args.Contains("preview")&&!args.Contains("video")&&!args.Contains("extended")&&!args.Contains("mcp")){VstChecks.Core();CoreChecks.Run(args);}
+            if(!args.Contains("studio22")&&!args.Contains("studio18")&&!args.Contains("studio17")&&!args.Contains("studio16")&&!args.Contains("studio14")&&!args.Contains("studio13")&&!args.Contains("synth12")&&!args.Contains("roll11")&&!args.Contains("tune11")&&!args.Contains("project9")&&!args.Contains("voice8")&&!args.Contains("dock")&&!args.Contains("utau")&&!args.Contains("vocaloid7")&&!args.Contains("ui")&&!args.Contains("preview")&&!args.Contains("video")&&!args.Contains("extended")&&!args.Contains("mcp")){VstChecks.Core();CoreChecks.Run(args);}
             if(args.Contains("core"))return 0;
             var app=new App();app.InitializeComponent();
             Art();
@@ -116,6 +116,10 @@ static class Smoke
             if(args.Contains("studio17")){
                 SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(studio.Dispatcher));
                 ExtendedChecks.Pump(Studio17Checks.Run(studio,Layout,args.Skip(1).ToArray()));studio.Close();return 0;
+            }
+            if(args.Contains("studio22")){
+                SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(studio.Dispatcher));
+                ExtendedChecks.Pump(Studio16Checks.Studio22(studio,Layout));studio.Close();return 0;
             }
             if(args.Contains("studio16")){
                 SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(studio.Dispatcher));

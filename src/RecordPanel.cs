@@ -87,6 +87,7 @@ internal sealed class RecordPanel:DockPanel,IDisposable
 {
     readonly Studio s;
     readonly Button input,refresh,layout,format,count,record,stop,play,place,clear,save,destination,relocate;
+    internal readonly Button Transcribe;
     readonly CheckBox backing,click;
     readonly TextBlock status,length,position,message;
     readonly ValueBox trim;
@@ -150,6 +151,9 @@ internal sealed class RecordPanel:DockPanel,IDisposable
         record=actions.Put(Btn(Label("●　録音開始",12,"#2F0A0A",true),Start,"このボタンを押すと選択中のマイクが有効になります。",116,28,"#FA8581"),margin:3);
         stop=actions.Put(Btn("■　録音終了",Stop,"マイクを閉じて内容を確認",108,28,Edge),margin:2);
         play=actions.Put(Btn("▷　試聴・停止",Preview,"録音全体を聴く。もう一度クリックで停止。",120,28,Edge),margin:2);
+        Transcribe=actions.Put(Btn("鼻歌を採譜",async()=>{
+            if(Take!=null)await s.Transcribe(AudioClip.Create(Take,TakeName,at));
+        },"録音を残し、声の高さから音符を作ります。",97,28,"#315957"),margin:2);
         actions.Put(Divider());
         length=actions.Put(Label("00:00.00",18,Ink,true,Mono),margin:4);
         status=actions.Put(Label("",12,Muted,true),margin:8);
@@ -194,7 +198,7 @@ internal sealed class RecordPanel:DockPanel,IDisposable
         Name(layout,Channels(active?.Channels??Take?.Channels??channels));Name(format,Rate(active?.Rate??Take?.OriginalRate??rate));Name(count,Count(active?.CountBars??bars));Name(destination,Route(route));
         input.IsEnabled=devices.Count>0;
         bool ready=Take!=null&&!finishing;
-        configuration.IsEnabled=!Pending;title.IsEnabled=play.IsEnabled=save.IsEnabled=clear.IsEnabled=place.IsEnabled=ready;
+        configuration.IsEnabled=!Pending;title.IsEnabled=play.IsEnabled=Transcribe.IsEnabled=save.IsEnabled=clear.IsEnabled=place.IsEnabled=ready;
         relocate.IsEnabled=ready&&route!=-2;destination.IsEnabled=ready;
         record.IsEnabled=!Pending&&selected!=null;stop.IsEnabled=Active&&!stopping;
         if(!Active){

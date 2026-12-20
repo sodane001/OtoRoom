@@ -145,6 +145,10 @@ internal readonly partial record struct VoiceCurve
     double Oscillation(double seconds)
     {
         double depth=Depth;
+        if(Tune.LeadingDepth.HasValue||Tune.FollowingDepth.HasValue){
+            double a=Tune.LeadingDepth??50,b=Tune.FollowingDepth??50;
+            depth*=.02*(a+(b-a)*Ease((seconds/Length-.28)/.44));
+        }
         if(depth<=0)return 0;
         double dt=GestureAge+seconds-Onset,span=GestureSpan-Onset;
         if(dt<=0||dt>=span)return 0;
@@ -220,6 +224,11 @@ internal readonly partial record struct VoiceCurve
             return a+(ShapedLevel(0)-a)*Ease(1+seconds/JoinLevelSeconds);
         }
         if(Morphing)return Cross(seconds,AsLow.ShapedLevel(seconds),AsHigh.ShapedLevel(seconds));
+        if(Tune.StartPower.HasValue||Tune.EndPower.HasValue){
+            double at=seconds/Length;
+            power*=1+.01*((Tune.StartPower??50)-50)*(1-Ease(at/.40))
+                +.01*((Tune.EndPower??50)-50)*Ease((at-.55)/.45);
+        }
         if(!Phrased)return power;
         double t=Clamp(seconds,0,Length),age=Phrase.Age+t;
         double body=Max(.001,Phrase.Duration),u=age/body;

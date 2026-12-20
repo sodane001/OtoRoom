@@ -7,7 +7,7 @@ using System.Windows.Input;
 using OtoRoom;
 using static ExtendedChecks;
 
-static class VocaloidSyncChecks
+static partial class VocaloidSyncChecks
 {
     const string Folder="checks/Studio021/";
     static JsonObject Project()=>JsonNode.Parse("""
@@ -50,6 +50,8 @@ static class VocaloidSyncChecks
     static JsonNode Rows(JsonObject root)=>root["tracks"][0]["parts"][0]["notes"];
     static void Offline()
     {
+        LivePlaybackHeader();
+        DirectPitchChecks();
         var root=Project();
         var data=Pack(root);var a=Part(data);
         Check(a.Ai&&a.Count==8&&a.Matches(a.ToNotes(384,3072),384),"V7 linked notes from a moved item");
@@ -110,6 +112,7 @@ static class VocaloidSyncChecks
         var fx=new VstRegistration(Vocaloid7.ClassId,Vocaloid7.ClassId,"VOCALOID7 VSTi","", "",new string('0',64)).Make();
         fx.External.State=host.Snapshot();
         Check(Part(fx.External.State).Count==8,"sequence host initial state");
+        WhileRestoring(host);
         try{host.ApplySequence(fx.External.State,host.Revision+1);throw new Exception("stale revision accepted");}
         catch(InvalidDataException){Check(host.Healthy,"stale host revision rejected without disconnect");}
         host.Set(101,.73);
@@ -167,6 +170,7 @@ static class VocaloidSyncChecks
         box.Measure(new Size(448,620));box.Arrange(new Rect(0,0,448,box.DesiredSize.Height));box.UpdateLayout();
         Smoke.Png(box,448,(int)Math.Ceiling(box.ActualHeight),"checks/Studio021/VocaloidTuning.png");
         roll.Start=0;roll.Center();layout("");
+        TestPencil(s,roll,layout,Settle,host);
         var loc=roll.Cell(772,66);
         Check(loc.X<roll.ActualWidth&&roll.Press(loc),"draw linked note");
         roll.Release();var extra=s.Item.Notes.Last();
@@ -195,12 +199,17 @@ static class VocaloidSyncChecks
         Check(host.Link.Work!=null,"send runs off the dispatcher");
         s.Edit(()=>s.Item.Notes[2].Pitch=70);Settle("edit during transfer is retained");
         Check(Part(host.Snapshot()).ToNotes(0,3072)[2].Pitch==70,"latest pitch wins");
-        s.Audio.Playing=true;s.Edit(()=>s.Item.Notes[2].Velocity=73);
+        s.Audio.Playing=true;s.Edit(()=>s.Item.Notes[2].Velocity=79);
+        Settle("sync during running transport");
+        Check(s.Audio.Playing&&Part(host.Snapshot()).ToNotes(0,3072)[2].Velocity==79,"live velocity reaches editor without Stop");
+        Active().External.DeferWhilePlaying=true;
+        s.Edit(()=>s.Item.Notes[2].Velocity=73);
         host.Link.Due=0;s.PollVocaloidSync();
         Check(host.Link.Work==null&&host.Link.Pending,"running transport queues state edits");
         Check(s.FlushVst()&&host.Link.Pending,"save during playback keeps the edit queued until Stop");
         s.Audio.Pause();Settle("stop drains deferred edits");
         Check(Part(host.Snapshot()).ToNotes(0,3072)[2].Velocity==73,"deferred velocity reaches editor");
+        Active().External.DeferWhilePlaying=false;
         void Remote(int pitch){
             var old=Part(host.Snapshot());
             var notes=old.ToNotes(0,3072);notes[0].Pitch=pitch;
@@ -246,5 +255,6 @@ static class VocaloidSyncChecks
         Check(s.SequencerNotes?.Count==8&&!s.EditingVocaloid&&!input.IsVisible,"read-only overview remains separate");
         s.ToggleDraft();layout("");
         Check(s.EditingVocaloid&&input.IsVisible&&host.Healthy,"return from overview without a second host");
+        ConversionChecks(s,layout,Settle,host);
     }
 }

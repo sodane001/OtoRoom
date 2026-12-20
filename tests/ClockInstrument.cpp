@@ -32,6 +32,15 @@ struct Clock final:Trim {
             s->seek(0,IBStream::kIBSeekSet,nullptr)!=kResultOk)return kResultFalse;
         room::Bytes data((size_t)size);
         if(s->read(data.data(),(int32)size)!=kResultOk)return kResultFalse;
+        // The smoke suite can hold the test sequencer in its UI-thread
+        // restore while the independent audio thread asks for more blocks.
+        std::wstring gate=L"Local\\OtoRoomSeqTest."+std::to_wstring(GetCurrentProcessId());
+        if(HANDLE ready=OpenEventW(EVENT_MODIFY_STATE,FALSE,(gate+L".ready").c_str())){
+            if(HANDLE done=OpenEventW(SYNCHRONIZE,FALSE,(gate+L".done").c_str())){
+                SetEvent(ready);WaitForSingleObject(done,2500);CloseHandle(done);
+            }
+            CloseHandle(ready);
+        }
         project=std::move(data);
         return kResultOk;
     }

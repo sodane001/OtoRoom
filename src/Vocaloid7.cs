@@ -5,6 +5,7 @@ namespace OtoRoom;
 // a different purpose and is not an audio generator.
 public static class Vocaloid7
 {
+    internal static string KeyLabel(int pitch)=>Music.Names[pitch%12]+(pitch/12-2);
     public const string ClassId="VST3i:532BD871B09C0947A118F0E99C0521C5";
     public const string FileName="VOCALOID7VSTi.vst3";
     public const string Title="VOCALOID7 Editor";

@@ -19,7 +19,7 @@ internal sealed record VocaloidTarget(int Track,int Part,string Stamp,bool Ai)
 // Row is an index into this particular version of the original part. Copying
 // notes between projects must not borrow another note's articulations.
 internal sealed record VocaloidNote(int Row=0,string Source="",string? Phoneme=null,
-    int? Fine=null,int? Power=null,int? Attack=null,int? Release=null,int? StartDepth=null,int? EndDepth=null)
+    int? Fine=null,int? Power=null,int? Attack=null,int? Release=null,int? StartDepth=null,int? EndDepth=null,bool CurveKnown=false)
 {
     internal bool Valid=>Row is >=0 and <=100000&&Source is {Length:0 or 16}&&
         (Phoneme==null||Phoneme.Length is >0 and <=128&&!Phoneme.Any(char.IsControl))&&
@@ -46,11 +46,13 @@ internal sealed partial class VocaloidSequence
     // ZIP timestamps are regenerated on every snapshot. Compare entry
     // contents and the VST parameter tail before creating undo history.
     internal bool Equivalent(VocaloidSequence other)=>SameArchive(source,end,other.source,other.end);
+    internal bool SameControls(VocaloidSequence other)=>source.AsSpan(8,6).SequenceEqual(other.source.AsSpan(8,6));
     internal static bool SameSnapshot(byte[] saved,byte[] current)
     {
         // Only used for a previously validated, unchanged part. On an idle
         // tick avoid parsing an entire score just to ignore a ZIP timestamp.
-        if(saved.Length!=current.Length||saved.Length<48||!saved.AsSpan(0,Start).SequenceEqual(current.AsSpan(0,Start)))return false;
+        if(saved.Length!=current.Length||saved.Length<48||!saved.AsSpan(0,10).SequenceEqual(current.AsSpan(0,10))||
+            BitConverter.ToSingle(current,10) is not (>=0f and <=1f))return false;
         int end=8+BitConverter.ToInt32(saved,4);
         if(end<Start+22||end>saved.Length-8||BitConverter.ToUInt16(current,end-12)>4096)return false;
         return SameArchive(saved,end,current,end);
@@ -58,6 +60,8 @@ internal sealed partial class VocaloidSequence
     static bool SameArchive(byte[] left,int endLeft,byte[] right,int endRight)
     {
         if(left==right)return true;
+        // Latching a controller value on the first audio block is not an
+        // edit. The authoritative VST parameter list still has to match.
         if(!left.AsSpan(endLeft).SequenceEqual(right.AsSpan(endRight)))return false;
         using var a=Archive(left,endLeft);
         using var b=Archive(right,endRight);
@@ -82,8 +86,11 @@ internal sealed partial class VocaloidSequence
     }
     static VocaloidSequence? Read(byte[] b)
     {
-        if(b.Length is <48 or >=MaxState||BitConverter.ToInt32(b)!=3||BitConverter.ToInt32(b,8)!=3||
-           b[12]!=0||b[13]!=0||!b.AsSpan(Start).StartsWith("PK\x03\x04"u8))return null;
+        // The outer packet version is Int32. The V7 component starts with a
+        // UInt16 version and a normalized Float32 controller value. Audio
+        // processing latches this value even when the transport is stopped.
+        if(b.Length is <48 or >=MaxState||BitConverter.ToInt32(b)!=3||BitConverter.ToUInt16(b,8)!=3||
+           BitConverter.ToSingle(b,10) is not (>=0f and <=1f)||!b.AsSpan(Start).StartsWith("PK\x03\x04"u8))return null;
         int size=BitConverter.ToInt32(b,4);
         if(size<28||size>b.Length-16)return null;
         int end=8+size;

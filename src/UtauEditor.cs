@@ -44,6 +44,7 @@ public partial class Studio
         files.Put(HintFor(Btn("歌詞一括",OpenBatchLyrics,"選択範囲・アイテム・同じトラックの歌声を一括変更",74,25,"#593E54"),"lyricBatch"),margin:2);
         deliveryButton=HintFor(Btn("選択調声 ▾",OpenDeliveryMenu,"選択した音符だけを「ささやく」「感情を込めて」などの歌い方に変更します",96,25,"#28514D"),"delivery");
         files.Put(deliveryButton,margin:2);
+        files.Put(Btn("歌声の変換…",ConvertVoice,"UTAU から VOCALOID7 に音符と歌詞・調声をコピー",98,25,"#315957"),margin:2);
         files.Put(HintFor(Btn("歌唱表現",()=>OpenExpression(),"感情カーブ・自動ブレス・ハモリ・人間らしさ",77,25,"#563A50"),"expression"),margin:2);
         files.Put(Divider());
         files.Put(HintFor(Btn(Pair("\uE8E5","音源を読み込む…",Accent,12),RegisterVoice,

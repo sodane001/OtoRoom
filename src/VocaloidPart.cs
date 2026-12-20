@@ -4,7 +4,7 @@ namespace OtoRoom;
 
 internal sealed partial class VocaloidSequence
 {
-    internal sealed class Part(VocaloidSequence owner,int track,int index,JsonObject channel,JsonObject part,
+    internal sealed partial class Part(VocaloidSequence owner,int track,int index,JsonObject channel,JsonObject part,
         JsonArray notes,int start,int length,int next)
     {
         public int Track=>track;
@@ -12,6 +12,7 @@ internal sealed partial class VocaloidSequence
         public int Count=>notes.Count;
         JsonObject NoteAt(int i)=>notes[i]!.AsObject();
         public int From=>Ticks(start);
+        internal int FirstTick=>(start+4)/5;
         internal bool ContainsTick(int tick)=>tick>=From&&tick<Math.Max(From+1,Ticks(start+length));
         int Start=>start;
         int Duration=>length;
@@ -45,7 +46,8 @@ internal sealed partial class VocaloidSequence
                 int tick=Ticks(start+f.Pos);
                 int duration=Math.Max(1,Ticks(start+f.Pos+f.Length)-tick);
                 if(origin+tick+duration>limit)throw new InvalidDataException("パートの末尾まで入るように、曲とアイテムを延ばしてください。");
-                rows.Add(new(){Tick=origin+tick,Length=duration,Pitch=f.Pitch,Velocity=f.Velocity,Lyric=f.Lyric,Vocaloid=new(i+1,id)});
+                rows.Add(new(){Tick=origin+tick,Length=duration,Pitch=f.Pitch,Velocity=f.Velocity,Lyric=f.Lyric,Vocaloid=new(i+1,id,CurveKnown:true),
+                    Tuning=PitchFor(i) is {} curve?new(){Pitch=curve}:null});
             }
             return rows;
         }
@@ -73,7 +75,8 @@ internal sealed partial class VocaloidSequence
                 var f=Fields(NoteAt(i));
                 int tick=Ticks(start+f.Pos);
                 if(note.Tick!=origin+tick||note.Length!=Math.Max(1,Ticks(start+f.Pos+f.Length)-tick)||
-                   note.Pitch!=f.Pitch||note.Velocity!=f.Velocity||note.Lyric!=f.Lyric)return false;
+                   note.Pitch!=f.Pitch||note.Velocity!=f.Velocity||note.Lyric!=f.Lyric||
+                   (info.CurveKnown||note.Tune.Pitch!=null)&&!Equals(note.Tune.Pitch,PitchFor(i)))return false;
             }
             return true;
         }
@@ -102,7 +105,9 @@ internal sealed partial class VocaloidSequence
         {
             var exp=row["aiExp"] as JsonObject;
             if(exp==null)row["aiExp"]=exp=new();
-            void Set(string key,int? value){if(value!=null)exp[key]=value.Value/100d;}
+            // V7 reads these as floating-point JSON tokens. Literal integers
+            // 0 and 1 are silently replaced by the default value on reload.
+            void Set(string key,int? value){if(value!=null)exp[key]=value.Value*.01m;}
             Set("pitchFine",info.Fine);Set("amplitudeWhole",info.Power);
             Set("amplitudeStart",info.Attack);Set("amplitudeEnd",info.Release);
             Set("vibratoLeadingDepth",info.StartDepth);Set("vibratoFollowingDepth",info.EndDepth);
@@ -112,6 +117,7 @@ internal sealed partial class VocaloidSequence
             var ordered=melody.OrderBy(n=>n.Tick).ThenBy(n=>n.Pitch).ToArray();
             if(ordered.Length>100000)throw Unsupported();
             var edited=new JsonArray();int end=0;
+            var pitchEdits=new PitchEdits();
             string vowel="";
             foreach(var note in ordered){
                 if(!note.ValidFields()||note.Tick<origin||note.Tick>Note.MaxSpan)throw Unsupported();
@@ -149,8 +155,10 @@ internal sealed partial class VocaloidSequence
                     if(!Ai)throw new InvalidDataException("VOCALOID:AI 以外のパートには AI 調声を反映できません。");
                     Tune(row,info);
                 }
+                pitchEdits.Update(row,note,source,source!=null?PitchFor(note.Vocaloid!.Row-1):null);
                 edited.Add(row);
             }
+            pitchEdits.Finish(edited,Rows);
             return owner.Save(part,edited,Math.Max(length,end));
         }
         static readonly string[] Controls=["pitchFine","amplitudeWhole","amplitudeStart","amplitudeEnd","vibratoLeadingDepth","vibratoFollowingDepth"];
@@ -162,6 +170,7 @@ internal sealed partial class VocaloidSequence
                 var a=NoteAt(i);var b=other.NoteAt(i);
                 if(Fields(a)!=other.Fields(b)||Flag(a,"isMuted")!=Flag(b,"isMuted")||Text(a,"phoneme")!=Text(b,"phoneme"))return false;
                 if(Ai&&Controls.Any(k=>Math.Abs(Value(a,k)-Value(b,k))>.00001))return false;
+                if(!PitchMatches(a,b))return false;
             }
             return true;
         }

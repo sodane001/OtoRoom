@@ -125,7 +125,7 @@ public sealed class VstRack:IDisposable
         foreach(var f in unavailable.Keys.Where(f=>f.External!.Id==id).ToList())unavailable.Remove(f);
     }
     public bool Pending(Effect fx)=>Get(fx) is {Healthy:true} v&&v.Revision!=lastRevision[fx];
-    internal void Acknowledge(Effect fx){if(Get(fx) is {} host)lastRevision[fx]=host.Revision;}
+    internal void Acknowledge(Effect fx,int? revision=null){if(Get(fx) is {} host)lastRevision[fx]=revision??host.Revision;}
     public bool Capture(Effect fx)
     {
         if(Get(fx) is not {Healthy:true} host)return false;

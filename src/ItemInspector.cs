@@ -98,7 +98,7 @@ public partial class Studio
                 if(Prompt("歌詞付き MIDI の歌詞",n.Lyric??"",128)?.Trim() is {} text)Edit(()=>n.Lyric=text.Length>0?text:null);
             },"VOCALOID7 用の MIDI に含める歌詞を入力",double.NaN,22,Field));
         }
-        Parameter(noteInspector,new(Current.Drums?"打楽器":"音程",0,127,60),n.Pitch,p=>n.Pitch=p,Current.Tint,p=>KeyName(p,Current.Drums));
+        Parameter(noteInspector,new(Current.Drums?"打楽器":"音程",0,127,60),n.Pitch,p=>n.Pitch=p,Current.Tint,p=>PianoRoll.NoteLabel(p,Item));
         Parameter(noteInspector,new("ベロシティ",1,127,DefaultVel),n.Velocity,v=>n.Velocity=v,Current.Tint);
         var row=noteInspector.Put(new DockPanel{Height=25});
         row.Put(Label("長さ",12)).Width=81;

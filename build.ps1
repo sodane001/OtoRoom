@@ -19,7 +19,7 @@ foreach ($script in Get-ChildItem -LiteralPath 'tests','native','installer' -Fil
 }
 dotnet run --project tests -c Release -- samples
 Confirm-BuildStep
-foreach ($suite in 'extended','mcp','vocaloid7','utau','voice8','project9','roll11','tune11','synth12','studio13','studio14','studio16','studio17','studio18','dock'){
+foreach ($suite in 'extended','mcp','vocaloid7','utau','voice8','project9','roll11','tune11','synth12','studio13','studio14','studio16','studio17','studio18','studio22','dock'){
     dotnet run --project tests -c Release --no-build -- $suite
     Confirm-BuildStep
 }

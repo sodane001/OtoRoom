@@ -21,6 +21,8 @@ public sealed class VstPatch
     internal VocaloidTarget? EditTarget {get;set;}
     [JsonInclude,JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
     internal bool SyncPaused {get;set;}
+    [JsonInclude,JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    internal bool DeferWhilePlaying {get;set;}
     // Only present when a conflict was saved. Keep the source of each local
     // row, including vendor fields not represented by an OtoRoom Note.
     [JsonInclude,JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
@@ -35,7 +37,7 @@ public sealed class VstPatch
     // Snapshots share immutable opaque state. A subsequent edit replaces the byte array.
     internal object Identity {get;set;}=new();
     public VstPatch Copy()=>new(){Id=Id,Name=Name,Vendor=Vendor,State=State,ScoreReference=ScoreReference,
-        EditTarget=EditTarget,SyncPaused=SyncPaused,DraftBase=DraftBase};
+        EditTarget=EditTarget,SyncPaused=SyncPaused,DeferWhilePlaying=DeferWhilePlaying,DraftBase=DraftBase};
 }
 public sealed record VstRegistration(string Id,string Key,string Name,string Vendor,string Path,string Hash)
 {

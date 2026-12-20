@@ -37,7 +37,7 @@ internal sealed class VocaloidTuningView:StackPanel
     internal VocaloidTuningView(Note[] selected,VocaloidSequence.Part? part)
     {
         var first=selected[0];
-        var title=selected.Length==1?$"「{first.Lyric??"あ"}」　{KeyName(first.Pitch)}　・　{first.Length} tick":$"選択した {selected.Length} 音";
+        var title=selected.Length==1?$"「{first.Lyric??"あ"}」　{Vocaloid7.KeyLabel(first.Pitch)}　・　{first.Length} tick":$"選択した {selected.Length} 音";
         this.Put(Label(title,14,Accent,true)).Margin=new(1,0,0,9);
         initial=selected.Length==1?(part?.Phoneme(first)??first.Vocaloid?.Phoneme??VocaloidKana.Sound(first.Lyric??"あ")??"").Trim():"";
         if(selected.Length==1){
@@ -49,7 +49,7 @@ internal sealed class VocaloidTuningView:StackPanel
             Sound.TextChanged+=(_,_)=>CanApply?.Invoke(Valid);
             this.Put(Label("例　そ → s o　　きょ → k' o　　ら → 4 a",11.5,Muted)).Margin=new(1,3,0,10);
         }
-        if(part?.Ai!=true){
+        if(part is {Ai:false}){
             this.Put(Label("AI の調声は VOCALOID:AI パートを選ぶと使えます。",12,Muted)).TextWrapping=TextWrapping.Wrap;
             return;
         }
@@ -57,7 +57,7 @@ internal sealed class VocaloidTuningView:StackPanel
         var reset=head.Put(Btn("標準に戻す",()=>{foreach(var field in Values)field.Text="50";},"6 つの項目を 50 にします",93,23,Edge),Dock.Right);
         head.Put(Label("VOCALOID:AI　　0 ～ 100",12,Ink,true));
         void Line(string name,string key,Func<VocaloidNote,int?> pending,string tint){
-            int Value(Note n)=>(n.Vocaloid is {} info?pending(info):null)??part.Adjustment(n,key);
+            int Value(Note n)=>(n.Vocaloid is {} info?pending(info):null)??part?.Adjustment(n,key)??50;
             int value=Value(first);
             var row=this.Put(new DockPanel{Height=32});
             row.Put(Label(name,12)).Width=145;

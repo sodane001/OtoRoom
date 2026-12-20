@@ -130,10 +130,14 @@ public partial class Studio
     internal async Task<string> AuditionVoicePlan(VoiceDirection request,bool edited,CancellationToken token)
     {
         if(Recorder?.Active==true)return "録音を終了してから試聴してください。";
-        var song=Song;long stamp=revision;
         var plan=PlanVoice(request);
         if(edited&&!plan.Changed&&request.Mode==DirectionMode.Breath)return plan.Result;
         var acts=edited?plan.After:plan.Before;
+        return await AuditionVoiceCopies(acts,edited?plan.Result:"変更前の歌声",token);
+    }
+    async Task<string> AuditionVoiceCopies(List<(MusicItem Part,Note[] Notes,int Volume,int Pan)> acts,string description,CancellationToken token)
+    {
+        var song=Song;long stamp=revision;
         // Work on private copies of the selected material. Preserve the first
         // neighbour on each edge for the same pronunciation as normal playback.
         var all=acts.SelectMany(a=>a.Notes).ToArray();
@@ -171,7 +175,7 @@ public partial class Studio
         token.ThrowIfCancellationRequested();
         if(song!=Song||stamp!=revision||take.lines.Count==0)return "試聴できる音符を選択してください。";
         Audio.AuditionChorus(song,take.lines,take.earliest,Min(take.latest,map.Frame(end)),!testing);
-        return edited?"試聴中　｜　"+plan.Result:"試聴中　｜　変更前の歌声";
+        return "試聴中　｜　"+description;
     }
 }
 

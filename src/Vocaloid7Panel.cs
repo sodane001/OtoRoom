@@ -76,7 +76,7 @@ public partial class Studio
         if(Audio.Plugins.Get(instrument) is {Sequencer:true}&&
            VocaloidSequence.TryRead(patch.State)?.Parts is [var part]){
             try{
-                item.Notes=part.ToNotes(0,Song.Duration);
+                item.Notes=part.ToNotes(0,Song.Limit);
                 patch.EditTarget=part.Target;
             }catch(InvalidDataException){/* Keep the whole project and offer the reference view. */}
         }

@@ -8,13 +8,14 @@ $allowed='Logo','NewInstruments','Tempo','RampSettings','Scale','Progression','B
 $session='Pitch','VoiceProperties','Lyrics','Theme3','History','Monitor','AiSetup'
 $extensions='PluginManager','OrganizerGuide'
 $voice='VocaloidPiano','VocaloidTuning'
-$allowed += $session + $extensions + $voice
+$singing='PitchRoll','HumDialog','AutoTuning','ToVocaloid'
+$allowed += $session + $extensions + $voice + $singing
 $seen=[Collections.Generic.HashSet[string]]::new()
 $document=[regex]::Replace($template,'\{\{(\w+)\}\}',[Text.RegularExpressions.MatchEvaluator]{
     param($match)
     $name=$match.Groups[1].Value
     if($name -notin $allowed -or !$seen.Add($name)) {throw "Unknown or duplicate illustration $name"}
-    $asset=if ($name -eq 'Logo') {'assets/OtoRoom.png'} elseif ($name -in $voice) {"checks/Studio021/$name.png"} elseif ($name -in $extensions) {"checks/Studio018/$name.png"} elseif ($name -in $session) {"checks/Studio017/$name.png"} else {"checks/Studio016/$name.png"}
+    $asset=if ($name -eq 'Logo') {'assets/OtoRoom.png'} elseif ($name -in $singing) {"checks/Studio022/$name.png"} elseif ($name -in $voice) {"checks/Studio021/$name.png"} elseif ($name -in $extensions) {"checks/Studio018/$name.png"} elseif ($name -in $session) {"checks/Studio017/$name.png"} else {"checks/Studio016/$name.png"}
     $bytes=[IO.File]::ReadAllBytes((Join-Path $root $asset))
     if ($bytes.Length -lt 1000 -or [BitConverter]::ToString($bytes,0,8) -ne '89-50-4E-47-0D-0A-1A-0A') { throw "Expected a PNG for $name" }
     return 'data:image/png;base64,'+[Convert]::ToBase64String($bytes)

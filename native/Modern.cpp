@@ -1,4 +1,5 @@
 #include "Api3.h"
+#include <chrono>
 
 namespace room {
 using namespace api3;
@@ -95,7 +96,11 @@ struct Modern final:Plugin,IHostApplication,IComponentHandler,IComponentHandler2
     IConnectionPoint* right=nullptr;
     IPlugView* view=nullptr;
     bool initialized=false,ownCtrl=false,active=false,playing=false,uiAttempted=false;
-    std::recursive_mutex processLock;
+    std::recursive_timed_mutex processLock;
+    // Audio-thread only. Keep the transport and the other instruments running
+    // if the editor needs several blocks to reload a changed vocal phrase.
+    bool resumingSequence=false;
+    float tailL=0,tailR=0;
     Bytes lastSequence;
     std::mutex valuesLock;
     std::atomic<int> restart{0};
@@ -106,7 +111,8 @@ struct Modern final:Plugin,IHostApplication,IComponentHandler,IComponentHandler2
     Changes incoming,outgoing;
     NoteEvents notes;
     EmptyEvents events;
-    bool generator=false,acceptsNotes=false,rendering=false;
+    bool generator=false,acceptsNotes=false;
+    std::atomic<bool> rendering=false;
     Channels input,output;
     FUnknown* context(){return static_cast<IHostApplication*>(this);}
     uint32 PLUGIN_API addRef() override{return 2;}
@@ -408,7 +414,21 @@ struct Modern final:Plugin,IHostApplication,IComponentHandler,IComponentHandler2
         if(!ok)fail("オフライン処理に対応していません。専用画面から WAV を書き出してください。");
     }
     void process(int n,bool reset) override{
-        std::lock_guard guard(processLock);
+        std::unique_lock guard(processLock,std::defer_lock);
+        if(bus->sequencer&&!rendering){
+            if(!guard.try_lock_for(std::chrono::milliseconds(resumingSequence?0:20))){
+                const int fade=std::min(96,n);
+                for(int i=0;i<n;i++){
+                    float g=i<fade?(float)(fade-i-1)/fade:0.f;
+                    bus->samples[2*i]=tailL*g;bus->samples[2*i+1]=tailR*g;
+                }
+                tailL=tailR=0;resumingSequence=true;
+                return;
+            }
+        }else guard.lock();
+        const bool resume=resumingSequence&&!rendering;
+        resumingSequence=false;
+        reset|=resume;
         if(reset){proc->setProcessing(false);proc->setProcessing(true);}
         auto ins=input.clear(n);auto outs=output.clear(n);
         bool mono=ins&&input.buses[input.main].numChannels==1;
@@ -483,8 +503,10 @@ struct Modern final:Plugin,IHostApplication,IComponentHandler,IComponentHandler2
         }
         int rightIndex=output.buses[output.main].numChannels>1?1:0;
         for(int i=0;i<n;i++){
-            bus->samples[2*i]=outs[0][i];bus->samples[2*i+1]=outs[rightIndex][i];
+            float gain=resume&&i<96?(i+1)/96.f:1.f;
+            bus->samples[2*i]=outs[0][i]*gain;bus->samples[2*i+1]=outs[rightIndex][i]*gain;
         }
+        if(bus->sequencer&&n>0){tailL=bus->samples[2*n-2];tailR=bus->samples[2*n-1];}
     }
     bool hasUI() override{
         if(!uiAttempted&&ctrl){

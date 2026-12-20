@@ -63,6 +63,20 @@ public partial class Studio
         bool whole=a.Str("scope","selection")=="item",remove=a.Flag("remove");
         VoiceDirection direction;
         switch(op){
+            case "tune":{
+                Require(!remove&&CanAutoTune,"Select a UTAU item or an editable VOCALOID:AI part");
+                var targets=TuneScope(whole);
+                Require(targets.Length>0,"Select singing notes or set scope to item");
+                var advice=VoiceAdvice.For(McpChoice<VoiceStyle>(a,"style","natural"));
+                var plan=new AutoTuning(Song,Item,targets,advice with{
+                    Power=a.Int("level",advice.Power,0,100),Attack=a.Int("attack",advice.Attack,0,100),
+                    Release=a.Int("release",advice.Release,0,100),Vibrato=a.Int("depth",advice.Vibrato,0,100),
+                    Scoop=a.Int("scoop",advice.Scoop,-120,120),Fall=a.Int("fall",advice.Fall,-120,120),
+                    Crescendo=a.Int("crescendo",advice.Crescendo,-30,30)
+                },a.Int("strength",100,1,100),a.Flag("preservePitch",true));
+                int count=await CommitAutoTuning(plan,token);
+                return new{ok=true,changed=count>0,count,preserved=plan.Preserved,selection=McpSelection(),revision};
+            }
             case "emotion":{
                 EmotionCurve? curve=null;
                 if(!remove){

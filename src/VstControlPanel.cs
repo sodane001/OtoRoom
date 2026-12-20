@@ -110,7 +110,7 @@ public partial class Studio
     {
         if(fx.External is not {} patch)return;
         if(Audio.Plugins.Get(fx) is {} editor&&Linked(fx,editor)){
-            if(!SyncVocaloid(fx,editor,patch.SyncPaused||VocaloidInUse?VocaloidDirection.Capture:VocaloidDirection.Auto,true))
+            if(!SyncVocaloid(fx,editor,patch.SyncPaused||DeferVocaloid(patch)?VocaloidDirection.Capture:VocaloidDirection.Auto,true))
                 throw new IOException(editor.Link.Issue);
             return;
         }
@@ -122,7 +122,7 @@ public partial class Studio
             byte[] updated=patch.State;patch.State=old;Checkpoint();patch.State=updated;
         }
         lastRecorded=now;lastRecordedFx=group?fx:null;
-        VocaloidStateChanged(fx);
+        VocaloidStateChanged(fx,old);
         UpdateTitle();
     }
     internal bool FlushVst()
@@ -161,10 +161,7 @@ public partial class Studio
                 continue;
             }
             if(!Audio.Plugins.Pending(fx))continue;
-            if(Linked(fx,host)){
-                if(!host.Link.Pending&&host.Link.Issue=="")host.Link.Due=0;
-                continue;
-            }
+            if(Linked(fx,host))continue; // Polled every UI frame by PollVocaloidSync.
             try{
                 RecordVst(fx,true);
                 if(focusedVst==fx&&Workspace.IsCurrent("vst")){host.Refresh();RefreshVstPanel();}

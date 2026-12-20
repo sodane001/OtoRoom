@@ -18,6 +18,11 @@ public partial class Studio
             ("VOCALOID7 の接続ガイド…",ShortcutText("vocaloid7Guide"),()=>Vocaloid7Guide()),
             ("歌詞付き MIDI を書き出す…",ShortcutText("vocaloid7Midi"),VocaloidMelody),
             ("歌詞を流し込む…",ShortcutText("vocaloid7Lyrics"),ClipSelection==null&&!Item.Drums&&Item.Notes.Count>0&&SequencerNotes==null?VocaloidLyrics:null),
+            ("-","",null),("AI 調声…","",CanAutoTune?OpenAutoTuning:null),
+            ("歌声の変換　UTAU ⇄ VOCALOID7…","",CanConvertVoice?ConvertVoice:null),
+            ("鼻歌を録音して採譜…","",RecordHumming),
+            ("選択した音声を採譜…","",ClipSelection!=null?()=>_=Transcribe(ClipSelection):null),
+            ("音声ファイルから採譜…","",OpenHumming),
             ("-","",null),("初音ミクなどの接続ガイド…",ShortcutText("vocalGuide"),VocaloidGuide),
             ("VST3 音源ファイルを登録…","",()=>ChooseVst(false,true)),("VST3 音源フォルダーを登録…","",()=>ChooseVst(true,true)));
         ((MenuItem)m.Items[0]).Header=Pair("\uE968",VocaloidAction,Accent);

@@ -8,13 +8,14 @@ static partial class Studio16Checks
 {
     static void TutorialChecks(Studio s,Action<string> view)
     {
-        Check(Lesson.Latest==21&&Lesson.From("fresh")==0&&Lesson.From("0.0.14.0")==14&&Lesson.From("0.0.15")==15,
+        Check(Lesson.Latest==22&&Lesson.From("fresh")==0&&Lesson.From("0.0.14.0")==14&&Lesson.From("0.0.15")==15,
             "installer version, file or product version, fresh install");
         var newest=Lesson.For(16);var previous=Lesson.For(15);var upgrade=Lesson.For(14);
-        Check(newest.Length==15&&newest.Count(l=>l.Since==17)==9&&previous.Count(l=>l.Since==16)==14&&upgrade.Length==previous.Length+1&&upgrade[0].Since==15&&
-            Lesson.For(13).Select(l=>l.Since).Distinct().SequenceEqual(new[]{14,15,16,17,18,19,20,21}),"only new tutorials including skipped releases");
-        Check(Lesson.For(18).Length==3&&Lesson.For(19).First().Diagram=="mp4api"&&Lesson.For(20).Single().Diagram=="vocaloidSync"&&
-            Lesson.For(21).Length==0&&Tutorial.Run(["--tutorial-only=0.0.21.0"])&&!Tutorial.Run(["--mcp"])&&!Tutorial.Run(["曲.otoroom"]),"same-version setup exits, normal startup and MCP unaffected");
+        Check(newest.Length==17&&newest.Count(l=>l.Since==17)==9&&previous.Count(l=>l.Since==16)==14&&upgrade.Length==previous.Length+1&&upgrade[0].Since==15&&
+            Lesson.For(13).Select(l=>l.Since).Distinct().SequenceEqual(new[]{14,15,16,17,18,19,20,21,22}),"only new tutorials including skipped releases");
+        Check(Lesson.For(18).Length==5&&Lesson.For(19).First().Diagram=="mp4api"&&Lesson.For(20).First().Diagram=="vocaloidSync"&&
+            Lesson.For(21).Select(c=>c.Diagram).SequenceEqual(new[]{"voiceShape","voiceCapture"})&&
+            Lesson.For(22).Length==0&&Tutorial.Run(["--tutorial-only=0.0.22.0"])&&!Tutorial.Run(["--mcp"])&&!Tutorial.Run(["曲.otoroom"]),"same-version setup exits, normal startup and MCP unaffected");
         Check(Lesson.All.All(l=>s.Workspace.All.Any(t=>t.Id==l.Tool)),"all lessons target real dockable tools");
         void Capture(Window window,string name)
         {
@@ -59,20 +60,20 @@ static partial class Studio16Checks
         var recent=new Tutorial(null,16,true);
         try{
             recent.Show();Capture(recent,"Latest");
-            Check(recent.Count==15&&recent.Chapter.Diagram=="pitch","0.0.16 upgrade starts on pitch and includes 0.0.21 chapters");
+            Check(recent.Count==17&&recent.Chapter.Diagram=="pitch","0.0.16 upgrade starts on pitch and includes 0.0.22 chapters");
             recent.Select(8);Check(recent.Chapter.Diagram=="scenes","last 0.0.17 lesson previews new scenes");
         }finally{recent.Close();}
         var plugins=new Tutorial(null,17,true);
         try{
             plugins.Show();Capture(plugins,"Plugins");
-            Check(plugins.Count==6&&plugins.Chapter.Diagram=="plugins","0.0.17 upgrade starts on dedicated plugins");
+            Check(plugins.Count==8&&plugins.Chapter.Diagram=="plugins","0.0.17 upgrade starts on dedicated plugins");
             plugins.Select(1);Check(plugins.Chapter.Diagram=="pressure","pressure lesson");
             plugins.Select(2);Check(plugins.Chapter.Diagram=="projects","project organizer lesson");
         }finally{plugins.Close();}
         var guide=new OperationGuide(s,true);
         try{
             guide.Show();
-            foreach(string query in new[]{"感情カーブ","自動ブレス","中間点","伴奏を配置","出力を補正","曲名 MP4","マイクを選び","テンポマップ","新着","ピッチ補正","レイアウト","パフォーマンス","操作履歴","SRT","音圧","逆再生","otoroomp","200 %","ごみ箱","YouTube","暗号化","添付","MP4 互換モード"}){
+            foreach(string query in new[]{"感情カーブ","自動ブレス","中間点","伴奏を配置","出力を補正","曲名 MP4","マイクを選び","テンポマップ","新着","ピッチ補正","レイアウト","パフォーマンス","操作履歴","SRT","音圧","逆再生","otoroomp","200 %","ごみ箱","YouTube","暗号化","添付","MP4 互換モード","AI 調声","歌声の変換","鼻歌","再生中も同期"}){
                 guide.Search.Text=query;guide.UpdateLayout();Check(!guide.Section.StartsWith("該当"),"F1 help for "+query);
             }
         }finally{guide.Close();}

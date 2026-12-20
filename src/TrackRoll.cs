@@ -230,7 +230,7 @@ public sealed partial class PianoRoll
             if(!owner.Drums&&Song.Guidance is {Visible:true} guide&&!guide.Has(n.Pitch))d.Rect("#FFAD55",x,y,w,2);
             if(missing)d.Rect("#D33036",x,y+RowH-4,w,2,0);
             d.Rect("#48081120",x,y+RowH-4,w,2,1);
-            if(owner.Vocal&&w>5&&!VoiceCurve.Rest(n)){
+            if(owner.Vocal&&w>5&&!VoiceCurve.Rest(n)&&(!Pencil||owner!=T.Item)){
                 var detail=voice?.Curves.GetValueOrDefault(n);
                 var curve=detail is {Curve.Duration:>0}?detail.Value.Curve:VoiceCurve.Create(owner,n,null,null,Song.Frame(n.End)-Song.Frame(n.Tick));
                 if(S.Tuner!=null)curve=S.Tuner.Shown(n,curve);
@@ -274,7 +274,7 @@ public sealed partial class PianoRoll
             }else if(w>=20){
                 bool named=lyrics&&w>=((n.Lyric?.Length??1)<=1?49:66);
                 d.Txt(lyrics?n.Lyric??"あ":KeyName(n.Pitch,owner.Drums),x+4,y+(RowH-2)*.47,lyrics?12:10,Dark,true,max:w-(named?33:6));
-                if(named)d.Txt(KeyName(n.Pitch),x+w-27,y+(RowH-2)*.48,10,"#394853",true,max:25);
+                if(named)d.Txt(NoteLabel(n.Pitch,owner),x+w-27,y+(RowH-2)*.48,10,"#394853",true,max:25);
             }
         }
     }

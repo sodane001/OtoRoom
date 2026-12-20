@@ -56,6 +56,7 @@ public partial class Studio
     }
     void RefreshVocaloidLyrics(bool force)
     {
+        RefreshVoicePencil();
         if(vocaloidTune==null)return;
         bool on=EditingVocaloid;
         vocaloidLyricBar.Visibility=on?Visibility.Visible:Visibility.Collapsed;
@@ -65,7 +66,7 @@ public partial class Studio
             vocaloidLyrics.Text=n==null?"":n.Lyric??"あ";
         lyricPart=Item;lyricSelection=n;
         vocaloidBatch.IsEnabled=vocaloidTune.IsEnabled=vocaloidPreview.IsEnabled=vocaloidLyrics.IsEnabled=Item.Notes.Count>0;
-        vocaloidPosition.Text=n!=null?$"{KeyName(n.Pitch)}　{Array.IndexOf(VocalOrder(),n)+1} / {Item.Notes.Count}":
+        vocaloidPosition.Text=n!=null?$"{PianoRoll.NoteLabel(n.Pitch,Item)}　{Array.IndexOf(VocalOrder(),n)+1} / {Item.Notes.Count}":
             Selected.Count>0?$"{Selected.Count} 音選択":$"全 {Item.Notes.Count} 音";
         vocaloidContinue.Content=$"残り {remaining.Length} 音";
         vocaloidContinue.Visibility=remainingItem==Item&&remaining.Length>0&&vocaloidLyricBar.ActualWidth>=440?Visibility.Visible:Visibility.Collapsed;
