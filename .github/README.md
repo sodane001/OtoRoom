@@ -181,6 +181,7 @@ dotnet run --project src -c Release
 
 | バージョン | 主な変更 | 差分 |
 | --- | --- | --- |
+| [0.0.22](https://github.com/sodane001/OtoRoom/tree/c4c098ad82768243357496950c4f3a37819dc1b0) | VOCALOID7 の読み込み修正と再生中の同期、ピッチカーブ描画、鼻歌の採譜、AI 調声、UTAU との歌声変換 | [前の版と比較](https://github.com/sodane001/OtoRoom/compare/ff32027878e2d57fadf573704b72669d7b1ebf69...c4c098ad82768243357496950c4f3a37819dc1b0) |
 | [0.0.21](https://github.com/sodane001/OtoRoom/tree/ff32027878e2d57fadf573704b72669d7b1ebf69) | VOCALOID7 のパートとピアノロールの双方向同期、歌詞・発音記号と調声の編集 | [前の版と比較](https://github.com/sodane001/OtoRoom/compare/f243ba0026c0b52ae088dfd78958c43cd181fc71...ff32027878e2d57fadf573704b72669d7b1ebf69) |
 | [0.0.20](https://github.com/sodane001/OtoRoom/tree/f243ba0026c0b52ae088dfd78958c43cd181fc71) | Astra の MP4 互換モード、入力エラーに応じた対処方法の表示 | [前の版と比較](https://github.com/sodane001/OtoRoom/compare/756fd2dd6fd9d8f534e9b5edcb8ad4e3dd664e04...f243ba0026c0b52ae088dfd78958c43cd181fc71) |
 | [0.0.19](https://github.com/sodane001/OtoRoom/tree/756fd2dd6fd9d8f534e9b5edcb8ad4e3dd664e04) | AI への長文の指示、ファイル添付、YouTube 動画の解析、API キーの暗号化保存 | [前の版と比較](https://github.com/sodane001/OtoRoom/compare/59a7df2de07a8aba3562b8ccc89d2fe55e6a3caa...756fd2dd6fd9d8f534e9b5edcb8ad4e3dd664e04) |
