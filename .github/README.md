@@ -1,6 +1,6 @@
 # <img src="../assets/OtoRoom.png" alt="" width="36" height="36"> OtoRoom（オトルーム）
 
-**Windows 10 / 11 x64 向け作曲ソフト　｜　開発版 0.0.20**
+**Windows 10 / 11 x64 向け作曲ソフト　｜　開発版 0.0.21**
 
 ピアノロールにメロディを打ち込み、伴奏と歌声を重ね、ミックスした曲を音声や歌詞付き動画に書き出せます。音源やエフェクトはアイテムごとに設定できるので、同じトラックでも A メロとサビで音色を変えられます。
 
@@ -48,6 +48,19 @@
 | 演奏を映像にする | **ピアノロールビュー**（F7）で落下するノートの色や光を調整。**楽曲ビジュアライザー**で 18 種の演出、20 種の配色、歌詞字幕を選んで MP4 に書き出せます。 |
 
 <details>
+<summary>画面例　VOCALOID7 と同期して歌詞や音符を編集する</summary>
+
+![OtoRoom のピアノロールに歌詞付きの 8 音と同期済みの表示がある画面例](images/vocaloid-piano.png)
+
+Windows 版 VOCALOID7 VSTi に接続して「ボーカロイド → ピアノロールで編集」を開きます。「歌声」でパートを選び、音符をダブルクリックして「きらきら ひかるよ」と入力すると 8 音に分かれます。停止中は両方の画面の変更が自動で同期され、再生中の編集は停止後に反映されます。
+
+![VOCALOID:AI の調声画面。発音記号、声量、音程、歌い始めと終わり、ビブラートを調整できます。](images/vocaloid-tuning.png)
+
+「調声」で音符ごとに歌い方を変えられます。複数の音を選んだ場合は、変更した項目だけを一括で反映します。通常版のエディターとボイスバンクが別途必要です。大切な曲は VOCALOID7 側でも保存してください。詳しくは[同期の手順と競合の解消方法](../README.md#ピアノロールで歌詞と音符を同期する)をご覧ください。
+
+</details>
+
+<details>
 <summary>画面例　MP3・WAV の歌声をピアノロールで補正する</summary>
 
 ![選んだ音を上下にドラッグして動かすピッチ補正の画面。下に元の波形、右上に逆再生の設定があります。](images/pitch.png)
@@ -69,7 +82,7 @@
 
 ウィンドウはタブをドラッグして移動・分割し、独立した画面にもできます。見失ったときは右上の「ツール」（F4）で名前を検索します。ショートカットは F9 の設定で変更でき、F1 の操作ガイドには現在の割り当てが表示されます。
 
-[0.0.20 の変更点](../installer/ReleaseNotes.md) · [キー早見表](../README.md#キー早見表) · [困ったとき](../README.md#困ったとき)
+[0.0.21 の変更点](../installer/ReleaseNotes.md) · [キー早見表](../README.md#キー早見表) · [困ったとき](../README.md#困ったとき)
 
 ## 曲の保存と書き出し
 
@@ -94,7 +107,7 @@
 ## 外部音源と連携
 
 - **UTAU**　利用する音源を自分で用意し、F10 の「音源を読み込む…」から登録します。登録後は「保存済み音源」から呼び出せます。[歌声と歌詞の編集](../README.md#歌声を作る)
-- **VOCALOID7 / VST**　「ボーカロイド」メニューから接続ガイドを開けます。VOCALOID7 Editor の対応製品・ボイスバンクや外部プラグインは別途必要です。対応形式は Windows x64 の VST3 楽器・エフェクトと VST2 エフェクトです。
+- **VOCALOID7 / VST**　「ボーカロイド → ピアノロールで編集」から音符と歌詞を同期できます。[パートの選択・歌詞の入力・調声](../README.md#ピアノロールで歌詞と音符を同期する)を参照してください。VOCALOID7 Editor の対応製品・ボイスバンクや外部プラグインは別途必要です。対応形式は Windows x64 の VST3 楽器・エフェクトと VST2 エフェクトです。
 - **声の音圧**　UTAU の「自動調声」から 0〜200 % に調整できます。伴奏を流しながら 100 % と「リードを強調」の 150 % を聴き比べてください。
 
 ## AI と一緒に曲を作る
@@ -148,6 +161,7 @@ dotnet run --project src -c Release
 
 | バージョン | 主な変更 | 差分 |
 | --- | --- | --- |
+| [0.0.21](https://github.com/sodane001/OtoRoom/tree/ff32027878e2d57fadf573704b72669d7b1ebf69) | VOCALOID7 のパートとピアノロールの双方向同期、歌詞・発音記号と調声の編集 | [前の版と比較](https://github.com/sodane001/OtoRoom/compare/f243ba0026c0b52ae088dfd78958c43cd181fc71...ff32027878e2d57fadf573704b72669d7b1ebf69) |
 | [0.0.20](https://github.com/sodane001/OtoRoom/tree/f243ba0026c0b52ae088dfd78958c43cd181fc71) | Astra の MP4 互換モード、入力エラーに応じた対処方法の表示 | [前の版と比較](https://github.com/sodane001/OtoRoom/compare/756fd2dd6fd9d8f534e9b5edcb8ad4e3dd664e04...f243ba0026c0b52ae088dfd78958c43cd181fc71) |
 | [0.0.19](https://github.com/sodane001/OtoRoom/tree/756fd2dd6fd9d8f534e9b5edcb8ad4e3dd664e04) | AI への長文の指示、ファイル添付、YouTube 動画の解析、API キーの暗号化保存 | [前の版と比較](https://github.com/sodane001/OtoRoom/compare/59a7df2de07a8aba3562b8ccc89d2fe55e6a3caa...756fd2dd6fd9d8f534e9b5edcb8ad4e3dd664e04) |
 | [0.0.18](https://github.com/sodane001/OtoRoom/tree/59a7df2de07a8aba3562b8ccc89d2fe55e6a3caa) | 専用プラグインと開発ガイド、UTAU の音圧拡張、プロジェクト整理 | [前の版と比較](https://github.com/sodane001/OtoRoom/compare/v0.0.17...59a7df2de07a8aba3562b8ccc89d2fe55e6a3caa) |
