@@ -1,0 +1,33 @@
+name: 改変・再配布の許可を相談する
+description: PR のための変更、本体や独自コードの改変・再配布を始める前にご相談ください。
+title: "【許可の相談】"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        [利用規約](https://github.com/sodane001/OtoRoom/blob/main/TERMS.md)をご確認ください。
+        管理者の回答を受けてから、許可された範囲で作業を始めてください。
+        バグ報告には[専用フォーム](https://docs.google.com/forms/d/e/1FAIpQLSdoQotzB_e3wuvpzrbm6M7mXw-AEeAKbOCIV47WeYCTkg84yw/viewform)をご利用ください。
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: 希望する内容
+      description: 当てはまるものをすべて選んでください。
+      options:
+        - label: プルリクエストのための改変
+        - label: 自分の環境での改変
+        - label: 本体・独自コード・改変版の再配布
+  - type: input
+    id: version
+    attributes:
+      label: 対象のバージョンまたはブランチ
+      placeholder: "例　0.0.16、main"
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 目的と範囲
+      description: 対象ファイルや変更案をお書きください。再配布を希望する場合は、配布先・方法・有償か無償かもお知らせください。個人情報や認証情報は含めないでください。
+    validations:
+      required: true

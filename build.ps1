@@ -37,7 +37,8 @@ foreach ($name in 'RoomTrim','RoomKeys'){
 }
 Copy-Item -LiteralPath build/native/RoomDrive.dll,build/OtoRoom/licenses/VST3.txt -Destination $exampleDir
 Copy-Item -LiteralPath 'native/Examples.txt' -Destination (Join-Path $exampleDir '使い方.txt')
-Copy-Item -LiteralPath README.md -Destination build/OtoRoom/
+$documents = @('README.md','TERMS.md')
+Copy-Item -LiteralPath $documents -Destination build/OtoRoom/
 Copy-Item -LiteralPath 'installer/ReleaseNotes.md' -Destination 'build/OtoRoom/リリースノート.md'
 & "$PSScriptRoot/installer/WriteGuide.ps1"
 & $Compiler /Q installer\OtoRoom.iss
@@ -52,7 +53,7 @@ $files = @('RoomTrim.vst3','RoomKeys.vst3','RoomDrive.dll','使い方.txt','VST3
 Compress-Archive -LiteralPath $files -DestinationPath "dist/$examples" -Force
 $source = "OtoRoom-$version-Source.zip"
 $zipPath = Join-Path $PSScriptRoot "dist/$source"
-$inputs = @(Get-Item -LiteralPath '.gitignore','README.md','build.ps1' -Force)
+$inputs = @(Get-Item -LiteralPath (@('.gitignore','build.ps1') + $documents) -Force)
 $inputs += @(Get-ChildItem -LiteralPath 'assets','installer','native','src','tests','tests/fixtures' -File)
 $inputs += @(Get-ChildItem -LiteralPath vendor/pluginterfaces,vendor/World -Recurse -File)
 $handle = [System.IO.File]::Create($zipPath)

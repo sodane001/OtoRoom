@@ -14,6 +14,20 @@ Confirm-OtoRoomPackage $setup
 Confirm-OtoRoomPackage $samples
 Confirm-OtoRoomPackage $examples
 Confirm-OtoRoomPackage $source
+$archive = [System.IO.Compression.ZipFile]::OpenRead($source)
+try {
+    foreach ($name in 'README.md','TERMS.md') {
+        $entry = $archive.GetEntry($name)
+        if (!$entry) { throw "Missing $name in the source archive" }
+        $stream = $entry.Open()
+        try { $digest = (Get-FileHash -InputStream $stream).Hash } finally { $stream.Dispose() }
+        if ($digest -ne (Get-FileHash -LiteralPath $name).Hash -or
+            $digest -ne (Get-FileHash -LiteralPath (Join-Path 'build/OtoRoom' $name)).Hash) {
+            throw "Document differs between source, archive and installer payload: $name"
+        }
+    }
+    Write-Output "OK   documentation and terms in app and source archive"
+} finally { $archive.Dispose() }
 foreach ($file in '図解ガイド.html','リリースノート.md') {
     $path=(Resolve-Path -LiteralPath "dist/OtoRoom-$version-$file").Path
     Confirm-OtoRoomPackage $path

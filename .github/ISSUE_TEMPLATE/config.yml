@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: バグ報告（Google フォーム）
+    url: https://docs.google.com/forms/d/e/1FAIpQLSdoQotzB_e3wuvpzrbm6M7mXw-AEeAKbOCIV47WeYCTkg84yw/viewform
+    about: 不具合の報告はこちらへ。OtoRoom のバージョンと再現手順をお知らせください。
