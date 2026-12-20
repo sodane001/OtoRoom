@@ -80,6 +80,7 @@ public partial class Studio
                 if(i<Current.Items.Count&&j<Current.Items[i].Notes.Count)Selected.Add(Current.Items[i].Notes[j]);
         }while(id!=null&&revision!=id&&src.Count!=0);
         Audio.Plugins.RestoreUnchanged(Song);
+        QueueVocaloid();
         RefreshAll();Roll.Center();Timeline.Reveal();
         if(Selected.MinBy(n=>n.Tick) is {} selected){Roll.Reveal(selected);if(Item.Vocal)VocalRoll.Reveal(selected);}
         Status(id!=null?"操作履歴から復元しました":redo?"やり直しました":"元に戻しました");

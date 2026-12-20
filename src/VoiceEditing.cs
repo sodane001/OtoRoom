@@ -240,7 +240,7 @@ public partial class Studio
     }
     internal void NavigateLyric(int direction,TextBox? input=null)
     {
-        var notes=OnlyActivePart?VocalOrder():Current.Items.Where(m=>m.Vocal).SelectMany(m=>m.Notes)
+        var notes=OnlyActivePart||EditingVocaloid?VocalOrder():Current.Items.Where(m=>m.Vocal).SelectMany(m=>m.Notes)
             .OrderBy(n=>n.Tick).ThenBy(n=>n.Pitch).ToArray();
         if(notes.Length==0)return;
         int i=direction>0?Array.FindLastIndex(notes,Selected.Contains):Array.FindIndex(notes,Selected.Contains);
@@ -264,7 +264,7 @@ public partial class Studio
     internal async Task<int> ApplyVocalText(TextBox input,bool advance)
     {
         var ordered=VocalOrder();
-        var before=Selected.Count==0?ordered:SelectedVoices();
+        var before=Selected.Count==0?ordered:EditingVocaloid?ordered.Where(Selected.Contains).ToArray():SelectedVoices();
         if(before.Length==0){Status("先に歌わせたい音の高さにノートを入力してください。");return 0;}
         var value=input.Text;
         if(Selected.Count==1&&value.Trim()==(before[0].Lyric??"あ")&&advance){

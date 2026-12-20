@@ -27,7 +27,7 @@ public sealed partial class PianoRoll(Studio s):Board(s)
     }
     bool centerWhenVisible;
     bool Mirrored=>this==S.Roll&&S.SequencerNotes!=null;
-    bool Singing=>T.Item.Vocal||Mirrored;
+    bool Singing=>T.Item.Vocal||Vocaloid7.IsEditor(T.Item.Generator)||Mirrored;
     IReadOnlyList<Note> DisplayNotes=>this==S.Roll?S.SequencerNotes??T.Notes:T.Notes;
     int vocalRows=14;
     double RowH=>DrumMode?Math.Clamp(Math.Floor((Line-GridTop)/10),18,25):Singing?Math.Clamp(Math.Floor((Line-GridTop)/vocalRows),13,22):Math.Clamp(Math.Floor((Line-GridTop)/14),11,15);
@@ -167,7 +167,7 @@ public sealed partial class PianoRoll(Studio s):Board(s)
     {
         if(part==null||n==null)return null;
         bool projected=Projection(part)!=null;
-        string lyric=part.Vocal||projected?n.Lyric??(projected?"":"あ"):"";
+        string lyric=part.Vocal||projected||Vocaloid7.IsEditor(part.Generator)?n.Lyric??(projected?"":"あ"):"";
         string source=projected?part==T.Item?S.SequencerSource(n):"VOCALOID7":
             S.Audio.VoiceOf(part)?.Missing.Contains(n)==true?"原音なし　・　歌詞または原音を確認してください":part.Instrument;
         return $"{lyric}　{KeyName(n.Pitch,part.Drums)}　　{Song.Position(n.Tick)}　・　{n.Length} tick　・　ベロシティ {n.Velocity}\n{T.Items.IndexOf(part)+1:00}　{part.Title}　｜　{source}"+(part.Vocal&&n.Delivery is {} d?"\n選択調声　｜　"+d.Hint:"")+(part.Vocal&&n.Emotion is {} moods?"\n感情カーブ　｜　"+moods.Label:"")+(part.Vocal&&(n.Humanize??part.Humanize) is {} h?"\n揺らぎ　｜　"+h.Hint:"")+(part.Vocal&&n.GeneratedBreath?"\n自動ブレス":"")+(part.Vocal&&n.PhraseBreak?"\nフレーズの区切り":"")+(part.Vocal&&n.LongVowel?"\n長音　｜　つながる前の母音を伸ばします":"");
@@ -185,9 +185,9 @@ public sealed partial class PianoRoll(Studio s):Board(s)
             var (part,n)=NoteAt(p);
             if(part!=null&&Projection(part)!=null||part==null&&Mirrored){
                 if(part!=null&&part!=T.Item)S.FocusRollItem(part,true);
-                _=S.ConnectVocaloid7();e.Handled=true;return;
+                S.EditProjectedNote(n);e.Handled=true;return;
             }
-            if(part is {Vocal:true}&&n!=null&&Tool!=RollTool.Erase){
+            if(part!=null&&(part.Vocal||Vocaloid7.IsEditor(part.Generator))&&n!=null&&Tool!=RollTool.Erase){
                 if(part!=T.Item)S.FocusRollItem(part,true);
                 S.EditLyric(n);e.Handled=true;return;
             }
@@ -222,7 +222,7 @@ public sealed partial class PianoRoll(Studio s):Board(s)
             if(button==MouseButton.Left){
                 if(dragPart!=null&&dragPart!=T.Item)S.FocusRollItem(dragPart,true);
                 S.Seek(hit?.Tick??anchor,this);
-                if(hit!=null)S.Status($"VOCALOID7　｜　{hit.Lyric}　{KeyName(hit.Pitch)}　・　{hit.Length} tick　｜　ダブルクリックで編集画面へ");
+                if(hit!=null)S.Status($"VOCALOID7　｜　{hit.Lyric}　{KeyName(hit.Pitch)}　・　{hit.Length} tick　｜　ダブルクリックで編集");
             }
             return false;
         }
@@ -269,7 +269,7 @@ public sealed partial class PianoRoll(Studio s):Board(s)
             dragPart=PartAt(anchor)??T.Item;
             if(Covers(dragPart,anchor)&&at<dragPart.From)at=dragPart.From;
             if(!dragPart.Drums&&Song.Guidance is {Snap:true} scale)pitch=scale.Nearest(pitch);
-            hit=new(){Pitch=pitch,Tick=at,Length=Math.Min(S.LengthTicks,Limit-at),Velocity=S.DefaultVel,Lyric=dragPart.Vocal?"あ":null};
+            hit=new(){Pitch=pitch,Tick=at,Length=Math.Min(S.LengthTicks,Limit-at),Velocity=S.DefaultVel,Lyric=dragPart.Vocal||Vocaloid7.IsEditor(dragPart.Generator)?"あ":null};
             dragPart.Notes.Add(hit);S.Selected.Clear();S.Selected.Add(hit);S.Preview(pitch,null,hit);
             mode="draw";
         }

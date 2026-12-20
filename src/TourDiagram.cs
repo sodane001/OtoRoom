@@ -33,6 +33,7 @@ internal sealed class TourDiagram:DockPanel
             "projects"=>["先頭に固定","ごみ箱へ","元に戻す"],
             "mcp"=>["キーの保存","添付","YouTube"],
             "mp4api"=>["MP4 を送信","互換モード"],
+            "vocaloidSync"=>["音符を描く","歌詞を入力","同期を確認"],
             "layout"=>["作曲","ミックス","映像・歌詞"],
             "history"=>["音符を追加","音源を変更","エフェクトを追加"],
             "monitor"=>["再生中","負荷が高い例"],
@@ -118,6 +119,7 @@ internal sealed partial class TourSketch:FrameworkElement
             case "reverse":case "pressure":ClipChart(d);break;
             case "plugins":case "projects":LibraryChart(d);break;
             case "mcp":case "mp4api":AiChart(d);break;
+            case "vocaloidSync":VocaloidChart(d);break;
             case "textfile":case "history":TextChart(d);break;
             case "layout":LayoutChart(d);break;
             case "monitor":LoadChart(d);break;

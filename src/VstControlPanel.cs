@@ -109,6 +109,11 @@ public partial class Studio
     void RecordVst(Effect fx,bool group)
     {
         if(fx.External is not {} patch)return;
+        if(Audio.Plugins.Get(fx) is {} editor&&Linked(fx,editor)){
+            if(!SyncVocaloid(fx,editor,patch.SyncPaused||VocaloidInUse?VocaloidDirection.Capture:VocaloidDirection.Auto,true))
+                throw new IOException(editor.Link.Issue);
+            return;
+        }
         byte[] old=patch.State;
         if(!Audio.Plugins.Capture(fx))return;
         long now=Environment.TickCount64;
@@ -156,6 +161,10 @@ public partial class Studio
                 continue;
             }
             if(!Audio.Plugins.Pending(fx))continue;
+            if(Linked(fx,host)){
+                if(!host.Link.Pending&&host.Link.Issue=="")host.Link.Due=0;
+                continue;
+            }
             try{
                 RecordVst(fx,true);
                 if(focusedVst==fx&&Workspace.IsCurrent("vst")){host.Refresh();RefreshVstPanel();}

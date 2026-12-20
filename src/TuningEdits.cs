@@ -10,6 +10,7 @@ public partial class Studio
     }
     internal void OpenTuner()
     {
+        if(EditingVocaloid){TuneVocaloid();return;}
         if(ClipSelection==null){
             var voices=SelectedVoices();
             if(voices.Length==0&&Item.Vocal)PickTuningNote();

@@ -73,7 +73,12 @@ public partial class Studio
         if(!force&&inspecting==n)return;
         inspecting=n;noteInspector.Children.Clear();if(n==null)return;
         Heading(noteInspector,"選択ノート　"+Position(n.Tick));
-        if(Item.Vocal){
+        if(EditingVocaloid&&Item.Notes.Contains(n)){
+            var voice=noteInspector.Put(new DockPanel{Height=27});
+            voice.Put(Btn("調声…",TuneVocaloid,"発音記号と歌い方を変更",67,22,"#315957"),Dock.Right);
+            voice.Put(Label("歌詞",12)).Width=81;
+            voice.Put(Btn(n.Lyric??"あ",()=>EditLyric(n),"ピアノロールで歌詞を編集",double.NaN,22,Field));
+        }else if(Item.Vocal){
             var line=noteInspector.Put(new DockPanel{Height=27});
             line.Put(Btn("手動調声",OpenTuner,"ピッチカーブと歌い方を編集",74,22,"#58384F"),Dock.Right);
             line.Put(Label("歌詞",12)).Width=81;

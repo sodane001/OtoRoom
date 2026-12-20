@@ -15,8 +15,8 @@ internal sealed record VocaloidReference(string Name,VocaloidScore.Entry[] Notes
     }
 }
 
-// A one-way view of the sequencer's own project. Never patch the VST state or
-// turn these notes into a second set of MIDI events. A draft is kept separately.
+// A read-only projection, also useful for third-party files. Only the explicit
+// part editor handles writing, and only for known VST component layouts.
 internal sealed class VocaloidScore
 {
     const int MaxJson=24*1024*1024, MaxNotes=100000, MaxState=8*1024*1024;

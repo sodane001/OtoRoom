@@ -51,7 +51,13 @@ public sealed class VstRack:IDisposable
         foreach(var next in Effects(target))
         {
             var patch=next.External!;
-            if(!existing.TryGetValue(patch.Identity,out var old)||old==next||old.External!.State!=patch.State)continue;
+            if(!existing.TryGetValue(patch.Identity,out var old)||old==next)continue;
+            if(old.External!.State!=patch.State){
+                if(Get(old) is not {Sequencer:true,Healthy:true} editor||
+                   old.External.EditTarget is not {} from||patch.EditTarget is not {} to||
+                   from.Track!=to.Track||from.Part!=to.Part||from.Ai!=to.Ai)continue;
+                editor.Link.Accepted??=old.External.State;
+            }
             if(running.Remove(old,out var host)){
                 running.Add(next,host);
                 lastRevision.Add(next,lastRevision[old]);lastRevision.Remove(old);
@@ -119,6 +125,7 @@ public sealed class VstRack:IDisposable
         foreach(var f in unavailable.Keys.Where(f=>f.External!.Id==id).ToList())unavailable.Remove(f);
     }
     public bool Pending(Effect fx)=>Get(fx) is {Healthy:true} v&&v.Revision!=lastRevision[fx];
+    internal void Acknowledge(Effect fx){if(Get(fx) is {} host)lastRevision[fx]=host.Revision;}
     public bool Capture(Effect fx)
     {
         if(Get(fx) is not {Healthy:true} host)return false;

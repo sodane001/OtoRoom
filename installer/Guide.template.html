@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>OtoRoom 0.0.20 ｜ 図解ガイド</title>
+<title>OtoRoom 0.0.21 ｜ 図解ガイド</title>
 <style>
 * { box-sizing:border-box }
 :root { font-family: "Yu Gothic UI","Hiragino Kaku Gothic ProN",Meiryo,sans-serif; color-scheme:dark; --ink:#f1f5f5; --muted:#acb5bf; --soft:#c7cfd6; --dark:#141618; --panel:#1c1f22; --boundary:#363b40; --accent:#6ae6d3; --light:#93c3ff; --hot:#ffcc80; --side:237px; --top:59px; scroll-padding-top:calc(var(--top) + 25px) }
@@ -81,7 +81,7 @@ dialog button { color:var(--accent); background:#243737; padding:2px 13px; margi
 @media print { :root{color-scheme:light; --ink:black; --muted:#444; --soft:#222; --accent:#14675c; --dark:white; --panel:white; --hot:#905900; --boundary:#aaa} header{position:static} aside,header a,figcaption,.lead,.keys,footer,.rect.on,dialog{display:none} header .mark,kbd{background:white} main{margin:0;padding:0} .steps{grid-template-columns:1fr;background:white} .steps button{display:block;padding:6px 12px;color:black} .steps button strong{display:inline;margin-right:8px} section{break-after:page;break-inside:avoid; padding:12px 0; border:0} section:last-of-type{break-after:auto} .photo img{max-height:49vh;object-fit:contain} }
 </style></head>
 <body id="home">
-<header><img src="{{Logo}}" width="32" height="32" alt=""><strong>OtoRoom</strong><span class="mark">0.0.20</span><b>図解ガイド</b><a href="#home">目次へ ↑</a></header>
+<header><img src="{{Logo}}" width="32" height="32" alt=""><strong>OtoRoom</strong><span class="mark">0.0.21</span><b>図解ガイド</b><a href="#home">目次へ ↑</a></header>
 <aside><input type="search" id="find" aria-label="目次を検索" placeholder="機能や操作から探す"><div id="none" role="status" hidden>該当する項目がありません</div>
 <nav aria-label="図解ガイドの目次"><h3>最初の操作</h3><a href="#NewInstruments"><b>01</b>基本操作</a>
 <h3>作曲とアレンジ</h3><a href="#Tempo"><b>02</b>テンポマップ</a>
@@ -114,10 +114,13 @@ dialog button { color:var(--accent); background:#243737; padding:2px 13px; margi
 <h3>プラグインと曲の管理</h3>
 <a href="#PluginManager"><b>29</b>専用プラグイン</a>
 <a href="#OrganizerGuide"><b>30</b>プロジェクトの整理</a>
+<h3>VOCALOID7 との連携</h3>
+<a href="#VocaloidPiano"><b>31</b>歌詞と音符の同期</a>
+<a href="#VocaloidTuning"><b>32</b>発音記号と調声</a>
 <p>検索後に Enter を押すと先頭の項目に移ります。Esc で検索を解除できます。</p></nav></aside>
 <main><article>
 <div class="lead">
-<div class="eyebrow">OtoRoom　／　全 30 レッスン</div>
+<div class="eyebrow">OtoRoom　／　全 32 レッスン</div>
 <h1>最初の一音から、曲の書き出しまで</h1>
 <p>起動画面で曲名と作業フォルダーを指定し「作成して開く」を押します。左上の「ツール」から、使いたいウィンドウを選びましょう。タブをつかんで端へ運ぶと画面を分割でき、ダブルクリックで分離できます。</p>
 <div class="keys"><a href="#Tempo"><kbd>Shift + T</kbd>　テンポ</a><a href="#Motion"><kbd>Shift + A</kbd>　中間点</a><a href="#Expression"><kbd>Ctrl + U</kbd>　歌声</a><a href="#ExportFilm"><kbd>Ctrl + E</kbd>　書き出し</a></div>
@@ -425,7 +428,29 @@ dialog button { color:var(--accent); background:#243737; padding:2px 13px; margi
 <button type="button" aria-pressed="false" data-area="36,10,10,6"><strong><span>03</span>元の場所に戻す</strong>「ごみ箱」から曲を選んで復元します。同じ名前の曲やフォルダーがある場合は、先にそちらの名前を変更してください。</button></div>
 <p class="tip"><b>TIP</b>「一覧から外す」は元の場所にファイルを残します。OtoRoom のごみ箱は元と同じドライブにあり、データは自動では消えません。</p>
 </section>
-<footer><span>OtoRoom 0.0.20　・　初期キーで説明しています。現在の割り当ては F1 で確認できます。</span><a href="#home">目次へ ↑</a></footer>
+<section id="VocaloidPiano">
+<div class="section-title"><b>31</b> <span class="topic">VOCALOID7　歌詞と音符の同期</span></div>
+<h2>ピアノロールで歌詞を入力する</h2><p>通常版の VOCALOID7 Editor とボイスバンクが必要です。「ボーカロイド」から接続したら、ボイスを選び「ピアノロールで編集」を押します。既存曲は VOCALOID7 でも先に保存してください。</p>
+<figure><div class="frame"><button class="photo" type="button" aria-label="歌声のピアノロールを拡大">
+<img src="{{VocaloidPiano}}" width="1440" height="900" alt="31　ピアノロール　VOCALOID7 の音符・歌詞と自動同期" loading="eager">
+<span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
+<div class="steps"><button type="button" aria-pressed="false" data-area="11,56,21,4"><strong><span>01</span>パートを選ぶ</strong>複数のパートがある場合は「歌声」から編集先を選びます。「● 自動同期」が目印です。</button>
+<button type="button" aria-pressed="false" data-area="4,69,35,17"><strong><span>02</span>音符を描く</strong>空白をクリックし、音符をドラッグして高さと位置を決めます。右端をつかむと長さを調整できます。音符は重ならないように並べてください。</button>
+<button type="button" aria-pressed="false" data-area="4,60,57,4"><strong><span>03</span>歌詞を入れる</strong>最初の音符をダブルクリックして「きらきら ひかるよ」と入力し、Enter を押すと 8 音に分かれます。「歌詞一括」では置換もできます。</button></div>
+<p class="tip"><b>TIP</b>停止中は両方の画面から変更を反映します。再生中の編集は停止後に送ります。同じパートを両方で変更したときは、必要な下書きを歌詞付き MIDI に保存し、「歌声」で残す側を選びます。</p>
+</section>
+<section id="VocaloidTuning">
+<div class="section-title"><b>32</b> <span class="topic">VOCALOID7　発音記号と調声</span></div>
+<h2>歌い始めの強さやビブラートを変える</h2><p>音符を選んで歌詞欄の右にある「調声」を開きます。VOCALOID:AI のパートでは音程や声量など 6 項目を調整できます。</p>
+<figure><div class="frame"><button class="photo" type="button" aria-label="発音記号と調声の設定を拡大">
+<img src="{{VocaloidTuning}}" width="448" height="375" alt="32　音符の調声　発音記号、声量、ビブラート" loading="eager">
+<span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
+<div class="steps"><button type="button" aria-pressed="false" data-area="35,13,61,10"><strong><span>01</span>発音を確認</strong>1 音を選ぶと発音記号を直接入力できます。日本語のかなから作り直すには「かなから」を押します。</button>
+<button type="button" aria-pressed="false" data-area="36,40,60,35"><strong><span>02</span>歌い方を調整</strong>標準は 50 です。まず「歌い始めの強さ」を少し上げてみましょう。複数の音符を選んだ場合、値が異なる項目は空欄です。</button>
+<button type="button" aria-pressed="false" data-area="36,75,60,17"><strong><span>03</span>揺れを調整</strong>ロングトーンの後半にビブラートを加えます。「決定」を押し、「同期済み」を確認してから曲を再生します。</button></div>
+<p class="tip"><b>TIP</b>「ピアノ試聴」では旋律だけを短く聴けます。実際の歌声や歌い方は接続中の音源で確認してください。</p>
+</section>
+<footer><span>OtoRoom 0.0.21　・　初期キーで説明しています。現在の割り当ては F1 で確認できます。</span><a href="#home">目次へ ↑</a></footer>
 </article></main>
 <dialog aria-labelledby="zoom-name"><div><strong id="zoom-name"></strong><button autofocus>閉じる　Esc</button></div><div class="imagebox"><img alt="" title="クリックで元の大きさと全体表示を切り替えます"></div></dialog>
 <script>

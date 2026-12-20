@@ -1,9 +1,41 @@
 // Test-only VST3 instrument. Its own class ID and factory are independent of
 // third-party plug-ins. Encode the received DAW clock in the state chunk.
 #include "../native/RoomComponent.h"
+#ifdef SEQUENCE_TEST
+static const TUID clockClass=INLINE_UID(0x4f746f52,0x54455354,0xd68f913a,0x410c3af0);
+struct SequenceControls final:Trim {
+    SequenceControls():Trim(true){}
+    tresult PLUGIN_API getState(IBStream*) override{return kResultOk;}
+    tresult PLUGIN_API setComponentState(IBStream*) override{ui[0]=0.;return kResultOk;}
+};
+#else
 static const TUID clockClass=INLINE_UID(0x4f746f52,0x54455354,0x9eff664a,0x2063c599);
+#endif
 struct Clock final:Trim {
     Clock():Trim(true){editorTitle=L"OtoRoom Clock Test";}
+#ifdef SEQUENCE_TEST
+    // Exercise an opaque project and a controller that resets on each load.
+    // Do not require or imitate any third-party product's class identifier.
+    room::Bytes project;
+    SequenceControls controls;
+    tresult PLUGIN_API queryInterface(const TUID id,void** out) override{
+        if(eq(id,IEditController_iid))return controls.queryInterface(id,out);
+        return Trim::queryInterface(id,out);
+    }
+    tresult PLUGIN_API getState(IBStream* s) override{
+        if(!s||project.empty())return kResultFalse;
+        return s->write(project.data(),(int32)project.size());
+    }
+    tresult PLUGIN_API setState(IBStream* s) override{
+        int64 size=0;
+        if(!s||s->seek(0,IBStream::kIBSeekEnd,&size)!=kResultOk||size<6||size>room::Payload||
+            s->seek(0,IBStream::kIBSeekSet,nullptr)!=kResultOk)return kResultFalse;
+        room::Bytes data((size_t)size);
+        if(s->read(data.data(),(int32)size)!=kResultOk)return kResultFalse;
+        project=std::move(data);
+        return kResultOk;
+    }
+#endif
     tresult PLUGIN_API setParamNormalized(ParamID id,double value) override{
         if(handler&&id==101){
             if(auto transport=query<ITransportControl>(handler,ITransportControl_iid)){

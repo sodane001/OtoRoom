@@ -21,10 +21,12 @@ public partial class Studio
         dockSeparate=bar.Put(Btn("外部表示",()=>_=ShowOutsideDock(),"同じ編集画面を独立したウィンドウで開きます",80,24,Edge),margin:2);
         var guide=bar.Put(UI.Icon("\uE897",()=>Vocaloid7Guide(),"VOCALOID7 の接続ガイド",29,14),Dock.Right);
         var midi=bar.Put(Btn("歌詞付き MIDI…",VocaloidMelody,"選択したメロディを VOCALOID7 に渡す",110,24,Edge),Dock.Right,3);
+        var roll=bar.Put(Btn("ピアノロールで編集",OpenVocaloidPiano,"音符・歌詞と調声を同期します",139,24,"#2A645C"),margin:2);
         bar.Put(dockCaption,margin:7);
         bar.SizeChanged+=(_,_)=>{
             dockSize.Width=dockSeparate.Width=bar.ActualWidth<175?Math.Max(52,(bar.ActualWidth-10)/2):80;
-            midi.Visibility=bar.ActualWidth>=370?Visibility.Visible:Visibility.Collapsed;
+            roll.Visibility=bar.ActualWidth>=356?Visibility.Visible:Visibility.Collapsed;
+            midi.Visibility=bar.ActualWidth>=500?Visibility.Visible:Visibility.Collapsed;
             guide.Visibility=bar.ActualWidth>=215?Visibility.Visible:Visibility.Collapsed;
             dockCaption.Visibility=bar.ActualWidth>=340?Visibility.Visible:Visibility.Collapsed;
         };

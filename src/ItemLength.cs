@@ -14,7 +14,7 @@ public sealed partial class Note
     internal const int MaxSpan=MaxBars*Whole*8;
     internal bool ValidFields()=>Pitch is >=0 and <=127&&Length is >0 and <=MaxSpan&&Velocity is >=1 and <=127&&
         Detune is >=-1200 and <=1200&&Vibrato is >=0 and <=200&&Slide is >=-1200 and <=1200&&
-        (BreathCut?.Valid()??true)&&(Humanize?.Valid()??true)&&(Delivery?.Valid()??true)&&(Tuning?.Valid()??true)&&Lyric is null or {Length:<=128}&&
+        (BreathCut?.Valid()??true)&&(Humanize?.Valid()??true)&&(Delivery?.Valid()??true)&&(Tuning?.Valid()??true)&&(Vocaloid?.Valid??true)&&Lyric is null or {Length:<=128}&&
         (Crop==null||Crop.Before is >=0 and <=MaxSpan&&Crop.After is >=0 and <=MaxSpan&&
          Crop.Visible is >0 and <=MaxSpan&&Crop.Before+Crop.Visible+Crop.After<=MaxSpan);
 }

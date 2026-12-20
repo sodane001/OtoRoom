@@ -5,10 +5,10 @@ public partial class Studio
 {
     readonly Button vocaloidOpen=new();
     StackPanel rollEditTools=null!,rollEntryTools=null!;
-    readonly TextBlock editorReadOnly=Label("   VOCALOID7　｜　クリックで再生位置を移動　・　ダブルクリックで編集画面へ   ",12,Accent,true);
+    readonly TextBlock editorReadOnly=Label("   VOCALOID7　｜　クリックで再生位置を移動　・　ダブルクリックで編集   ",12,Accent,true);
     readonly DockPanel vocaloidRollBar=new(){Height=32,Background=B("#253637"),Visibility=Visibility.Collapsed};
     readonly TextBlock vocaloidHint=Label("",12,Muted);
-    Button draftSwitch=null!,vocalRefresh=null!,scoreMenu=null!;
+    Button draftSwitch=null!,vocalRefresh=null!,scoreMenu=null!,vocalSync=null!;
     MusicItem? displayedVocaloid;
     VocaloidScore? sequence;
     VocaloidReference? reference;
@@ -38,17 +38,23 @@ public partial class Studio
         vocaloidOpen.Click+=(_,_)=>StartVocaloid7();vocaloidOpen.Height=24;vocaloidOpen.Padding=new(5,0,5,0);
         vocaloidOpen.Background=B("#2A645C");vocaloidOpen.Cursor=Cursors.Hand;
         vocaloidRollBar.Put(vocaloidOpen,Dock.Left,4);
-        draftSwitch=vocaloidRollBar.Put(Btn("下書き",ToggleDraft,"VOCALOID7 の歌声と OtoRoom の下書きを切り替えます",86,24,Edge),Dock.Left,2);
-        vocalRefresh=vocaloidRollBar.Put(UI.Icon("\uE72C",()=>_=ReadVocaloidScore(true),"接続中の編集画面から歌詞と音符を読み直す",28,14,Accent),Dock.Left,2);
-        scoreMenu=vocaloidRollBar.Put(UI.Drop("表示 ▾",ScoreSources,"トラックの表示・VPRX や MIDI の参照"),Dock.Left,1);
+        vocalSync=vocaloidRollBar.Put(Btn("ここで編集",ToggleVocaloidSync,"編集する歌声パートを選択",102,24,"#315957"),Dock.Left,2);
+        scoreMenu=vocaloidRollBar.Put(UI.Drop("歌声 ▾",ScoreSources,"パート選択・同期・VPRX や MIDI の参照"),Dock.Left,1);
+        vocalRefresh=vocaloidRollBar.Put(UI.Icon("\uE72C",()=>{
+            if(Item.Generator?.External?.EditTarget!=null)SyncFromRoll(VocaloidDirection.Auto);
+            else _=ReadVocaloidScore(true);
+        },"接続中の編集画面から歌詞と音符を読み直す",28,14,Accent),Dock.Left,2);
+        draftSwitch=vocaloidRollBar.Put(Btn("下書き",ToggleDraft,"VOCALOID7 の全体表示とパート編集を切り替えます",86,24,Edge),Dock.Right,2);
         var midi=vocaloidRollBar.Put(Btn("歌詞付き MIDI…",VocaloidMelody,"OtoRoom の下書きを歌詞付き MIDI で保存",113,24,Edge),Dock.Right,4);
         vocaloidRollBar.Put(vocaloidHint,margin:6);
         vocaloidRollBar.SizeChanged+=(_,_)=>{
             double w=vocaloidRollBar.ActualWidth;
-            midi.Visibility=w>730?Visibility.Visible:Visibility.Collapsed;
-            vocaloidOpen.Width=w>=470?154:78;
-            draftSwitch.Visibility=w>=275?Visibility.Visible:Visibility.Collapsed;
-            vocalRefresh.Visibility=w>=244?Visibility.Visible:Visibility.Collapsed;
+            midi.Visibility=w>=890?Visibility.Visible:Visibility.Collapsed;
+            vocaloidOpen.Width=w>=660?154:78;
+            vocaloidOpen.Visibility=w>=320?Visibility.Visible:Visibility.Collapsed;
+            draftSwitch.Visibility=w>=760?Visibility.Visible:Visibility.Collapsed;
+            vocalRefresh.Visibility=w>=504?Visibility.Visible:Visibility.Collapsed;
+            vocalSync.Visibility=w>=195?Visibility.Visible:Visibility.Collapsed;
             UpdateScoreHint();
         };
         Roll.IsVisibleChanged+=(_,_)=>{
@@ -56,7 +62,7 @@ public partial class Studio
             nextRead=0;UpdateVocaloidRoll();
             Dispatcher.BeginInvoke(()=>{
                 if(!Roll.IsVisible||displayedVocaloid!=Item)return;
-                if(SequencerNotes!=null){Roll.OpenVocalView();RollHint();}
+                Roll.OpenVocalView();RollHint();
                 PollVocaloidScore();
             },System.Windows.Threading.DispatcherPriority.Loaded);
         };
@@ -69,8 +75,25 @@ public partial class Studio
             var option=new MenuItem{Header=name,IsChecked=on,ToolTip=tip,IsEnabled=run!=null};
             option.Click+=(_,_)=>run?.Invoke();menu.Items.Add(option);
         }
+        var patch=Item.Generator!.External!;
+        bool linked=patch.EditTarget!=null;
+        bool live=VocaloidReady&&linked&&!VocaloidInUse;
+        if(VocaloidSequence.TryRead(patch.State) is {Parts.Count:>0} project){
+            var choose=new MenuItem{Header="編集するパートを選択"};
+            FillVocaloidParts(choose,project);
+            menu.Items.Add(choose);
+        }
+        if(linked){
+            Add("自動同期","停止中に双方向で反映します。再生中の編集は停止後に送ります。",!patch.SyncPaused,ToggleVocaloidSync);
+            Add("今すぐ同期","両方で変更された場合は自動で上書きしません。",false,live?()=>SyncFromRoll(VocaloidDirection.Auto):null);
+            Add("VOCALOID7 の譜面を取り直す…","このパートの下書きを入れ替えます。",false,live?()=>SyncFromRoll(VocaloidDirection.Receive):null);
+            Add("OtoRoom の譜面で置き換える…","VOCALOID7 の選択中のパートだけを更新します。",false,live?()=>SyncFromRoll(VocaloidDirection.Replace):null);
+        }else Add("ここで編集","歌声パートの編集を始めます。",false,()=>BeginVocaloidEdit());
+        menu.Items.Add(new Separator());
         Add("歌声を表示","歌詞・音程・長さを確認します。",SequencerNotes!=null,shownNotes.Length>0?()=>{if(draftChosen)ToggleDraft();}:null);
-        Add("下書きを編集","OtoRoom の下書きは独立しています。",SequencerNotes==null,()=>{if(SequencerNotes!=null)ToggleDraft();});
+        Add(linked?"パートを編集":"下書きを編集","OtoRoom の音符を編集します。",SequencerNotes==null,()=>{if(SequencerNotes!=null)ToggleDraft();});
+        if(shownNotes.Length>0)Add("表示中の音符を下書きにコピー…","自動同期を解除して独立した下書きを作ります。",false,()=>CopyVisibleVoice());
+        Add("歌詞付き MIDI を書き出す…","下書きをファイルに保存します。",false,VocaloidMelody);
         if(sequence?.Tracks is {Length:>1} tracks){
             menu.Items.Add(new Separator());
             Add("すべての歌声","トラックごとに色分けして表示します。",voiceTrack==0,()=>SetScoreTrack(0));
@@ -114,26 +137,39 @@ public partial class Studio
     void UpdateScoreHint()
     {
         if(displayedVocaloid==null||draftSwitch==null)return;
+        var patch=displayedVocaloid.Generator!.External!;
+        bool linked=patch.EditTarget!=null;
         bool live=VocaloidReady,showing=SequencerNotes!=null;
+        var link=Audio.Plugins.Get(displayedVocaloid.Generator)?.Link;
         DisplayRollTools(showing);
-        vocaloidOpen.Content=vocaloidRollBar.ActualWidth>=470?(live?"VOCALOID7 を開く":"VOCALOID7 に再接続"):(live?"編集画面":"再接続");
+        vocaloidOpen.Content=vocaloidRollBar.ActualWidth>=660?(live?"VOCALOID7 を開く":"VOCALOID7 に再接続"):(live?"編集画面":"再接続");
         vocaloidOpen.ToolTip=VocaloidAction;
-        draftSwitch.Content=showing?"下書きへ":"歌声を表示";
+        draftSwitch.Content=showing?linked?"編集に戻る":"下書きへ":"歌声を表示";
         draftSwitch.IsEnabled=shownNotes.Length!=0;
-        vocalRefresh.IsEnabled=reference==null&&live&&!fetchingScore&&!Audio.Playing;
-        vocalRefresh.ToolTip=reference==null?"接続中の歌詞と音符を読み直す":"「表示」からファイルの参照を解除すると更新できます。";
-        scoreMenu.Content=voiceTrack>0?$"表示　{voiceTrack:00} ▾":"表示 ▾";
+        vocalRefresh.IsEnabled=reference==null&&live&&!fetchingScore&&!VocaloidInUse&&link?.Work==null;
+        vocalRefresh.ToolTip=reference!=null?"「歌声」からファイルの参照を解除すると更新できます。":linked?"今すぐ同期":"接続中の歌詞と音符を読み直す";
+        scoreMenu.Content=voiceTrack>0?$"歌声 {voiceTrack:00} ▾":"歌声 ▾";
+        vocalSync.Content=linked?(patch.SyncPaused?"○ 自動同期":"● 自動同期"):reference!=null?"下書きにコピー":"ここで編集";
+        vocalSync.Background=B(linked&&patch.SyncPaused?Edge:"#315957");
+        vocalSync.ToolTip=linked?"クリックで自動同期をオン・オフします。再生中の編集は停止後に送ります。":"VOCALOID7 のパートを選んで音符を編集します。";
         string state=showing?reference!=null?$"参照　{shownNotes.Length} 音　｜　{reference.Name}（表示のみ）":
-                $"歌声　{shownNotes.Length} 音　｜　編集は VOCALOID7 で":
+                $"歌声　{shownNotes.Length} 音　｜　ダブルクリックで編集":
             draftChosen?"下書き　｜　「歌声を表示」で表示を切り替えます。":
             sequence?.Outside>0?"歌声がアイテムの範囲外です。長さを確認してください。":
-            !live?"下書き　｜　再接続、または「表示」から VPRX を参照できます。":
+            !live?"下書き　｜　再接続、または「歌声」から VPRX を参照できます。":
             fetchingScore?"歌詞と音符を取得中…":
-            sequence==null?"下書き　｜　編集後に更新するか「表示」で VPRX を参照できます。":
-            "下書き　｜　VOCALOID7 に音符を入力するとここに表示されます。";
+            sequence==null?"下書き　｜　編集後に更新するか「歌声」で VPRX を参照できます。":
+            "下書き　｜　「ここで編集」でパートを選択";
+        if(!showing&&patch.EditTarget is {} target){
+            string mode=!live?"未接続":link?.Last==VocaloidChange.Conflict&&link.Issue!=""?link.Issue:
+                patch.SyncPaused?"手動":link?.Pending==true?VocaloidInUse?"停止後に同期":"変更あり":
+                link?.Issue.Length>0?link.Issue:link?.Sending==true?"同期中…":link?.Accepted==null?"確認中…":"同期済み";
+            state=mode+$"　｜　{target.Label}　・　{Item.Notes.Count} 音";
+        }
         if(!live&&showing&&reference==null)state+="　・　保存済み";
         if(showing&&sequence?.Outside>0)state+=$"　・　範囲外 {sequence.Outside} 音";
-        if(readError!="")state=readError;
+        if(readError!=""&&!linked)state=readError;
+        vocaloidHint.Foreground=B(linked&&link?.Issue.Length>0&&(!patch.SyncPaused||link.Last==VocaloidChange.Conflict)?Hot:linked&&live&&!patch.SyncPaused?Accent:Muted);
         vocaloidHint.Text=state;vocaloidHint.ToolTip=state;
     }
     internal void ToggleDraft()
@@ -161,7 +197,7 @@ public partial class Studio
         var patch=Item.Generator!.External!;
         bool changed=displayedVocaloid!=Item||reference!=patch.ScoreReference;
         if(changed){
-            displayedVocaloid=Item;draftChosen=false;readError="";nextRead=0;voiceTrack=0;
+            displayedVocaloid=Item;draftChosen=patch.EditTarget!=null&&patch.ScoreReference==null;readError="";nextRead=0;voiceTrack=0;
             reference=patch.ScoreReference;
             lastScoreState=lastLiveState=null;sequence=null;shownNotes=[];scoreRevision++;
         }
@@ -180,7 +216,7 @@ public partial class Studio
         projectedFrom=Item.From;projectedEnd=Item.End;projectedLimit=Song.Duration;
         if(voiceTrack!=0&&found?.Tracks.Contains(voiceTrack)!=true)voiceTrack=0;
         shownNotes=found?.Project(Item,Song.Duration,voiceTrack)??[];
-        if(shownNotes.Length==0)draftChosen=false;
+        if(shownNotes.Length==0)draftChosen=Item.Generator?.External?.EditTarget!=null&&reference==null;
         if(SequencerNotes is {} notes&&(changed||empty)){
             if(Selected.Count>0&&!changed)draftChosen=true;
             else{
@@ -192,12 +228,13 @@ public partial class Studio
     }
     void PollVocaloidScore()
     {
-        if(displayedVocaloid==null||reference!=null||!Roll.IsVisible||draftChosen||fetchingScore||Audio.Playing||
+        if(displayedVocaloid==null||displayedVocaloid.Generator?.External?.EditTarget!=null||reference!=null||!Roll.IsVisible||draftChosen||fetchingScore||Audio.Playing||
             VstBusy||rendering!=null||Environment.TickCount64<nextRead)return;
         _=ReadVocaloidScore(false);
     }
     internal async Task ReadVocaloidScore(bool manual)
     {
+        if(Item.Generator?.External?.EditTarget!=null){if(manual)SyncFromRoll(VocaloidDirection.Auto);return;}
         nextRead=Environment.TickCount64+2500;
         if(fetchingScore||Audio.Playing||reference!=null||displayedVocaloid!=Item||!Roll.IsVisible||VstBusy||rendering!=null||Roll.IsMouseCaptured||
             Item.Generator is not {} fx||Audio.Plugins.Get(fx) is not {Healthy:true} host||

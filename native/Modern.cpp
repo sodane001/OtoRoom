@@ -55,6 +55,33 @@ static string keyFor(const TUID cid){
     return key;
 }
 
+// The editor does not always notify setDirty for lyric edits. Check the exact
+// last component again on the VST UI thread before replacing it. V7 rebuilds
+// the ZIP on every getState, so the DOS time in each paired header can change.
+static bool sameSequence(const Bytes& a,const Bytes& b){
+    if(a.empty()||a.size()!=b.size())return false;
+    if(a==b)return true;
+    constexpr size_t base=6;
+    if(a.size()<base+22)return false;
+    auto word=[&](size_t at)->size_t{return a[at]|(a[at+1]<<8);};
+    auto dword=[&](size_t at){return word(at)|(word(at+2)<<16);};
+    auto end=a.size()-22;
+    if(dword(end)!=0x06054b50||word(end+10)>4096)return false;
+    size_t entry=base+dword(end+16);
+    // Work on the fresh copy. All offsets are checked against the first,
+    // immutable snapshot before permitting any timestamp to differ.
+    Bytes copy=b;
+    for(size_t i=0;i<word(end+10);i++){
+        if(entry+46>end||dword(entry)!=0x02014b50)return false;
+        auto local=base+dword(entry+42);
+        if(local+30>entry||dword(local)!=0x04034b50)return false;
+        std::copy_n(a.data()+local+10,4,copy.data()+local+10);
+        std::copy_n(a.data()+entry+12,4,copy.data()+entry+12);
+        entry+=46+word(entry+28)+word(entry+30)+word(entry+32);
+    }
+    return entry==end&&a==copy;
+}
+
 struct Modern final:Plugin,IHostApplication,IComponentHandler,IComponentHandler2,IPlugFrame,ITransportControl {
     using Term=bool(*)();
     Term exitModule=nullptr;
@@ -69,6 +96,7 @@ struct Modern final:Plugin,IHostApplication,IComponentHandler,IComponentHandler2
     IPlugView* view=nullptr;
     bool initialized=false,ownCtrl=false,active=false,playing=false,uiAttempted=false;
     std::recursive_mutex processLock;
+    Bytes lastSequence;
     std::mutex valuesLock;
     std::atomic<int> restart{0};
     std::vector<ParameterInfo> infos;
@@ -326,6 +354,7 @@ struct Modern final:Plugin,IHostApplication,IComponentHandler,IComponentHandler2
             fail("プラグインのデータが 8 MB を超えています。専用画面で別途保存してください。");
         if(bus->sequencer&&ok!=kResultOk&&controller.data.empty())
             fail("VOCALOID7 のシーケンスを取得できません。エディターの処理が完了してから再試行してください。");
+        if(bus->sequencer)lastSequence=processor.data;
         Packet p;p.put(3);p.blob(processor.data);p.blob(controller.data);
         int count=0;
         for(auto& i:infos)if(!(i.flags&ParameterInfo::kIsReadOnly))count++;
@@ -335,6 +364,31 @@ struct Modern final:Plugin,IHostApplication,IComponentHandler,IComponentHandler2
             p.put(i.id);p.put(automated[j]?baseline[j]:normal(ctrl->getParamNormalized(i.id)));
         }
         return p.data;
+    }
+    // Run on the host UI thread. A sequence edit changes the component only,
+    // keeping the same controller, open editor, parameters and audio routing.
+    void applySequence(Bytes data,int expected) override{
+        if(!bus->sequencer||!generator||rendering||data.empty())fail("The sequencer is unavailable");
+        std::lock_guard guard(processLock);
+        Stream current;
+        if(bus->revision!=expected||comp->getState(&current)!=kResultOk||current.overflow||
+           !sameSequence(lastSequence,current.data)||bus->revision!=expected)
+            fail("編集画面の状態が変わりました。歌声を読み直してください。");
+        // setComponentState can reset writable controller values even though
+        // the edited score contains no DAW parameter changes. Preserve them
+        // before touching either interface. Leave automation lanes intact.
+        std::vector<std::pair<ParamID,double>> controls;
+        if(ctrl)for(auto& p:infos)if(!(p.flags&ParameterInfo::kIsReadOnly)){
+            auto j=indices[p.id];
+            controls.emplace_back(p.id,automated[j]?baseline[j]:normal(ctrl->getParamNormalized(p.id)));
+        }
+        lastSequence.clear();
+        Stream component;component.data=std::move(data);
+        if(comp->setState(&component)!=kResultOk)fail("VOCALOID7 が歌声の変更を受け付けませんでした。");
+        if(ctrl){component.cursor=0;ctrl->setComponentState(&component);}
+        for(auto [id,value]:controls)
+            if(normal(ctrl->getParamNormalized(id))!=value)set(id,value);
+        bus->latency=(int)proc->getLatencySamples();
     }
     // setupProcessing must run on the main thread while the processor is inactive.
     void renderMode(bool offline) override{

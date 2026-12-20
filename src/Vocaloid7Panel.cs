@@ -72,13 +72,21 @@ public partial class Studio
     internal void CreateVocaloid7(Effect instrument)
     {
         var item=Vocaloid7.NewItem(Song,instrument);
+        var patch=instrument.External!;
+        if(Audio.Plugins.Get(instrument) is {Sequencer:true}&&
+           VocaloidSequence.TryRead(patch.State)?.Parts is [var part]){
+            try{
+                item.Notes=part.ToNotes(0,Song.Duration);
+                patch.EditTarget=part.Target;
+            }catch(InvalidDataException){/* Keep the whole project and offer the reference view. */}
+        }
         Checkpoint();
         if(Song.Tracks.Count<64){
             var track=new Track{Name="VOCALOID7",Color=1,Tags="歌声",Items=[item],Volume=90};
             Song.Tracks.Add(track);
             Index=Song.Tracks.Count-1;
         }else PutPart(Current,item);
-        ClipSelection=null;ItemFocus=true;Selected.Clear();
+        ClipSelection=null;ItemFocus=patch.EditTarget==null;Selected.Clear();
         Commit();Timeline.Reveal();Timeline.Follow(PositionTick);Roll.Center();
         Workspace.Activate("track");
     }
@@ -109,6 +117,7 @@ public partial class Studio
             if(host!.Controls.Length>0)line.Put(Btn("パラメーター",()=>_=ShowVst(fx,true),null,108,22,Edge),Dock.Right);
             line.Put(Btn(fx.Enabled?"音源を無効にする":"音源を有効にする",()=>Edit(()=>fx.Enabled=!fx.Enabled),"接続を保持して音源の処理を切り替えます。",double.NaN,22,Field),margin:1);
         }
-        var hint=properties.Put(Label("歌詞と音符は「VOCALOID7 Editor」タブで編集できます。",11.5,Muted));hint.Margin=new(2,4,2,4);hint.TextWrapping=TextWrapping.Wrap;
+        properties.Put(Btn("ピアノロールで編集",OpenVocaloidPiano,"音符・歌詞・調声を編集して VOCALOID7 に同期",double.NaN,25,"#2A645C")).Margin=new(1,3,1,1);
+        var hint=properties.Put(Label("音符をダブルクリックして歌詞を入力。「歌声」から同期するパートを選べます。",11.5,Muted));hint.Margin=new(2,4,2,4);hint.TextWrapping=TextWrapping.Wrap;
     }
 }

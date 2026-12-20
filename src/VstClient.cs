@@ -17,14 +17,25 @@ public sealed class VstPatch
     public byte[] State {get;set;}=[];
     [JsonInclude,JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     internal VocaloidReference? ScoreReference {get;set;}
+    [JsonInclude,JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    internal VocaloidTarget? EditTarget {get;set;}
+    [JsonInclude,JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    internal bool SyncPaused {get;set;}
+    // Only present when a conflict was saved. Keep the source of each local
+    // row, including vendor fields not represented by an OtoRoom Note.
+    [JsonInclude,JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    internal byte[]? DraftBase {get;set;}
     [JsonIgnore] public bool Instrument=>Id.StartsWith("VST3i:");
     [JsonIgnore] public string Format=>Instrument||Id.StartsWith("VST3:")?"VST3":"VST2";
     public bool Valid()=>Id is {Length:>5 and <=256}&&(Instrument||Id.StartsWith("VST3:")||Id.StartsWith("VST2:"))
         &&Name is {Length:>0 and <=512}&&Vendor is {Length:<=512}&&State is {Length:<8388608}
-        &&(ScoreReference==null||Id==Vocaloid7.ClassId&&ScoreReference.Valid());
+        &&(ScoreReference==null||Id==Vocaloid7.ClassId&&ScoreReference.Valid())
+        &&(EditTarget==null||Id==Vocaloid7.ClassId&&EditTarget.Valid)
+        &&(DraftBase==null||EditTarget!=null&&DraftBase.Length is >0 and <8388608);
     // Snapshots share immutable opaque state. A subsequent edit replaces the byte array.
     internal object Identity {get;set;}=new();
-    public VstPatch Copy()=>new(){Id=Id,Name=Name,Vendor=Vendor,State=State,ScoreReference=ScoreReference};
+    public VstPatch Copy()=>new(){Id=Id,Name=Name,Vendor=Vendor,State=State,ScoreReference=ScoreReference,
+        EditTarget=EditTarget,SyncPaused=SyncPaused,DraftBase=DraftBase};
 }
 public sealed record VstRegistration(string Id,string Key,string Name,string Vendor,string Path,string Hash)
 {
@@ -197,7 +208,7 @@ public sealed partial class VstSession:IDisposable
             try{
                 if(op==0){map.Write(1096,Sequencer?1:0);EnableTransport(Sequencer);started=process.Start();}
                 else command.Set();
-                int timeout=op switch{0 or 4 when Sequencer=>180000,0 or 4 or 9=>15000,3 when Sequencer=>forDisplay?900:15000,_=>3000};
+                int timeout=op switch{0 or 4 when Sequencer=>180000,0 or 4 or 9 or 10=>15000,3 when Sequencer=>forDisplay?900:15000,_=>3000};
                 Wait(timeout,token);
             }
             catch(TimeoutException)when(Sequencer&&op==3){replyPending=true;throw;}
@@ -235,14 +246,16 @@ public sealed partial class VstSession:IDisposable
         if(result.Count==0)throw new InvalidDataException("対応する VST3 音源または VST エフェクトがありません。");
         return result;
     }
-    public static VstSession Start(VstRegistration registration,VstPatch patch,CancellationToken token=default)
+    public static VstSession Start(VstRegistration registration,VstPatch patch,CancellationToken token=default)=>
+        StartCore(registration,patch,token,Vocaloid7.IsEditor(registration));
+    internal static VstSession StartCore(VstRegistration registration,VstPatch patch,CancellationToken token,bool sequencer)
     {
         token.ThrowIfCancellationRequested();
         string path=VstCatalog.Resolve(registration.Path);
         using var file=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read);
         if(registration.Id!=patch.Id||registration.Hash!=VstCatalog.Fingerprint(file))
             throw new InvalidDataException("登録後に VST が変わりました。ファイルから再登録してください。");
-        var client=new VstSession{Sequencer=Vocaloid7.IsEditor(registration)};
+        var client=new VstSession{Sequencer=sequencer};
         try{
             using var data=client.Launch(path,registration.Key,patch.State,token);
             client.ReadControls(data);
@@ -289,6 +302,20 @@ public sealed partial class VstSession:IDisposable
             return state;
         }
         finally{capturing=false;Monitor.Exit(sync);}
+    }
+    internal void ApplySequence(byte[] state,int expectedRevision)
+    {
+        if(!Sequencer||Offline||state.Length is <16 or >=Capacity||BitConverter.ToInt32(state)!=3)
+            throw new InvalidDataException("VOCALOID7 の接続と保存データを確認してください。");
+        int length=BitConverter.ToInt32(state,4);
+        if(length<1||length>state.Length-16)throw new InvalidDataException("歌声のデータを読み取れません。");
+        lock(sync){
+            capturing=true;
+            try{
+                using var reply=Request(10,w=>{w.Write(expectedRevision);w.Write(length);w.Write(state,8,length);});
+                Reset();
+            }finally{capturing=false;}
+        }
     }
     public bool OpenEditor(bool show=true,CancellationToken token=default)
     {
@@ -357,7 +384,7 @@ public sealed partial class VstSession:IDisposable
                 map.WriteArray(1144,motion.Ramps,0,motion.Ramps.Length);
             }
             map.Write(36,frame);map.Write(40,reset);map.Write(60,stopped?1:0);audio.Set();
-            if(!done.WaitOne(Offline?5000:Sequencer&&capturing?3000:250)||map.ReadInt32(20)!=1)
+            if(!done.WaitOne(Offline?5000:Sequencer&&(capturing||stopped)?3000:250)||map.ReadInt32(20)!=1)
                 throw new IOException("プラグインが応答しないため、処理をバイパスしました。");
             map.ReadArray(AudioOffset,wet,0,count);
             for(int i=0;i<count;i++)if(!float.IsFinite(wet[i]))throw new IOException("VST の出力が不正です。");

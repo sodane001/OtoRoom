@@ -27,6 +27,8 @@ try {
     } else {
         & $cl @flags @includes /LD "$root\tests\ClockInstrument.cpp" "/FeClockInstrument.vst3" /link @lib
         if($LASTEXITCODE -ne 0){throw 'Failed to build test clock'}
+        & $cl @flags @includes /LD /DSEQUENCE_TEST "$root\tests\ClockInstrument.cpp" "/FeSequenceInstrument.vst3" /link @lib
+        if($LASTEXITCODE -ne 0){throw 'Failed to build test sequencer'}
         foreach($sample in 'RoomTrim','RoomDrive','RoomKeys'){
             $ext=if($sample -ne 'RoomDrive'){'vst3'}else{'dll'}
             & $cl @flags @includes /LD "$PSScriptRoot\$sample.cpp" "/Fe$sample.$ext" /link @lib

@@ -54,6 +54,21 @@ internal sealed partial class TourSketch
             d.Txt(action,w-85,y,12,active?Accent:Muted,true);
         }
     }
+    void VocaloidChart(DrawingContext d)
+    {
+        d.Txt("ピアノロール",13,15,12,Ink,true);
+        d.Txt(option==2?"✓ 同期済み":"● 自動同期",w-96,15,12,Accent,true);
+        d.Rect(Grey,12,31,w-24,52);
+        double unit=(w-24)/6;
+        for(int i=1;i<6;i++)d.Rect("#444951",12+unit*i,31,1,52);
+        for(int i=0;i<4;i++){
+            double x=13+unit*(i+1),y=i is 1 or 2?36:59;
+            d.Rect(option==1&&i>=2?Ink:Purple,x,y,unit-4,19);
+            d.Txt((option==0?"ああああ":"あおそら")[i].ToString(),x+5,y+9,12,Dark,true);
+        }
+        d.Rect("#264A46",12,91,w-24,30);
+        d.Txt(option switch{0=>"空白をクリックして音符を追加",1=>"歌詞　 そら　　 Enter で反映",_=>"VOCALOID7　　あ・お・そ・ら"},20,106,12,Accent,true,max:w-36);
+    }
     void AiChart(DrawingContext d)
     {
         if(kind=="mp4api"){

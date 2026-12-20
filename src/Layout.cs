@@ -100,7 +100,8 @@ public partial class Studio
         melodicTools.Put(HintFor(Btn("＋ コード",Chord,"コードを挿入"),"chord"),margin:5);
         melodicTools.Put(HintFor(UI.Icon("\uE8F1",()=>Workspace.Activate("scale"),"スケールガイド",27,13),"scale"));
         DrumEntryTools(rollEntryTools);ZoomButtons(r,Roll);
-        var piano=new DockPanel();piano.Put(VoiceControls(true),Dock.Top);piano.Put(VocaloidRollBar(),Dock.Top);piano.Put(Roll);
+        var piano=new DockPanel();piano.Put(VoiceControls(true),Dock.Top);piano.Put(VocaloidRollBar(),Dock.Top);
+        piano.Put(VocaloidLyricBar(),Dock.Top);piano.Put(Roll);
         Workspace.AddPanel("roll","ピアノロール","\uE8F1",PianoWorkspace(WithTools(piano,r)),Row());
         var inspect=new ScrollViewer{Content=properties,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false};
         Workspace.AddPanel("track","プロパティ","\uE9E9",inspect,Row());
@@ -173,7 +174,8 @@ public partial class Studio
         SetRollTool((RollTool)Prefs.NoteTool,false);
         row.Put(Divider());
     }
-    void RollHint()=>Status(SequencerNotes!=null?"歌声の表示中　｜　音符にマウスを重ねると歌詞と音程を確認できます。ダブルクリックで編集画面を開きます。":
+    void RollHint()=>Status(SequencerNotes!=null?"歌声の表示中　｜　ダブルクリックで音符を編集します。":
+        EditingVocaloid?"VOCALOID7　｜　ダブルクリックで歌詞入力　・　Enter で次の音符へ　・　音符の右端をドラッグして長さを調整":
         Roll.Tool==RollTool.Draw?Hint("クリックで入力　・　右クリックで削除　・　再生","play"):PianoRoll.ToolTitle(Roll.Tool)+"　｜　"+PianoRoll.ToolInfo(Roll.Tool));
     public void SetRollTool(RollTool selected,bool save=true)
     {

@@ -421,7 +421,7 @@ public sealed partial class Synth:ISampleProvider,IDisposable
     }
     public void AuditionScore(List<MusicItem> parts,int bpm,bool live=true)=>AuditionScore(parts,bpm,live,null);
     internal void TryMidi(MediaItem entry,bool live)=>AuditionScore(entry.Parts,entry.Bpm,live,entry.Timing?.Map(entry.Bpm));
-    void AuditionScore(List<MusicItem> parts,int bpm,bool live,TempoClock? map)
+    internal void AuditionScore(List<MusicItem> parts,int bpm,bool live,TempoClock? map)
     {
         if(Capturing)return;
         if(PreviewSound==-3){StopPreview();return;}

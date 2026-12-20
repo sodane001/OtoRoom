@@ -140,6 +140,10 @@ static void run(const wstring& name,HANDLE parent){
                     case 5:fx->close();break;
                     case 6:running=false;break;
                     case 9:fx->renderMode(in.get<int>()!=0);break;
+                    case 10:{
+                        int revision=in.get<int>();
+                        fx->applySequence(in.bytes(),revision);break;
+                    }
                     case 7:{
                         unsigned id=in.get<unsigned>();
                         reply.str(fx->display(id,normal(in.get<double>())));break;

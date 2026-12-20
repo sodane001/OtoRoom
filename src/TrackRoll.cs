@@ -105,6 +105,7 @@ public sealed partial class PianoRoll
     {
         if(part==T.Item)return this==S.Roll?S.SequencerNotes:null;
         if(!Vocaloid7.IsEditor(part.Generator)||part.Generator?.External is not {} plugin)return null;
+        if(plugin.EditTarget!=null&&plugin.ScoreReference==null)return null;
         var cache=projections.GetOrCreateValue(part);
         if(cache.State!=plugin.State||cache.Reference!=plugin.ScoreReference||cache.From!=part.From||cache.End!=part.End||cache.Limit!=Song.Duration){
             cache.From=part.From;cache.End=part.End;cache.Limit=Song.Duration;
@@ -251,7 +252,7 @@ public sealed partial class PianoRoll
                     d.DrawGeometry(null,new Pen(B("#D59A2255"),1.05),path);
                 }
             }
-            bool lyrics=projected||owner.Vocal&&S.Prefs.ShowLyrics;
+            bool lyrics=projected||Vocaloid7.IsEditor(owner.Generator)||owner.Vocal&&S.Prefs.ShowLyrics;
             if(owner.Vocal&&n.Delivery is {} delivery&&!VoiceCurve.Rest(n)){
                 d.Rect(delivery.Color,x,y,w,2);
                 if(w>=((n.Lyric?.Length??1)==1?58:72)&&RowH>=13&&(n.Lyric?.Length??1)<=2){

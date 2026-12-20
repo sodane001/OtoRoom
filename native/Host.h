@@ -138,6 +138,7 @@ struct Plugin {
     virtual string display(unsigned id,double value)=0;
     virtual bool parse(unsigned,const string&,double&){return false;}
     virtual Bytes save()=0;
+    virtual void applySequence(Bytes,int){fail("Sequence editing requires a VST3 sequencer");}
     void dirty(){InterlockedIncrement(&bus->revision);}
     void describe(Packet& out){
         meta.write(out);

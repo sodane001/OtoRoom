@@ -113,6 +113,7 @@ static class VocaloidChecks
         s.Undo();
         Check(Vocaloid7.HasEditor(s.Song)&&!s.Audio.HasMonitor,"undo keeps the data without blocking on activation");
         layout("Vocaloid7Offline");
+        VocaloidSyncChecks.Run(s,layout);
     }
     static void Melody()
     {

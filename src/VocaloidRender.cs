@@ -13,6 +13,9 @@ public partial class Studio
             if(!Vocaloid7.IsEditor(snap)||VstRack.Muted(copy,snap))continue;
             if(!Vocaloid7.IsEditor(live)||Audio.Plugins.Get(live) is not {Healthy:true} session)
                 throw new InvalidOperationException("ボーカロイド → VOCALOID7 Editor に接続 から歌声を再接続してください。歌声が不要な場合はミュートして書き出せます。");
+            if(Linked(live,session)&&!live.External!.SyncPaused&&
+               (session.Link.Pending||session.Link.Work!=null||session.Link.Issue!=""))
+                throw new InvalidOperationException("歌声の変更がまだ反映されていません。停止後にピアノロールの「歌声」で同期を確認してください。"+session.Link.Issue);
             editors.Add(snap,session);
         }
         if(editors.Count==0){await render(null);return;}

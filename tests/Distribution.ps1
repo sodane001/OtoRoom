@@ -68,13 +68,14 @@ foreach ($file in '図解ガイド.html','リリースノート.md') {
 }
 $guide=Get-Content -Raw -LiteralPath 'build/OtoRoom/図解ガイド.html'
 if ($guide.Contains('{{') -or $guide -match 'src="(?!data:image/png;base64,)' -or
-        ([regex]::Matches($guide,'data:image/png;base64,').Count -ne 31) -or
-        ([regex]::Matches($guide,'data-area=').Count -ne 90) -or
+        ([regex]::Matches($guide,'data:image/png;base64,').Count -ne 33) -or
+        ([regex]::Matches($guide,'data-area=').Count -ne 96) -or
+        -not $guide.Contains('id="VocaloidPiano"') -or -not $guide.Contains('id="VocaloidTuning"') -or
         -not $guide.Contains('id="PluginManager"') -or -not $guide.Contains('id="OrganizerGuide"') -or
         -not $guide.Contains('id="AiSetup"') -or -not $guide.Contains('暗号化して保存') -or
         -not $guide.Contains('公開 YouTube') -or -not $guide.Contains('＋ 添付') -or
         -not $guide.Contains("OtoRoom $version")) { throw 'Invalid chapter images or annotations in offline guide' }
-Write-Output "OK   $version documentation with 30 embedded screens and 90 controls"
+Write-Output "OK   $version documentation with 32 embedded screens and 96 controls"
 if ((Test-Path -LiteralPath "dist/OtoRoom-$version-ひかりのつぶ.otoroom") -or (Test-Path -LiteralPath "dist/OtoRoom-$version-VOCALOID7-Demo.zip")) {throw "Unexpected demo package"}
 if($Rebuild) {
     $fresh = Join-Path (Resolve-Path 'build').Path "SourceCheck-$version"

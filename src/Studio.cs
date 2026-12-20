@@ -106,7 +106,7 @@ public partial class Studio:Window
         }
         if(VocalRoll.IsMouseCaptured)VocalRoll.ScrollSelection();
         if(Roll.IsMouseCaptured)Roll.ScrollSelection();
-        ReceiveTransport();WatchVst();CheckVocaloidDock();PollVocaloidScore();
+        ReceiveTransport();WatchVst();CheckVocaloidDock();PollVocaloidSync();PollVocaloidScore();
         SoundBrowser.UpdatePreview();UpdatePhrasePreview();SyncToolPreviews();BeatTool?.UpdatePosition();PollBackup();
         PollPlugins();
         foreach(var m in meters)m.InvalidateVisual();MasterTool?.Meter();Recorder?.Meter();VisualTool?.Update();
@@ -144,6 +144,7 @@ public partial class Studio:Window
     {
         Song.Bars=Math.Max(Song.RequiredBars,Song.Bars);
         Song.FitSongItems();
+        QueueVocaloid();
         RefreshAll();
     }
     public void Edit(Action action,[System.Runtime.CompilerServices.CallerMemberName]string operation=""){Checkpoint(operation);action();Commit();}
@@ -272,7 +273,8 @@ public partial class Studio:Window
         try{
             var note=source??Selected.FirstOrDefault(n=>n.Pitch==pitch);
             var owner=note==null?Item:NoteOwner(note)??Item;
-            var track=owner==Item?Current:new Track{Items=[owner],Volume=Current.Volume,Pan=Current.Pan};
+            var track=Vocaloid7.IsEditor(owner.Generator)?new Track{Sound=0,Volume=76,Pan=Current.Pan}:
+                owner==Item?Current:new Track{Items=[owner],Volume=Current.Volume,Pan=Current.Pan};
             Audio.Preview(track,pitch,velocity??DefaultVel,source:note);
         }catch(Exception e){Status("試聴できません　"+e.Message);}
     }
@@ -282,6 +284,7 @@ public partial class Studio:Window
         try
         {
             if(Audio.Playing)Audio.Pause();
+            else if(!FlushVocaloidEdits())return;
             else if(testing){if(PositionTick>=Song.Duration)Seek(0);Audio.Playing=true;}
             else Audio.Play();
             Status(Audio.Playing?"再生中　｜　"+Hint("一時停止","play")+"　・　"+Hint("停止","stop"):"一時停止　｜　"+Hint("再開","play"));

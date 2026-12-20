@@ -16,7 +16,8 @@ public partial class Studio
         ("貼り付け",ShortcutText("paste"),clipboard.Count>0||copiedItem!=null||copiedClip!=null?()=>Paste():null),("複製",ShortcutText("duplicate"),Selected.Count>0||ItemFocus||ClipSelection!=null?()=>Paste(true):null),
         ("アイテムを分割",ShortcutText("split"),SplitPart),("削除",ShortcutText("delete"),Selected.Count>0||ItemFocus||ClipSelection!=null?DeleteNotes:null),("すべてのノートを選択",ShortcutText("all"),All),("このアイテムの音符だけを選択","",()=>SelectRollNotes(true)),
         ("グリッドに揃える",ShortcutText("quantize"),Selected.Count>0?Quantize:null),("ベロシティを設定",ShortcutText("velocity"),Velocity));
-        AddDeliveryMenu(menu);return menu;
+        if(EditingVocaloid)AddVocaloidNoteMenu(menu);else AddDeliveryMenu(menu);
+        return menu;
     }
     ContextMenu Files()=>MenuOf(("プロジェクトを選択・作成…",ShortcutText("new"),ChooseProject),("開く…",ShortcutText("open"),()=>Browse()),
         ("作業フォルダーを開く","",file!=null?ShowWorkFolder:null),("バックアップ","",Work!=null?BackupMenu:null),("-","",null),

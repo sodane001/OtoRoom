@@ -160,6 +160,7 @@ public partial class Studio
     void RefreshVocal(bool force=false)
     {
         if(VocalRoll==null)return;
+        RefreshVocaloidLyrics(force);
         bool on=Item.Vocal&&ClipSelection==null;
         var selected=Selected.Count==1&&Item.Notes.Contains(Selected.First())?Selected.First():null;
         bool change=lastVocal!=Item;
@@ -252,10 +253,11 @@ public partial class Studio
     (Note[] Notes,string[] Words,HashSet<int> Breaks) LyricTargets(string value)
     {
         if(Item.Drums||ClipSelection!=null)return ([],[],[]);
-        var notes=(Selected.Count==0?Item.Notes.AsEnumerable():Item.Vocal?SelectedVoices():Selected).Where(n=>!n.GeneratedBreath).OrderBy(n=>n.Tick).ThenBy(n=>n.Pitch).ToArray();
+        if(Vocaloid7.IsEditor(Item.Generator)&&!EditingVocaloid)return ([],[],[]);
+        var notes=(Selected.Count==0?Item.Notes.AsEnumerable():EditingVocaloid?Item.Notes.Where(Selected.Contains):Item.Vocal?SelectedVoices():Selected).Where(n=>!n.GeneratedBreath).OrderBy(n=>n.Tick).ThenBy(n=>n.Pitch).ToArray();
         if(notes.Length==0){Status("先に歌わせたい音の高さにノートを入力してください。");return ([],[],[]);}
         var breaks=new HashSet<int>();
-        string[] lyrics=Item.Vocal?Kana.SingingWords(value,Item.ResolveVoice(),notes[0].Pitch,breaks):Kana.Split(value);
+        string[] lyrics=Item.Vocal?Kana.SingingWords(value,Item.ResolveVoice(),notes[0].Pitch,breaks):EditingVocaloid?Kana.SingingWords(value,null,notes[0].Pitch):Kana.Split(value);
         if(lyrics.Any(t=>t.Length>128)){Status("1 音の歌詞は 128 文字までです。");return ([],[],[]);}
         if(Selected.Count==1&&lyrics.Length>1)notes=VocalOrder().Where(n=>!n.GeneratedBreath).SkipWhile(n=>n!=notes[0]).ToArray();
         return (notes,lyrics,breaks);
@@ -283,17 +285,21 @@ public partial class Studio
         var (notes,lyrics,breaks)=edit;
         int count=Math.Min(notes.Length,lyrics.Length);
         if(count==0)return 0;
-        if(Item.Vocal){
+        if(Item.Vocal||EditingVocaloid){
             remainingBreaks=breaks.Where(k=>k>=count).Select(k=>k-count).ToHashSet();
             remaining=lyrics[count..];remainingItem=remaining.Length==0?null:Item;
         }
-        Edit(()=>{for(int j=0;j<count;j++){notes[j].Lyric=lyrics[j];notes[j].PhraseBreak=breaks.Contains(j);}});
+        Edit(()=>{for(int j=0;j<count;j++){SetSyllable(notes[j],lyrics[j]);notes[j].PhraseBreak=breaks.Contains(j);}});
         RefreshVocal(true);
         Status($"{count} 音に歌詞を反映しました。"+(count<lyrics.Length?$"　残り {lyrics.Length-count} 音分のノートが必要です。":""));
         return count;
     }
     public void EditLyric(Note n)
     {
+        if(EditingVocaloid&&Item.Notes.Contains(n)){
+            Workspace.Activate("roll");
+            FocusLyric(n,vocaloidLyrics);return;
+        }
         if(!Item.Notes.Contains(n)&&NoteOwner(n) is {Vocal:true} owner)FocusRollItem(owner);
         if(!Item.Vocal||!Item.Notes.Contains(n))return;
         Selected.Clear();Selected.Add(n);UpdateSelection();

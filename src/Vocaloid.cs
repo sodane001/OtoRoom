@@ -17,12 +17,14 @@ public partial class Studio
         var m=MenuOf((VocaloidAction,ShortcutText("vocaloid7"),StartVocaloid7),
             ("VOCALOID7 の接続ガイド…",ShortcutText("vocaloid7Guide"),()=>Vocaloid7Guide()),
             ("歌詞付き MIDI を書き出す…",ShortcutText("vocaloid7Midi"),VocaloidMelody),
-            ("歌詞を流し込む…",ShortcutText("vocaloid7Lyrics"),ClipSelection==null&&!Item.Drums&&Item.Notes.Count>0?VocaloidLyrics:null),
+            ("歌詞を流し込む…",ShortcutText("vocaloid7Lyrics"),ClipSelection==null&&!Item.Drums&&Item.Notes.Count>0&&SequencerNotes==null?VocaloidLyrics:null),
             ("-","",null),("初音ミクなどの接続ガイド…",ShortcutText("vocalGuide"),VocaloidGuide),
             ("VST3 音源ファイルを登録…","",()=>ChooseVst(false,true)),("VST3 音源フォルダーを登録…","",()=>ChooseVst(true,true)));
         ((MenuItem)m.Items[0]).Header=Pair("\uE968",VocaloidAction,Accent);
         ((MenuItem)m.Items[0]).ToolTip=VocaloidReady?"接続中のトラックと編集タブを開きます。":"VOCALOID7VSTi.vst3 を検出して曲頭から接続します。";
         ((MenuItem)m.Items[2]).ToolTip="選択ノート、アイテムまたはトラックの歌詞・音程・タイミングを VOCALOID7 用に保存";
+        var piano=new MenuItem{Header=Pair("\uE8F1","ピアノロールで編集",Accent),ToolTip="VOCALOID7 のパートを選び、歌詞や調声を同期します"};
+        piano.Click+=(_,_)=>OpenVocaloidPiano();m.Items.Insert(1,piano);
         if(Directory.Exists(DemoKeysPath)){
             var test=new MenuItem{Header="付属音源 Room Keys で接続を試す",ToolTip="選択した楽器アイテムの音を付属のキーボードに変更します。歌声・外部音源・音声の場合は新規追加します。"};
             test.Click+=async(_,_)=>await TryKeys();m.Items.Add(test);
