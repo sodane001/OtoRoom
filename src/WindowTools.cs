@@ -69,7 +69,7 @@ public partial class Studio
         "view"=>"映像 ピアノ 鍵盤 MP4 動画",
         "visual"=>"映像 新機能 ビジュアライザ 波形 スペクトラム 動画 MP4 星",
         "score"=>"作曲 表示 楽譜 スコア",
-        "mcp"=>"設定 AI 連携 接続 MCP API チャット 外部AI 作業領域",
+        "mcp"=>"設定 AI 連携 接続 MCP API チャット 外部AI 作業領域 添付 YouTube Gemini 暗号化",
         "settings"=>"設定 キー ショートカット テーマ 外観 配色",
         "history"=>"新機能 操作 履歴 取り消し やり直し undo",
         "monitor"=>"新機能 CPU メモリ 負荷 パフォーマンス 音声",

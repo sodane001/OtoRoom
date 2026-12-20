@@ -31,6 +31,7 @@ internal sealed class TourDiagram:DockPanel
             "pressure"=>["原音","音圧 100 %","音圧 200 %"],
             "plugins"=>["ウィンドウ","楽器","エフェクト"],
             "projects"=>["先頭に固定","ごみ箱へ","元に戻す"],
+            "mcp"=>["キーの保存","添付","YouTube"],
             "layout"=>["作曲","ミックス","映像・歌詞"],
             "history"=>["音符を追加","音源を変更","エフェクトを追加"],
             "monitor"=>["再生中","負荷が高い例"],
@@ -115,6 +116,7 @@ internal sealed partial class TourSketch:FrameworkElement
             case "pitch":PitchChart(d);break;
             case "reverse":case "pressure":ClipChart(d);break;
             case "plugins":case "projects":LibraryChart(d);break;
+            case "mcp":AiChart(d);break;
             case "textfile":case "history":TextChart(d);break;
             case "layout":LayoutChart(d);break;
             case "monitor":LoadChart(d);break;

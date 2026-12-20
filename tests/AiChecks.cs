@@ -21,6 +21,7 @@ static partial class Studio17Checks
         internal readonly Queue<object> Replies=[];
         internal HttpStatusCode Status=HttpStatusCode.OK;
         internal TaskCompletionSource Delay;
+        internal readonly TaskCompletionSource Started=new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal bool Cancelled;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage req,CancellationToken token)
         {
@@ -31,6 +32,7 @@ static partial class Studio17Checks
             Requests.Add(JsonNode.Parse(body).AsObject());
             if(Delay!=null){
                 using var registration=token.Register(()=>Cancelled=true);
+                Started.TrySetResult();
                 await Delay.Task;
             }
             return new HttpResponseMessage(Status){Content=new StringContent(JsonSerializer.Serialize(Replies.Dequeue()),Encoding.UTF8,"application/json")};
@@ -93,7 +95,7 @@ static partial class Studio17Checks
             Smoke.Png(body,(int)body.ActualWidth,(int)body.ActualHeight,Root+name+".png");
         }
         CompactShot("AiNarrow");
-        var scroll=Find<ScrollViewer>(panel).Single(v=>v.Content is StackPanel);
+        var scroll=Find<ScrollViewer>(panel).Single(v=>v.Content is StackPanel&&Find<PasswordBox>(v).Contains(input));
         Check(scroll.ScrollableHeight>0&&scroll.ActualWidth>255,"narrow AI layout uses the available width and scrolls");
         scroll.ScrollToBottom();floating.UpdateLayout();
         Check(input.IsVisible&&scroll.VerticalOffset>0,"all API settings reachable in narrow dock");
@@ -101,10 +103,21 @@ static partial class Studio17Checks
         Check(input.Password==""&&s.Chat!=null&&s.Access is {Write:true,Area.ProjectRoot:true},"API key cleared after setup, no request until Send");
         CompactShot("AiNarrowChat");
         Check(Field("AI への指示").IsVisible&&Named("停止して切断").IsVisible,"compact mode switches to chat and retains disconnect action");
+        await panel.Attach(new[]{"assets/OtoRoom.png","tests/fixtures/Stereo24.wav","output/pdf/OtoRoom-Plugin-Guide.pdf"}.Select(Path.GetFullPath).ToArray());
+        Field("AI への指示").Text="この動画に合わせて https://youtu.be/aB34_-78901";
+        CompactShot("AiNarrowMedia");
+        var add=Named("＋ 添付");
+        Check(add.IsVisible&&add.TranslatePoint(new Point(0,add.ActualHeight),panel).Y<=panel.ActualHeight&&
+              Named("送信").IsVisible&&Named("Gemini を設定").IsVisible,"compact mode keeps attachment controls and media routing visible");
         Press(Named("設定"));floating.UpdateLayout();
         Check(input.IsVisible&&!input.IsEnabled&&Named("会話").IsVisible,"compact view can inspect locked settings");
         Press(Named("停止して切断"));
         Check(s.Chat==null&&s.Access==null,"API UI disconnect");
+        Check(input.Password.Length==0&&Named("保存分を削除").IsEnabled,"stored key detected on disconnect");
+        Press(Named("API を接続"));
+        Check(s.Chat!=null&&input.Password.Length==0&&s.Chat.ContainsKey(TestKey),"UI reconnect with blank password and saved key");
+        Press(Named("停止して切断"));
+        AiKey.Delete(AiEndpoint.ParseUrl(AiEndpoint.DefaultUrl));
         s.Workspace.Float("mcp");view("");
         foreach(string url in new[]{"http://example.com/v1/responses","file:///tmp/responses","https://user@host/v1/responses","https://example.com/v1/responses?other=1","https://example.com/v1/responses#key","https://example.com/"})
             Invalid(()=>new AiEndpoint(url,"demo",TestKey),"invalid API URL");
@@ -220,6 +233,7 @@ static partial class Studio17Checks
         api.Replies.Enqueue(new{output=new[]{Tool("song","late",new{bpm=201})}});
         s.StartApi(endpoint,true,null,api);
         var pending=s.Chat.Send("中止");
+        await api.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
         await Denied(s.Chat.Send("二重送信"),"double send blocked");
         s.Chat.Cancel();api.Delay.SetResult();await Denied(pending,"cancel during API call");
         Check(api.Cancelled&&!s.Chat.Running&&s.Song.Bpm==108,"cancelled response cannot edit project");
@@ -311,6 +325,7 @@ static partial class Studio17Checks
         api.Replies.Enqueue(new{output=new[]{Tool("song","after-switch",new{bpm=286})}});
         s.StartApi(new(AiEndpoint.DefaultUrl,AiEndpoint.DefaultModel,TestKey),true,work.Root,api);
         var late=s.Chat.Send("project A");
+        await api.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
         s.AdoptCopy(other);
         api.Delay.SetResult();await Denied(late,"late API reply dismissed after Save As");
         Check(s.Access==null&&s.Chat==null&&s.Song.Bpm==priorBpm&&cfg!=s.ConnectionConfig()&&api.Cancelled&&

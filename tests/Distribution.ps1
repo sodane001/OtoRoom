@@ -19,6 +19,15 @@ Confirm-OtoRoomPackage $plugins
 $kit = [System.IO.Compression.ZipFile]::OpenRead($plugins)
 $archive = [System.IO.Compression.ZipFile]::OpenRead($source)
 try {
+    foreach ($package in $kit,$archive) {
+        if ($package.Entries.FullName -match '(^|/)(Credentials/|mcp-project\.key$|.*\.dpapi$)') {
+            throw 'Private user data found in a distribution archive'
+        }
+    }
+    if (Get-ChildItem -LiteralPath 'build/OtoRoom' -Recurse -File -Force | Where-Object { $_.Name -like '*.dpapi' -or $_.Name -eq 'mcp-project.key' }) {
+        throw 'Private user data found in installer payload'
+    }
+    Write-Output 'OK   no saved API or MCP credentials in payload and source'
     $files = 'plugins/README.md','plugins/FirstStep.otoroomp','plugins/GlassGarden.otoroomp','plugins/Catalog.md','plugins/otoroomp.schema.json','output/pdf/OtoRoom-Plugin-Guide.pdf'
     if ($kit.Entries.Count -ne ($files.Count+2)) {throw 'Unexpected .otoroomp kit entries'}
     foreach ($song in 'GlassGarden.otoroom','GlassGarden.wav') {
@@ -62,7 +71,8 @@ if ($guide.Contains('{{') -or $guide -match 'src="(?!data:image/png;base64,)' -o
         ([regex]::Matches($guide,'data:image/png;base64,').Count -ne 31) -or
         ([regex]::Matches($guide,'data-area=').Count -ne 90) -or
         -not $guide.Contains('id="PluginManager"') -or -not $guide.Contains('id="OrganizerGuide"') -or
-        -not $guide.Contains('id="AiSetup"') -or
+        -not $guide.Contains('id="AiSetup"') -or -not $guide.Contains('暗号化して保存') -or
+        -not $guide.Contains('公開 YouTube') -or -not $guide.Contains('＋ 添付') -or
         -not $guide.Contains("OtoRoom $version")) { throw 'Invalid chapter images or annotations in offline guide' }
 Write-Output "OK   $version documentation with 30 embedded screens and 90 controls"
 if ((Test-Path -LiteralPath "dist/OtoRoom-$version-ひかりのつぶ.otoroom") -or (Test-Path -LiteralPath "dist/OtoRoom-$version-VOCALOID7-Demo.zip")) {throw "Unexpected demo package"}

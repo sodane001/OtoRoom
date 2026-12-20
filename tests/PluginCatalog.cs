@@ -14,7 +14,7 @@ static class PluginCatalog
         void Line(string text="")=>result.Append(text).Append('\n');
         Line("# .otoroomp の楽器番号とエフェクト一覧");
         Line();
-        Line($"OtoRoom {UI.Version} ・ 形式 1 ｜ [開発ガイドに戻る](README.md) ｜ [PDF](../output/pdf/OtoRoom-Plugin-Guide.pdf)");
+        Line("OtoRoom 0.0.18 ・ 形式 1 ｜ [開発ガイドに戻る](README.md) ｜ [PDF](../output/pdf/OtoRoom-Plugin-Guide.pdf)");
         Line();
         Line("本体の定義から作成した一覧です。名前を検索し、左端の番号またはキーを JSON に転記してください。");
         Line();

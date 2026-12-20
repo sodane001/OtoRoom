@@ -3,13 +3,13 @@ using System.Windows.Automation;
 using static OtoRoom.ToolsUI;
 namespace OtoRoom;
 
-internal sealed class AiPanel:DockPanel
+internal sealed partial class AiPanel:DockPanel
 {
     readonly Studio studio;
     readonly Button mcp,api,start,swap,rights,scope,send,clear,provider;
     static readonly (string Name,string Url,string Model)[] providers=[
         ("OpenAI",AiEndpoint.DefaultUrl,AiEndpoint.DefaultModel),
-        ("Google Gemini","https://generativelanguage.googleapis.com/v1beta/openai/chat/completions","gemini-helium"),
+        ("Google Gemini",AiEndpoint.GeminiUrl,AiEndpoint.GeminiModel),
         ("Anthropic Claude","https://api.anthropic.com/v1/chat/completions","claude-opus-5-5"),
         ("その他の互換 API","","")
     ];
@@ -21,10 +21,10 @@ internal sealed class AiPanel:DockPanel
     readonly TextBlock welcome=Note(""),placeholder=Note("");
     readonly TextBox url=Input("接続先 URL",AiEndpoint.DefaultUrl),model=Input("モデル",AiEndpoint.DefaultModel);
     readonly PasswordBox key=new(){Height=26,MaxLength=2048,Padding=new(6,2,6,2),Background=B(Field),BorderBrush=B(Edge),
-        Foreground=B(Ink),CaretBrush=B(Accent),VerticalContentAlignment=VerticalAlignment.Center,ToolTip="API キーは接続中のみ保持します"};
+        Foreground=B(Ink),CaretBrush=B(Accent),VerticalContentAlignment=VerticalAlignment.Center,ToolTip="保存済みなら空欄で接続できます。入力すると置き換えます。"};
     readonly TextBox log=new(){IsReadOnly=true,IsUndoEnabled=false,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
         TextWrapping=TextWrapping.Wrap,FontSize=12,Padding=new(9,6,9,6),Background=B(Field),BorderThickness=new(0)};
-    readonly TextBox prompt=new(){MaxLength=16000,AcceptsReturn=true,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+    readonly TextBox prompt=new(){AcceptsReturn=true,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
         TextWrapping=TextWrapping.Wrap,FontSize=13,Padding=new(7,5,7,5),Height=53,ToolTip="AI への指示　Ctrl + Enter で送信"};
     bool useApi,edit=true,showLog;
     string? folder;
@@ -74,16 +74,20 @@ internal sealed class AiPanel:DockPanel
         url.MaxLength=1024;model.MaxLength=180;
         url.TextChanged+=(_,_)=>{key.Clear();ShowProvider();};
         url.ToolTip="Responses または Chat Completions 互換の URL を末尾まで入力";
-        apiForm.Put(Note("キーは保存しません。送信すると指示と操作に必要な曲の情報を接続先に送ります。利用料がかかる場合があります。")).Margin=new(0,4,0,0);
+        KeyOptions(apiForm,key,()=>url.Text,url);
+        apiForm.Put(Note("指示・添付・必要な曲の情報を送信します。操作回数に上限はなく、通信ごとに料金が発生する場合があります。")).Margin=new(0,4,0,0);
 
         conversation=this.Put(new DockPanel{Margin=new(9,1,9,8)});
         var head=conversation.Put(new DockPanel{Height=27},Dock.Top);
         clear=head.Put(Btn("履歴を消去",Clear,null,86,23),Dock.Right);
         head.Put(heading);
         composer=conversation.Put(new DockPanel{Margin=new(0,6,0,0)},Dock.Bottom);
+        BuildAttachments();
         var controls=composer.Put(new StackPanel{Margin=new(6,0,0,0)},Dock.Right);
         send=controls.Put(Primary("送信",Submit,76));send.Height=31;
-        controls.Put(Label("Ctrl + Enter",11,Muted)).HorizontalAlignment=HorizontalAlignment.Center;
+        send.ToolTip="Ctrl + Enter で送信。処理中は中止します。";
+        attach=controls.Put(Btn("＋ 添付",BrowseAttachments,"ファイルを添付。ここにドロップしても追加できます。",76,24,Edge));
+        attach.Margin=new(0,3,0,0);
         var input=composer.Put(new Grid());
         input.Put(prompt);input.Put(placeholder);placeholder.IsHitTestVisible=false;placeholder.Margin=new(9,4,4,4);
         prompt.PreviewKeyDown+=(_,e)=>{
@@ -91,7 +95,7 @@ internal sealed class AiPanel:DockPanel
                 e.Handled=true;if(studio.Chat?.Running!=true)Submit();
             }
         };
-        prompt.TextChanged+=(_,_)=>UpdateSend();
+        prompt.TextChanged+=(_,_)=>{ScanVideos();UpdateSend();};
         var transcript=conversation.Put(new Grid());
         transcript.Put(log);transcript.Put(welcome);welcome.IsHitTestVisible=false;
         welcome.Margin=new(14,10,14,10);welcome.LineHeight=21;welcome.FontSize=12.5;
@@ -106,6 +110,8 @@ internal sealed class AiPanel:DockPanel
     });
     void ArrangePanes()
     {
+        // Leave room for Send / Cancel and the destination notice on short docks.
+        fileList.MaxHeight=Math.Clamp(ActualHeight-302,30,87);
         swap.Visibility=Compact?Visibility.Visible:Visibility.Collapsed;
         swap.Content=showLog?"設定":useApi?"会話":"履歴";
         SetDock(options,Compact?Dock.Top:Dock.Left);
@@ -138,13 +144,13 @@ internal sealed class AiPanel:DockPanel
         error.Visibility=Visibility.Collapsed;
         try{action();}
         catch(Exception e){
-            error.Text=AiAccess.Error(e);error.Visibility=Visibility.Visible;
+            error.Text=e is AiApiException?e.Message:AiAccess.Error(e);error.Visibility=Visibility.Visible;
         }
     }
     void Connect()=>Try(()=>{
         if(studio.Access!=null){studio.DisconnectAi();return;}
         if(useApi){
-            studio.StartApi(new(url.Text,model.Text,key.Password),edit,edit?folder:null);
+            studio.StartApi(new(url.Text,model.Text,key,remember.IsChecked==true),edit,edit?folder:null);
             key.Clear();showLog=true;ArrangePanes();prompt.Focus();
         }else studio.SetConnection(true,edit,edit?folder:null);
     });
@@ -165,6 +171,7 @@ internal sealed class AiPanel:DockPanel
     void Clear(){studio.Chat?.Clear();log.Clear();error.Visibility=Visibility.Collapsed;}
     internal void Stopped(bool changed)
     {
+        DiscardAttachments();
         key.Clear();showLog=false;prompt.IsUndoEnabled=false;prompt.Clear();prompt.IsUndoEnabled=true;
         error.Visibility=Visibility.Collapsed;
         if(changed){Clear();folder=studio.Work?.Root;}
@@ -174,10 +181,13 @@ internal sealed class AiPanel:DockPanel
     void UpdateSend()
     {
         bool running=studio.Chat?.Running==true;
+        prompt.IsReadOnly=running;
         placeholder.Text=studio.Chat==null?"接続後に指示を入力":edit?"例　4小節のピアノ伴奏を作って":"例　この曲のコード進行を教えて";
         placeholder.Visibility=prompt.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
         send.Content=Label(running?"中止":"送信",12,Dark,true);send.Background=B(running?Hot:Accent);
-        send.IsEnabled=studio.Chat!=null&&(running||!string.IsNullOrWhiteSpace(prompt.Text));
+        send.IsEnabled=studio.Chat!=null&&(running||reading!=null||files.Count>0||!string.IsNullOrWhiteSpace(prompt.Text));
+        if(reading!=null){send.Content=Label("中止",12,Dark,true);send.Background=B(Hot);}
+        UpdateAttachments(running||reading!=null);
         clear.IsEnabled=!running;
     }
     internal void Sync()
@@ -199,8 +209,8 @@ internal sealed class AiPanel:DockPanel
         ToolsUI.Name(scope,area);scope.ToolTip=edit?folder:null;
         if(active)rights.Content=Label(edit?"全操作":"読み取り専用",12,Accent,true);
         if(!scope.IsHitTestVisible)scope.Content=Label(area,12,Ink);
-        hint.Text=!edit?"曲の情報を確認できます。編集とファイル操作は無効です。":
-            studio.Work==null?"ファイルを使うには、作業フォルダー付きで保存してください。":
+        hint.Text=!edit?"AI は曲を読み取れます。編集とファイル操作は無効です。":
+            studio.Work==null?"AI にファイル操作を許可するには、作業フォルダー付きで保存してください。":
             folder==null?"この曲を編集できます。ファイル操作は無効です。":
             folder==studio.Work.Root?"曲の編集・上書き保存と、直下の入出力を許可します。":"曲の編集と、指定フォルダー直下の入出力を許可します。";
         hint.Text+=" 曲の切り替えで自動切断します。";
@@ -208,29 +218,42 @@ internal sealed class AiPanel:DockPanel
         apiForm.IsEnabled=!active;prompt.IsEnabled=active&&useApi;
         mcpForm.Visibility=useApi?Visibility.Collapsed:Visibility.Visible;
         heading.Text=useApi?"チャットと操作履歴":"接続と操作の履歴";
-        welcome.Text=useApi?"API キーを入力して「API を接続」を押します。\n指示を送信すると、ここに AI の回答と操作が表示されます。":
+        welcome.Text=useApi?active?"指示と添付を確認して送信します。\n公開 YouTube リンクは動画入力に変換できます。":"API キーを入力して「API を接続」を押します。\n保存済みなら空欄で接続できます。":
             "外部 AI に設定を追加してから、この曲で待ち受けを開始してください。\nここに接続状況と AI の操作が表示されます。";
         UpdateSend();ArrangePanes();
     }
     async void Submit()
     {
         if(studio.Chat is not {} session)return;
+        if(reading!=null){reading.Cancel();return;}
         if(session.Running){session.Cancel();return;}
         string input=prompt.Text.Trim();
-        if(input.Length==0)return;
-        if(session.ContainsKey(input)){
-            prompt.IsUndoEnabled=false;prompt.Clear();prompt.IsUndoEnabled=true;
-            Log("指示に API キーが含まれていたため送信を中止しました。");return;
+        if(input.Length==0&&files.Count==0)return;
+        bool sendVideos=asVideo.IsChecked==true;
+        if(session.NeedsMedia(files,sendVideos&&videoLinks.Length>0)&&!session.MediaConfigured){
+            ConfigureMedia();
+            if(studio.Chat!=session||!session.MediaConfigured)return;
         }
-        prompt.Clear();Log("あなた　"+input);
+        var selected=files.ToArray();
         try{
-            var task=session.Send(input);Sync();
+            if(session.ContainsKey(input)){
+                prompt.IsUndoEnabled=false;prompt.Clear();prompt.IsUndoEnabled=true;
+                Log("指示に API キーが含まれていたため送信を中止しました。");return;
+            }
+            // A key for a second provider may have been entered after the files were selected.
+            if(selected.Any(f=>session.ContainsKey(f.Name)))throw new AiApiException("ファイル名に API キーが含まれています。添付を外してください。");
+            string summary=string.Join("、",selected.Select(f=>f.Name));
+            if(sendVideos&&videoLinks.Length>0)summary+=(summary==""?"":"、")+"YouTube 動画 "+videoLinks.Length+" 件";
+            Log("あなた　"+(input.Length>4000?input[..4000]+$"…（全 {input.Length:N0} 文字）":input)+
+                (summary==""?"":"\n添付　"+summary));
+            var task=session.Send(input,selected,sendVideos);Sync();
             string result=await task;
-            if(studio.Chat==session)Log("AI　"+result);
+            if(studio.Chat==session){
+                ClearFiles();prompt.Clear();asVideo.IsChecked=true;Log("AI　"+result);
+            }
         }catch(Exception ex){
             if(studio.Chat!=session)return;
             Log(ex is AiApiException?ex.Message:AiAccess.Error(ex));
-            if(prompt.Text.Length==0)prompt.Text=input;
         }finally{if(studio.Chat==session)Sync();}
     }
 }

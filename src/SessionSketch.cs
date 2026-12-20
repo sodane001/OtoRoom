@@ -54,6 +54,19 @@ internal sealed partial class TourSketch
             d.Txt(action,w-85,y,12,active?Accent:Muted,true);
         }
     }
+    void AiChart(DrawingContext d)
+    {
+        bool key=option==0,video=option==2;
+        d.Txt(key?"API　 /　接続先ごとに保管":video?"公開動画　 /　Google Gemini":"＋ 添付　 /　今回の指示のみ",15,18,12,Muted,true);
+        d.Rect(Grey,14,35,w-28,33);
+        d.Txt(key?"API キー　　●●●●●●●●":video?"動画の BPM を調べて　＋ リンク":"メロディ.mid　　歌詞.txt",23,51,12.5,Ink,true);
+        d.Rect("#264A46",14,78,w-28,39);
+        d.Txt(key?"✓ キーを暗号化して保存":video?"✓ 動画として送信（1）":"添付 2 件　　× で外す",23,98,12,Accent,true);
+        if(w>=310){
+            d.Rect(Accent,w-114,84,94,27);
+            d.Txt(key?"API を接続":"送信",w-(key?98:80),98,12,Dark,true);
+        }
+    }
     void TextChart(DrawingContext d)
     {
         string[][] examples=[
