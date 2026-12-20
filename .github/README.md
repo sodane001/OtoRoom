@@ -1,6 +1,6 @@
 # <img src="../assets/OtoRoom.png" alt="" width="36" height="36"> OtoRoom（オトルーム）
 
-**Windows 10 / 11 x64 向け作曲ソフト　｜　開発版 0.0.17**
+**Windows 10 / 11 x64 向け作曲ソフト　｜　開発版 0.0.20**
 
 ピアノロールにメロディを打ち込み、伴奏と歌声を重ね、ミックスした曲を音声や歌詞付き動画に書き出せます。音源やエフェクトはアイテムごとに設定できるので、同じトラックでも A メロとサビで音色を変えられます。
 
@@ -69,9 +69,11 @@
 
 ウィンドウはタブをドラッグして移動・分割し、独立した画面にもできます。見失ったときは右上の「ツール」（F4）で名前を検索します。ショートカットは F9 の設定で変更でき、F1 の操作ガイドには現在の割り当てが表示されます。
 
-[0.0.17 の新機能を詳しく読む](../installer/ReleaseNotes.md) · [キー早見表](../README.md#キー早見表) · [困ったとき](../README.md#困ったとき)
+[0.0.20 の変更点](../installer/ReleaseNotes.md) · [キー早見表](../README.md#キー早見表) · [困ったとき](../README.md#困ったとき)
 
 ## 曲の保存と書き出し
+
+起動画面の「整理」からプロジェクトを固定したり、名前の変更、移動、削除、復元を行ったりできます。削除前に対象のフォルダーを確認してください。
 
 | 目的 | 形式とポイント |
 | --- | --- |
@@ -83,11 +85,27 @@
 
 [プロジェクトの移動と復元](../README.md#作業フォルダーとプロジェクト一覧) · [音声素材と MIDI](../README.md#音声素材と-midi) · [演奏の映像化](../README.md#五線譜とピアノロールビュー)
 
+## 専用プラグインを作る
+
+`.otoroomp` ファイルでウィンドウ、楽器、エフェクトを追加できます。[最小の作例](../plugins/FirstStep.otoroomp)を編集画面にドロップして内容を確認し、登録後に F4 で開いてみてください。セットアップで関連付けるとダブルクリックでも読み込めます。
+
+[作り方と仕様](../plugins/README.md) · [PDF ガイド](../output/pdf/OtoRoom-Plugin-Guide.pdf) · [楽器とエフェクトの一覧](../plugins/Catalog.md) · [JSON Schema](../plugins/otoroomp.schema.json) · [演奏できる作例](../plugins/GlassGarden.otoroomp)
+
 ## 外部音源と連携
 
 - **UTAU**　利用する音源を自分で用意し、F10 の「音源を読み込む…」から登録します。登録後は「保存済み音源」から呼び出せます。[歌声と歌詞の編集](../README.md#歌声を作る)
 - **VOCALOID7 / VST**　「ボーカロイド」メニューから接続ガイドを開けます。VOCALOID7 Editor の対応製品・ボイスバンクや外部プラグインは別途必要です。対応形式は Windows x64 の VST3 楽器・エフェクトと VST2 エフェクトです。
-- **MCP 接続**　Shift + F10 で接続設定を開きます。初期状態は停止・読み取り専用です。編集やファイル操作の範囲を確認し、信頼できるクライアントに接続してください。接続キーを含む設定は共有しないでください。
+- **声の音圧**　UTAU の「自動調声」から 0〜200 % に調整できます。伴奏を流しながら 100 % と「リードを強調」の 150 % を聴き比べてください。
+
+## AI と一緒に曲を作る
+
+Shift + F10 で [AI連携](../README.md#ai連携) を開きます。曲の確認だけを依頼する場合は「読み取り専用」を選び、作業範囲と送信先を確認してください。
+
+- **API**　「＋ 添付」からファイルを選んで文章と一緒に送れます。公開 YouTube 動画の解析には Gemini を使用します。利用料金や入力上限は接続先によって異なります。
+- **Astra で MP4 が送れないとき**　動画を添付して「MP4 互換モード（音声＋静止画）」をオンにします。20 分以内の動画から音声と時刻付きの静止画を作って送ります。[使い方と制約](../README.md#astra-で-mp4-を送れないとき)
+- **MCP**　外部の AI アプリから接続できます。信頼できるクライアントだけに接続を許可してください。
+
+API キーの保存を有効にすると、現在の Windows ユーザーの DPAPI で暗号化します。[保存先と削除方法](../README.md#保存した-api-キーを管理する)を確認し、API キー、MCP 接続キー、個人設定は共有しないでください。
 
 ## 利用条件と開発への参加
 
@@ -103,7 +121,7 @@
 
 ## ソースから起動する
 
-Windows x64 で PowerShell 7、.NET 10 SDK、Visual Studio の「C++ によるデスクトップ開発」（MSVC x64 と Windows SDK）を用意してください。ソースへのアクセス権を持つ GitHub アカウントで Git の認証を済ませておきます。
+Windows x64 で Git、PowerShell 7、.NET 10 SDK、Visual Studio の「C++ によるデスクトップ開発」（MSVC x64 と Windows SDK）を用意してください。
 
 ```powershell
 git clone https://github.com/sodane001/OtoRoom.git
@@ -118,17 +136,21 @@ dotnet run --project src -c Release
 | [src](../src/) | C# / WPF の画面、プロジェクト管理、演奏・編集処理 |
 | [native](../native/) | C++ の VST ホスト、歌声合成、メディア出力、サンプルプラグイン |
 | [assets](../assets/)・[vendor](../vendor/) | ロゴと譜面用フォント、WORLD、VST 3 Plug-in Interfaces |
-| [tests](../tests/) | 操作、保存・復元、音声、MCP、インストールなどの検証 |
+| [plugins](../plugins/) | 専用プラグインの仕様、サンプル、検証用のスキーマ |
+| [tests](../tests/) | 操作、保存・復元、音声、AI 連携、プラグイン、インストールなどの検証 |
 | [installer](../installer/)・[build.ps1](../build.ps1) | セットアップ定義、図解ガイド、配布物の作成手順 |
 
 画面を起動せずコンパイルを確かめるには `dotnet build tests/Smoke.csproj -c Release` を実行します。機能別の検証や配布物の作り方は[ビルドとテスト](../README.md#ソースからのビルドとテスト)にまとめています。
 
 ## バージョン別のソース
 
-開発用の `main` と、各版のソースを保存したブランチがあります。バージョン番号を押すとその版のファイルと説明書を開けます。「前の版と比較」では変更したファイルとコードを確認できます。
+開発中の最新版は `main` にあります。0.0.18 以降のリンクは各版を保存したコミット、0.0.17 までのリンクは各版のブランチを開きます。「前の版と比較」では変更したファイルとコードを確認できます。
 
 | バージョン | 主な変更 | 差分 |
 | --- | --- | --- |
+| [0.0.20](https://github.com/sodane001/OtoRoom/tree/f243ba0026c0b52ae088dfd78958c43cd181fc71) | Astra の MP4 互換モード、入力エラーに応じた対処方法の表示 | [前の版と比較](https://github.com/sodane001/OtoRoom/compare/756fd2dd6fd9d8f534e9b5edcb8ad4e3dd664e04...f243ba0026c0b52ae088dfd78958c43cd181fc71) |
+| [0.0.19](https://github.com/sodane001/OtoRoom/tree/756fd2dd6fd9d8f534e9b5edcb8ad4e3dd664e04) | AI への長文の指示、ファイル添付、YouTube 動画の解析、API キーの暗号化保存 | [前の版と比較](https://github.com/sodane001/OtoRoom/compare/59a7df2de07a8aba3562b8ccc89d2fe55e6a3caa...756fd2dd6fd9d8f534e9b5edcb8ad4e3dd664e04) |
+| [0.0.18](https://github.com/sodane001/OtoRoom/tree/59a7df2de07a8aba3562b8ccc89d2fe55e6a3caa) | 専用プラグインと開発ガイド、UTAU の音圧拡張、プロジェクト整理 | [前の版と比較](https://github.com/sodane001/OtoRoom/compare/v0.0.17...59a7df2de07a8aba3562b8ccc89d2fe55e6a3caa) |
 | [0.0.17](https://github.com/sodane001/OtoRoom/tree/v0.0.17) | 録音のピッチ補正・逆再生、歌詞ファイル、音圧と自動調声、演出 10 種・音色 48 種・エフェクト 32 種を追加、テーマ・レイアウト・履歴・負荷表示 | [前の版と比較](https://github.com/sodane001/OtoRoom/compare/v0.0.16...v0.0.17) |
 | [0.0.16](https://github.com/sodane001/OtoRoom/tree/v0.0.16) | 中間点と移動方法、テンポマップ、伴奏生成、録音、マスタリング、歌唱表現 | [前の版と比較](https://github.com/sodane001/OtoRoom/compare/v0.0.15...v0.0.16) |
 | [0.0.15](https://github.com/sodane001/OtoRoom/tree/v0.0.15) | 選択した音符の歌い方と自動調声を改善 | [前の版と比較](https://github.com/sodane001/OtoRoom/compare/v0.0.14...v0.0.15) |
@@ -165,4 +187,4 @@ git worktree add --detach ../OtoRoom-0.0.15 origin/v0.0.15
 
 各版のコミットに元の ZIP ファイル名と SHA-256 を記録し、作成者日時にはそのファイルの更新日時を使いました。0.01 と 0.0.1 はビルド設定に合わせてフォルダーを復元し、ファイルの内容をそのまま収録しました。0.0.2 以降は各版のソース ZIP と同じ構成です。
 
-インストーラーの実行ファイル、個人の楽曲、追加の歌声音源、外部プラグインは含みません。
+インストーラーの実行ファイル、個人の楽曲や設定、認証情報、追加の歌声音源、第三者製のプラグインは含みません。
