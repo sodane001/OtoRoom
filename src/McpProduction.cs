@@ -11,7 +11,8 @@ public partial class Studio
         if(op=="savePreset"){
             string key=a.Str("key",null,32);
             Require(!Library.Presets.ContainsKey(key)&&key.Trim()!=""&&list.Count is >0 and <=32,"Choose a new preset name and a non-empty rack");
-            FlushVst();Library.Presets[key]=list.Select(f=>f.Copy()).ToList();SaveLibrary();return;
+            Require(FlushVst(),CaptureIssue);
+            Library.Presets[key]=aiPresets[key]=list.Select(f=>f.Copy()).ToList();return;
         }
         if(op=="preset"){
             var preset=Library.Presets[a.Str("key")];Require(preset.Count+list.Count<=32,"Rack is full");
@@ -25,7 +26,7 @@ public partial class Studio
         if(op=="reset"){ResetEffect(fx);return;}
         if(op=="recipe"){
             Require(fx.External==null,"Built-in effects only");
-            var pair=EffectPresets.Pair(fx.Kind);
+            var pair=fx.Recipes();
             SetEffectControls(fx,a.Id("choice",2)==0?pair.Item1.Setting:pair.Item2.Setting);return;
         }
         if(op=="duplicate")fx=fx.Copy();
@@ -83,9 +84,16 @@ public partial class Studio
     {
         var id=a.Str("id");
         Require(Instruments.All.Select((v,i)=>"i."+i).Contains(id)||Effects.All.Any(e=>"f."+e.Key==id),"Unknown library id");
-        if(a.ContainsKey("tags"))Library.Labels[id]=string.Join(" ",Tags(a.Str("tags",null,100)));
-        if(a.ContainsKey("favorite")){if(a.Flag("favorite"))Library.Stars.Add(id);else Library.Stars.Remove(id);}
-        SaveLibrary();SoundBrowser.Refresh(true);FxBrowser.Refresh(true);Inspector();
+        if(a.ContainsKey("tags")){
+            var value=string.Join(" ",Tags(a.Str("tags",null,100)));
+            aiLabels.Set(id,Library.Labels.GetValueOrDefault(id),value);
+            Library.Labels[id]=value;
+        }
+        if(a.ContainsKey("favorite")){
+            bool mark=a.Flag("favorite");aiStars.Set(id,Library.Stars.Contains(id),mark);
+            if(mark)Library.Stars.Add(id);else Library.Stars.Remove(id);
+        }
+        SoundBrowser.Refresh(true);FxBrowser.Refresh(true);Inspector();
     }
     void McpPlay(string op,JsonObject a)
     {
@@ -106,11 +114,7 @@ public partial class Studio
     }
     void McpSong(string op,JsonObject a)
     {
-        if(op=="new"){
-            Require(!Recorder.Pending,"Finish or discard the current recording first");
-            Require(FlushVst(),CaptureIssue);Require(saved==revision,"Save the current project first");
-            New();return;
-        }
+        Require(op=="set","Only the open project can be edited");
         int n=a.Int("numerator",Song.Numerator,1,16),d=a.Int("denominator",Song.Denominator,2,16);
         int master=a.Int("master",Song.Master,0,100),bpm=a.Int("bpm",Song.Bpm,30,300);
         Require(ValidMeter(n,d),"Invalid meter");
@@ -120,6 +124,10 @@ public partial class Studio
     }
     void McpWindow(string op,JsonObject a)
     {
+        if(op=="layout"){
+            int preset=a.Id("preset",LayoutPresets.Factory.Length);
+            ApplyPreset(LayoutPresets.Make(Workspace,preset),LayoutPresets.Factory[preset].Label);return;
+        }
         if(op=="reset"){Workspace.Restore();return;}
         if(op=="showAll"){Workspace.ShowAll();return;}
         if(op=="view"){View.Single=a.Flag("single");Workspace.Activate("view");return;}
@@ -129,7 +137,7 @@ public partial class Studio
             if(a.ContainsKey("zoom"))Score.Scale(a.Int("zoom",2,0,6));
             Workspace.Activate("score");return;
         }
-        var id=a.Str("id");Require(Workspace.All.Any(t=>t.Id==id),"Unknown window");
+        var id=a.Str("id");Require(id!="mcp"&&Workspace.All.Any(t=>t.Id==id),"Unknown or protected window");
         switch(op){
             case "show":Workspace.Activate(id);break;
             case "hide":if(Workspace.Visible(id))Workspace.Toggle(id);break;
@@ -142,7 +150,7 @@ public partial class Studio
                 break;
             case "dock":
                 string target=a.Str("target");
-                Require(Workspace.All.Any(t=>t.Id==target),"Unknown target");
+                Require(target!="mcp"&&Workspace.All.Any(t=>t.Id==target),"Unknown or protected target");
                 string zone=a.Str("zone","center") switch{"top"=>"上","bottom"=>"下","left"=>"左","right"=>"右",_=>"中央"};
                 Workspace.Place(id,target,zone);break;
             case "navigate":
@@ -153,14 +161,24 @@ public partial class Studio
                 view.InvalidateVisual();Workspace.Activate(id);break;
         }
     }
+    // New shortcuts must be reviewed before becoming remotely callable.
+    // File dialogs, registration, clipboard access outside the score and
+    // switching projects are never routed through an application shortcut.
+    static bool AiCommand(string id)=>id.StartsWith("roll.",StringComparison.Ordinal)||id is
+        "play" or "stop" or "home" or "end" or "back" or "forward" or "loop" or "click" or
+        "undo" or "redo" or "redo2" or "all" or "copy" or "cut" or "paste" or "duplicate" or "delete" or "split" or
+        "clear" or "up" or "down" or "octaveUp" or "octaveDown" or "left" or "right" or "quantize" or "variation" or
+        "previousLyric" or "nextLyric" or "item" or "track" or "mute" or "solo" or "arp" or "addStamp" or "beat" or
+        "visual" or "progression" or "scale" or "master" or "motion" or "tempo" or "synth" or "lyrics" or "stamps" or
+        "utau" or "tune" or "expression" or "history" or "clipReverse" or "center" or
+        "sounds" or "fxpanel" or "actions" or "view" or "score" or "settings" or "media" or "roll" or "mix" or "props" or "timeline";
     void McpCommand(JsonObject a)
     {
         var command=Shortcuts.SingleOrDefault(s=>s.Id==a.Str("id"))??throw new ArgumentException("Unknown command id");
+        Require(AiCommand(command.Id),"Use a current-project command from catalog/commands");
         if(a.ContainsKey("gesture")){
             Require(AssignShortcut(command.Id,a.Str("gesture"),out var why),why);return;
         }
-        Require(command.Id is not ("vocaloid7" or "vocaloid7Guide" or "vocaloid7Lyrics" or "vocaloid7Midi"),"Use otoroom_plugin with the registered instrument id, otoroom_compose lyrics or otoroom_file vocalMidi");
-        Require(command.Id is not ("new" or "open" or "save" or "saveAs" or "import" or "materials" or "midiIn" or "midiOut" or "export" or "video" or "ustIn" or "ustOut"),"Use otoroom_song or otoroom_file");
         command.Execute();
     }
     void McpSettings(JsonObject a)
@@ -179,6 +197,6 @@ public partial class Studio
         Prefs.ScoreAutoScroll=a.Flag("scoreAutoScroll",Prefs.ScoreAutoScroll);ShowGhost(a.Flag("showGhost",Prefs.ShowGhost));
         Prefs.ShowLyrics=a.Flag("showLyrics",Prefs.ShowLyrics);Prefs.AutoPanel=a.Flag("autoPanel",Prefs.AutoPanel);
         SetHeight(row);SetRollTool((RollTool)tool,false);
-        SetPreferencesTab(shortcutsOpen);RefreshAll();SavePreferences();
+        SetPreferencesTab(shortcutsOpen);RefreshAll();
     }
 }

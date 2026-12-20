@@ -81,7 +81,7 @@ internal sealed partial class DeliveryEditor:StackPanel
             info.Text="歌声を準備中…";
             var preview=await Task.Run(()=>{
                 var source=items.Select(p=>(new VocalLine(p.Part,song.Frame,token),p.Selection));
-                var line=VocalLine.Audition(source,out int first,out int end,skip);
+                var line=VocalLine.Audition(source,out int first,out int end,skip,items.Select(p=>p.Part).ToArray());
                 return (line,first,end);
             },token);
             if(token.IsCancellationRequested||request!=cancel||!IsVisible||song!=studio.Song)return;

@@ -70,7 +70,7 @@ public partial class Studio
         Require(!a.ContainsKey("voiceStyle")&&!a.ContainsKey("expression")&&!a.ContainsKey("voicePressure")||kind=="voice"||kind=="keep"&&m.Vocal,"Select a UTAU voice item");
         Require(Enum.TryParse<VoiceStyle>(a.Str("voiceStyle",m.VoiceStyle.ToString()),true,out var style)&&Enum.IsDefined(style),"Invalid voice style");
         int? expression=a.ContainsKey("expression")?a.Int("expression",100,0,150):m.Expression;
-        int boost=a.Int("voicePressure",m.VoicePressure,0,100);
+        int boost=a.Int("voicePressure",m.VoicePressure,0,VocalPressure.Maximum);
         void Change(){
             if(m.Span!=length)m.FollowSong=false;
             m.VoiceStyle=style;m.Expression=expression;m.VoicePressure=boost;
@@ -83,7 +83,7 @@ public partial class Studio
             if(kind=="voice"){
                 m.Generator=null;m.Singer=voice!.Id;m.SingerName=voice.Name;
                 foreach(var n in m.Notes)n.Lyric??="あ";
-            }else if(kind=="instrument"){m.Generator=null;m.Singer=m.SingerName="";if(m.Sound!=sound)m.Tone=null;m.Sound=sound;}
+            }else if(kind=="instrument"){m.Generator=null;m.Singer=m.SingerName="";if(m.Sound!=sound||m.Tone?.Plugin!=null)m.Tone=null;m.Sound=sound;}
         }
         if(add){Change();AddPart(m,start,index);}
         else{Edit(Change);Roll.Center();}
@@ -105,13 +105,15 @@ public partial class Studio
         int offset=a.Int("in",c.In,0,c.Source.Frames-1),size=a.Int("frames",c.Frames,1,c.Source.Frames-offset);
         Require(Song.Clock.ClipEnd(at,size)<=Limit,"Audio exceeds song limit");
         int gain=a.Int("gain",c.Gain,0,200),pan=a.Int("pan",c.Pan,-100,100),fadeIn=a.Int("fadeIn",c.FadeIn,0,10000),fadeOut=a.Int("fadeOut",c.FadeOut,0,10000);
-        int boost=a.Int("voicePressure",c.VoicePressure,0,100);
+        int boost=a.Int("voicePressure",c.VoicePressure,0,VocalPressure.Maximum);
         string name=a.Str("name",c.Name),tags=a.Str("tags",c.Tags,100);
         Edit(()=>{
             if(dest!=Index&&clip==c)Current.Clips.Remove(c);
             if(dest!=Index||clip!=c)Song.Tracks[dest].Clips.Add(c);
             Index=dest;ClipSelection=c;c.Tick=at;c.In=offset;c.Frames=size;c.Gain=gain;c.Pan=pan;
-            c.VoicePressure=boost;c.Reverse=a.Flag("reverse",c.Reverse);c.Mute=a.Flag("mute",c.Mute);c.FadeIn=fadeIn;c.FadeOut=fadeOut;c.Name=name;c.Tags=tags;
+            c.VoicePressure=boost;c.Reverse=a.Flag("reverse",c.Reverse);c.Mute=a.Flag("mute",c.Mute);c.Name=name;c.Tags=tags;
+            if(a.ContainsKey("fadeIn"))c.SetFade(true,fadeIn);
+            if(a.ContainsKey("fadeOut"))c.SetFade(false,fadeOut);
         });
         Timeline.Reveal();
     }

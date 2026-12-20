@@ -54,6 +54,10 @@ internal sealed class FilmScript
     internal FilmScript(Song song,FilmLyrics options,int? stem=null,bool all=false)
     {
         Track=ChooseTrack(song,options,stem,all);
+        // Custom rows belong to the track displayed in the lyric editor.
+        // If the mix or a stem selects a different singer, use its words.
+        if(Track>=0&&options.Track<0&&options.Lines.Length>0&&Track!=ChooseTrack(song,options,all:true))
+            options=options with{Lines=""};
         Lines=Track<0?[]:Build(song,song.Tracks[Track],options,all).ToArray();
         appear=new int[Lines.Length];disappear=new int[Lines.Length];
         for(int i=0;i<Lines.Length;i++){
@@ -84,12 +88,15 @@ internal sealed class FilmScript
     {
         var lines=options.Lines.ReplaceLineEndings("\n").Split('\n');
         int row=0;
-        var parts=t.Items.Where(m=>(all||!m.Mute&&m.Audible)&&HasWords(m)).OrderBy(m=>m.From);
+        // The editor assigns a row to every phrase, even when its item is
+        // muted. Keep that numbering when playing a mix or rendering a stem.
+        var parts=t.Items.Where(HasWords).OrderBy(m=>m.From);
         var pool=new List<(Note Note,MusicItem Item)>();
         foreach(var item in parts)pool.AddRange(item.Notes.Select(n=>(n,item)));
         var group=new List<Token>();MusicItem? prior=null;int letters=0;
-        ScreenLine Finish(){
-            var result=Compose(group,row<lines.Length?lines[row].Trim():"");
+        ScreenLine? Finish(){
+            var result=all||prior is {Mute:false,Audible:true}
+                ?Compose(group,row<lines.Length?lines[row].Trim():""):null;
             group.Clear();row++;letters=0;
             return result;
         }
@@ -98,20 +105,18 @@ internal sealed class FilmScript
             int onset=song.Frame(n.Tick);
             bool pause=item.Vocal&&(VoiceCurve.Rest(n)||VocalBreath.Is(n));
             string word=pause?"":Word(n,item.Vocal);
-            if(group.Count>0&&(pause||prior!=item||onset-group[^1].End>=Synth.Rate*.34||letters>=24||group.Count>=30))
-                yield return Finish();
+            if(group.Count>0&&(pause||prior!=item||onset-group[^1].End>=Synth.Rate*.34||letters>=24||group.Count>=30)
+                &&Finish() is {} line)yield return line;
             if(word.Length==0||group.Count>0&&group[^1].Start==onset)continue;
-            if(word.Length>96)word=word[..(char.IsHighSurrogate(word[95])?95:96)];
             group.Add(new(word,n.Tick,onset,song.Frame(n.End)));
             letters+=word.Length;prior=item;
-            if(n.PhraseBreak)yield return Finish();
+            if(n.PhraseBreak&&Finish() is {} phrase)yield return phrase;
         }
-        if(group.Count>0)yield return Finish();
+        if(group.Count>0&&Finish() is {} last)yield return last;
     }
     static ScreenLine Compose(List<Token> tokens,string custom)
     {
         string reading=string.Concat(tokens.Select(t=>t.Text));
-        if(custom.Length>200)custom=custom[..(char.IsHighSurrogate(custom[199])?199:200)];
         var parts=custom.Length==0?tokens.Select(t=>t.Text).ToArray():custom.Split('|');
         string shown=string.Concat(parts);
         if(string.IsNullOrWhiteSpace(shown)){parts=tokens.Select(t=>t.Text).ToArray();shown=reading;}
@@ -154,7 +159,10 @@ internal static class LyricInk
     {
         if(settings==null||string.IsNullOrWhiteSpace(caption.Text)||width<96||height<64)return;
         double unit=Min(width,height),size=Max(9,unit*.0445*settings.Size*.01);
-        var text=new FormattedText(caption.Text,CultureInfo.CurrentCulture,FlowDirection.LeftToRight,
+        // Bound the drawing work only. File formats receive the complete text.
+        string shown=caption.Text;
+        if(shown.Length>512)shown=shown[..(char.IsHighSurrogate(shown[511])?511:512)]+"…";
+        var text=new FormattedText(shown,CultureInfo.CurrentCulture,FlowDirection.LeftToRight,
             new Typeface(Face,FontStyles.Normal,FontWeights.SemiBold,FontStretches.Normal),size,Brushes.White,1);
         if(text.Width>width*.89)text.SetFontSize(Max(size*.51,size*width*.89/text.Width));
         text.MaxTextWidth=width*.90;text.MaxLineCount=1;text.Trimming=TextTrimming.CharacterEllipsis;

@@ -87,8 +87,8 @@ public partial class Studio
             PressureRow(selected.VoicePressure,n=>selected.VoicePressure=n,t.Tint);
             PanControl(selected.Pan,v=>selected.Pan=v);
             ItemMotion(selected);
-            Parameter(properties,new("フェードイン",0,10000,0," ms"),selected.FadeIn,v=>selected.FadeIn=v,t.Tint);
-            Parameter(properties,new("フェードアウト",0,10000,0," ms"),selected.FadeOut,v=>selected.FadeOut=v,t.Tint);
+            Parameter(properties,new("フェードイン",0,10000,0," ms"),selected.FadeIn,v=>selected.SetFade(true,v),t.Tint);
+            Parameter(properties,new("フェードアウト",0,10000,0," ms"),selected.FadeOut,v=>selected.SetFade(false,v),t.Tint);
             var actions=properties.Put(Row());
             actions.Put(Btn(Position(selected.Tick),MoveAudioTo,"小節・拍・tick を指定",79,22,Edge),margin:2);
             actions.Put(Btn("分割",SplitAudio,"再生位置で分割",48,22,Edge),margin:2);
@@ -110,6 +110,7 @@ public partial class Studio
             var instrument=Instruments.All[t.Sound];
             string family=instrument.Role==""?instrument.Category:instrument.Category+" / "+instrument.Role;
             string details=Item.Generator!=null?"VST3 インストゥルメント":Item.Vocal?"UTAU 歌声アイテム":family+"   "+string.Join("  ",Tags(Library.Labels.GetValueOrDefault("i."+t.Sound,"")+" "+instrument.Keywords).Take(4).Select(tag=>"#"+tag));
+            if(Item is {Vocal:false,Generator:null,Tone.Plugin:{} origin})details="プラグイン　"+origin.Key+"　/　"+instrument.Name;
             desc.Put(Label(details,11,Muted)).ToolTip=Item.Generator==null&&!Item.Vocal&&instrument.Detail!=""?instrument.Detail+"\n"+details:details;
             if(Item.Generator is {} vst){
                 if(Vocaloid7.IsEditor(vst))VocaloidProperties(vst);else AddVstEditorButton(properties,vst);
@@ -251,7 +252,7 @@ public partial class Studio
             if(fx.Folded)continue;
             var details=unit.Put(new StackPanel{Margin=new(9,1,8,4),Opacity=fx.Enabled?1:.58});
             var description=details.Put(Label(info.Description,11.7,Ink));description.TextWrapping=TextWrapping.Wrap;description.Margin=new(0,3,0,0);
-            string tags=string.Join("  ",Tags(fx.Labels+" "+Library.Labels.GetValueOrDefault("f."+fx.Kind,"")+" "+info.Category+" "+info.Tags).Select(t=>"#"+t));
+            string tags=string.Join("  ",Tags(fx.Labels+" "+Library.Labels.GetValueOrDefault("f."+info.Key,"")+" "+info.Category+" "+info.Tags).Select(t=>"#"+t));
             var tag=details.Put(Label(tags,10.5,"#A1C5C1"));tag.Height=18;tag.ToolTip=info.Description+"\n"+tags;
             if(fx.External!=null)AddVstEditorButton(details,fx);
             else Parameter(details,info.A,fx.A,v=>fx.A=v,Accent,explanation:info.Description,effect:fx);

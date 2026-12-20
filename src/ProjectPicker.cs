@@ -2,7 +2,7 @@ using System.Windows.Shell;
 using Microsoft.Win32;
 namespace OtoRoom;
 
-internal sealed class ProjectPicker:Window
+internal sealed partial class ProjectPicker:Window
 {
     readonly bool saving;
     readonly Song? copy;
@@ -12,9 +12,9 @@ internal sealed class ProjectPicker:Window
     internal readonly TextBox NameField=new(){Height=32,MaxLength=100},FolderField=new(){Height=31,MaxLength=2000};
     readonly TextBlock destination=Label("",12.5,Accent),message=Label("",12,Muted),counter=Label("",12,Muted),tick=Glyph("",14,Accent);
     readonly StackPanel rows=new();
-    readonly ScrollViewer scroll=new(){VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
+    readonly ScrollViewer scroll=new(){Focusable=true,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
     readonly Grid content=new();
-    readonly List<(ProjectEntry Item,Button Row,bool Exists)> shown=[];
+    readonly List<(ProjectEntry Item,Button Row,bool Exists,RemovedProject? Deleted)> shown=[];
     readonly Button open,confirm,folderMode,meter,abort;
     int numerator=4,denominator=4;
     ProjectIndex index=new();
@@ -32,6 +32,13 @@ internal sealed class ProjectPicker:Window
     internal bool CreateEnabled=>confirm.IsEnabled;
     internal string Destination=>destination.Text;
     internal string ErrorText=>message.Text;
+    internal string? ImportedPlugin {get;private set;}
+    internal void PluginAdded(RoomPlugin pack)
+    {
+        ImportedPlugin=pack.Id;
+        if(Owner is Studio studio)studio.ReloadPlugins();
+        Info("「"+pack.Name+"」を登録しました。曲を開いて「ツール」→「専用プラグイン」で使えます。");
+    }
 
     internal ProjectPicker(Song? snapshot=null,string? suggested=null,ProjectFolder? source=null,string[]? pending=null)
     {
@@ -128,6 +135,14 @@ internal sealed class ProjectPicker:Window
         if(!saving&&Keyboard.Modifiers==ModifierKeys.Control&&e.Key==Key.O){BrowseFile();e.Handled=true;return;}
         if(!saving&&Keyboard.Modifiers==ModifierKeys.Control&&e.Key==Key.F){search.Focus();search.SelectAll();e.Handled=true;return;}
         bool list=!saving&&(search.IsKeyboardFocused||scroll.IsKeyboardFocusWithin||open.IsKeyboardFocused);
+        if(list&&selected>=0&&!search.IsKeyboardFocused&&!inTrash&&Keyboard.Modifiers==ModifierKeys.None&&e.Key is Key.Delete or Key.F2){
+            var current=shown[selected];e.Handled=true;
+            if(current.Exists&&!e.IsRepeat){
+                if(e.Key==Key.Delete)DeleteProject(current.Item);
+                else RenameProject(current.Item);
+            }
+            return;
+        }
         if(list&&e.Key is Key.Down or Key.Up&&shown.Count>0){
             Select(Math.Clamp(selected+(e.Key==Key.Up?-1:1),0,shown.Count-1));e.Handled=true;return;
         }
@@ -143,7 +158,7 @@ internal sealed class ProjectPicker:Window
         var area=content.Put(new DockPanel{Background=B("#222427"),Margin=new(0,0,1,0)});
         var heading=area.Put(new DockPanel{Margin=new(20,17,17,13)},Dock.Top);
         heading.Put(UI.Icon("\uE72C",RefreshList,"プロジェクト一覧を更新",28,13),Dock.Right);
-        heading.Put(Label("プロジェクト一覧",18,Ink,true));heading.Put(counter,margin:10);
+        BuildOrganizer(heading);
         var filter=area.Put(new DockPanel{Margin=new(20,0,20,11),Background=B(Field),Height=30},Dock.Top);
         filter.Put(Glyph("\uE721",14,Muted),margin:9);
         var clear=filter.Put(UI.Icon("\uE894",()=>search.Clear(),"検索をクリア",26,11,Muted),Dock.Right);
@@ -172,39 +187,46 @@ internal sealed class ProjectPicker:Window
     void ShowRows()
     {
         string query=search.Text.Trim();
-        string? prior=selected<0?null:shown[selected].Item.FullPath;
+        string? prior=selected<0?null:shown[selected].Deleted?.StoredFile??shown[selected].Item.FullPath;
         rows.Children.Clear();shown.Clear();selected=-1;
-        foreach(var item in index.Projects.Where(p=>p.FullPath.Contains(query,StringComparison.CurrentCultureIgnoreCase))){
+        foreach(var (item,deleted) in OrderedProjects().Where(p=>p.Item.FullPath.Contains(query,StringComparison.CurrentCultureIgnoreCase))){
             int number=shown.Count;
-            bool exists=File.Exists(item.FullPath);
-            var cell=new DockPanel();cell.Put(Glyph(exists?"\uE8D6":"\uE7BA",19,exists?Accent:Hot)).Margin=new(0,0,11,0);
-            var extra=cell.Put(UI.Icon("\uE712",()=>RowMenu(number),"プロジェクトの操作",27,13,Muted),Dock.Right);
+            bool exists=File.Exists(deleted?.StoredFile??item.FullPath);
+            var cell=new DockPanel();cell.Put(Glyph(!exists?"\uE7BA":inTrash?"\uE74D":item.Pinned?"\uE718":"\uE8D6",17,
+                !exists?Hot:item.Pinned&&!inTrash?"#FFCE70":Accent)).Margin=new(0,0,9,0);
+            var extra=cell.Put(Btn(inTrash?"操作 ▾":"整理 ▾",()=>RowMenu(number),
+                inTrash?"元の場所に戻す・保存場所を開く":"固定・名前の変更・移動・削除",54,25,Edge),Dock.Right);
+            extra.FontSize=11.5;
             var text=cell.Put(new StackPanel{VerticalAlignment=VerticalAlignment.Center});
             var head=text.Put(new DockPanel());
-            head.Put(Label(exists?item.Opened.ToLocalTime().ToString("yyyy/MM/dd HH:mm"):"場所を確認",11,exists?Muted:Hot),Dock.Right,5);
+            head.Put(Label(exists?(deleted?.Removed??item.Opened).ToLocalTime().ToString("yyyy/MM/dd HH:mm"):"場所を確認",11,exists?Muted:Hot),Dock.Right,5);
             head.Put(Label(item.Name,13.5,Ink,true));
-            text.Put(Label(item.Folder,11.5,Muted)).Margin=new(0,3,0,0);
+            text.Put(Label((deleted==null?"":deleted.WholeFolder?"フォルダー　":"曲のみ　")+item.Folder,11.5,Muted)).Margin=new(0,3,0,0);
             var row=rows.Put(Btn(cell,()=>{Select(number);scroll.Focus();},item.FullPath,double.NaN,61,Field));
             row.HorizontalContentAlignment=HorizontalAlignment.Stretch;row.BorderThickness=new(3,0,0,0);row.Margin=new(0,0,4,2);row.Padding=new(10,2,3,2);
             row.MouseDoubleClick+=(_,e)=>{if(!extra.IsMouseOver){Select(number);OpenSelection();e.Handled=true;}};
             row.PreviewMouseRightButtonUp+=(_,e)=>{RowMenu(number);e.Handled=true;};
-            shown.Add((item,row,exists));
+            shown.Add((item,row,exists,deleted));
         }
         counter.Text=shown.Count+" 件";
+        trashButton.Content=inTrash?"一覧へ戻る":$"ごみ箱 {index.Trash.Count}";
+        listTitle.Text=inTrash?"ごみ箱":"プロジェクト一覧";
+        sortButton.Visibility=inTrash?Visibility.Collapsed:Visibility.Visible;
         if(shown.Count==0){
             var empty=rows.Put(new StackPanel{Margin=new(15,64,15,0)});
             empty.Put(Glyph(query==""?"\uE8B7":"\uE721",35,"#82989B")).HorizontalAlignment=HorizontalAlignment.Center;
-            var tip=empty.Put(Label(query==""?"まだプロジェクトがありません":"一致するプロジェクトがありません",14,Ink,true));
+            var tip=empty.Put(Label(query!=""?"一致するプロジェクトがありません":inTrash?"ごみ箱は空です":"まだプロジェクトがありません",14,Ink,true));
             tip.HorizontalAlignment=HorizontalAlignment.Center;tip.Margin=new(0,16,0,6);
-            var sub=empty.Put(Label(query==""?"ここに .otoroom ファイルや作業フォルダーを\nドロップして開くこともできます。":"別の曲名やフォルダー名で検索してください。",12,Muted));
+            var sub=empty.Put(Label(query!=""?"別の曲名やフォルダー名で検索してください。":inTrash?"削除したプロジェクトはここから元に戻せます。":"ここに曲や作業フォルダーをドロップできます。\n.otoroomp は専用プラグインとして登録します。",12,Muted));
             sub.TextAlignment=TextAlignment.Center;sub.HorizontalAlignment=HorizontalAlignment.Center;sub.TextWrapping=TextWrapping.Wrap;
         }
-        Select(Math.Max(0,shown.FindIndex(p=>p.Item.FullPath==prior)));
+        Select(Math.Max(0,shown.FindIndex(p=>(p.Deleted?.StoredFile??p.Item.FullPath)==prior)));
     }
     internal void Select(int i)
     {
-        selected=i>=0&&i<shown.Count?i:-1;open.IsEnabled=selected>=0;
-        open.Content=selected<0||shown[selected].Exists?"選択して開く":"場所を指定…";
+        selected=i>=0&&i<shown.Count?i:-1;open.IsEnabled=selected>=0&&(!inTrash||shown[selected].Exists);
+        open.Content=inTrash?"元に戻す…":selected<0||shown[selected].Exists?"選択して開く":"場所を指定…";
+        open.ToolTip=inTrash?"元の場所へ復元する　Enter":"選択中の曲を開く　Enter";
         for(int j=0;j<shown.Count;j++){
             var b=shown[j].Row;b.Background=B(j==selected?"#304340":"#2D3033");b.BorderBrush=B(j==selected?Accent:"#2D3033");
             if(j==selected&&b.IsLoaded)b.BringIntoView();
@@ -213,25 +235,19 @@ internal sealed class ProjectPicker:Window
     void RowMenu(int i)
     {
         Select(i);
-        var (p,button,exists)=shown[i];
-        ShowMenu(button,MenuOf(("開く","Enter",exists?OpenSelection:null),
-            ("フォルダーを表示","",Directory.Exists(p.Folder)?()=>Studio.Explore(p.Folder,this):null),
-            ("場所を指定し直す…","",()=>BrowseFile(p)),("-","",null),
-            ("一覧から外す","",()=>{
-                try{ProjectIndex.Remove(p);RefreshList();Info("一覧から外しました。曲とフォルダーはそのまま残ります。");}
-                catch(Exception ex){Info(ex.Message,true);}
-            })),true);
+        ShowMenu(shown[i].Row,OrganizerMenu(i),true);
     }
     void OpenSelection()
     {
         if(selected<0)return;
+        if(shown[selected].Deleted is {} removed){if(shown[selected].Exists)RestoreProject(removed);return;}
         var p=shown[selected].Item;
         if(File.Exists(p.FullPath))Choose(p.FullPath);else BrowseFile(p);
     }
     void BrowseFile(ProjectEntry? moved=null,string? initial=null)
     {
         var picker=new OpenFileDialog{Title=moved!=null?"移動先のプロジェクトを選択":"プロジェクトを開く",
-            Filter=moved!=null?"OtoRoom プロジェクト|*.otoroom":"OtoRoom プロジェクト|*.otoroom;*.otoloom",FileName=moved?.FileName??""};
+            Filter=moved!=null?"OtoRoom プロジェクト|*.otoroom":"OtoRoom プロジェクト|*.otoroom;*.otoloom|"+PluginInstaller.Filter,FileName=moved?.FileName??""};
         if(initial!=null)picker.InitialDirectory=initial;
         if(picker.ShowDialog(this)==true)Choose(picker.FileName,moved);
     }
@@ -243,6 +259,10 @@ internal sealed class ProjectPicker:Window
     {
         if(operation!=null||saving)return;
         try{
+            if(moved==null&&RoomPlugin.IsFile(path)&&!Directory.Exists(path)){
+                if(PluginInstaller.Confirm(this,path) is {} pack)PluginAdded(pack);
+                return;
+            }
             if(Directory.Exists(path)){
                 var found=ProjectFolder.Find(path);
                 if(found==null){BrowseFile(null,path);return;}

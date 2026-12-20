@@ -11,7 +11,12 @@ internal sealed class WavePatch(Shape a,Shape b,Shape? c=null,Shape? d=null):Sou
     public double Bias=.4,Touch=.27,Sweep=.25,Time=.12,Motion=.25,Rate=.49,Orbit=.28;
     public double Width,Spread=6,Sub,Vib,VibRate=5.4,Pan;
     public PulsePattern? Pulse;
-    internal WaveFrame Frame(double hz)=>new(a,b,c??a,d??b,WaveTables.Band(hz*1.025));
+    internal float[][]? Custom;
+    internal WaveFrame Frame(double hz)
+    {
+        int band=WaveTables.Band(hz*1.025);
+        return new(a,b,c??a,d??b,band,Custom?[band]);
+    }
     public override int Tail(double hz)=>(int)(Release*1.55*Dsp.Rate)+64;
     public override NoteVoice Create(double hz,int pitch,double velocity,int hold,uint seed,double level)
         =>new WaveVoice(this,hz,velocity,hold,seed,level,Dsp.Rate*.5);

@@ -17,7 +17,9 @@ async def main():
             hello = await session.initialize()
             assert hello.serverInfo.name == "OtoRoom"
             tools = (await session.list_tools()).tools
-            assert len({tool.name for tool in tools}) == 17
+            names = {tool.name for tool in tools}
+            assert len(names) == len(tools) and len(names) >= 24
+            assert {"otoroom_state", "otoroom_file", "otoroom_command", "otoroom_song"} <= names
 
             async def run(name, args=None):
                 response = await session.call_tool("otoroom_" + name, args or {})

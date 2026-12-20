@@ -39,7 +39,7 @@ public partial class Studio
         "ApplyVoice" or "ApplyDelivery" or "MarkVoiceBreak"=>"歌唱表現を変更","UseSinger"=>"歌声ライブラリを変更",
         "EditLyric" or "AssignLyrics" or "ChangeLyrics"=>"歌詞を変更",
         "ConnectInstrument" or "CreateVocaloid7" or "VocaloidProperties" or "SetScoreReference"=>"歌声エディターを編集",
-        _ when source.StartsWith("Mcp",StringComparison.Ordinal)=>"MCP から編集",
+        _ when source.StartsWith("Mcp",StringComparison.Ordinal)=>"AI連携から編集",
         _ when source.Any(c=>c>=0x3000)=>source,
         _=>"プロジェクトを編集"
     };

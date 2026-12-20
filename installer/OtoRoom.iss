@@ -42,6 +42,12 @@ Root: HKCU; Subkey: "Software\Classes\OtoRoom.Project\DefaultIcon"; ValueType: s
 Root: HKCU; Subkey: "Software\Classes\OtoRoom.Project\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\OtoRoom.exe"" ""%1"""; Check: not IsTestRun
 Root: HKCU; Subkey: "Software\Classes\Applications\OtoRoom.exe\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\OtoRoom.exe"" ""%1"""; Flags: uninsdeletekey; Check: not IsTestRun
 Root: HKCU; Subkey: "Software\Classes\Applications\OtoRoom.exe\SupportedTypes"; ValueType: string; ValueName: ".otoroom"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty; Check: not IsTestRun
+Root: HKCU; Subkey: "Software\Classes\.otoroomp"; ValueType: string; ValueName: ""; ValueData: "OtoRoom.Plugin"; Flags: uninsdeletekeyifempty; Check: CanAssociatePlugin
+Root: HKCU; Subkey: "Software\Classes\.otoroomp\OpenWithProgids"; ValueType: string; ValueName: "OtoRoom.Plugin"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty; Check: not IsTestRun
+Root: HKCU; Subkey: "Software\Classes\OtoRoom.Plugin"; ValueType: string; ValueName: ""; ValueData: "OtoRoom 専用プラグイン"; Flags: uninsdeletekey; Check: not IsTestRun
+Root: HKCU; Subkey: "Software\Classes\OtoRoom.Plugin\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\OtoRoom.exe"",0"; Check: not IsTestRun
+Root: HKCU; Subkey: "Software\Classes\OtoRoom.Plugin\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\OtoRoom.exe"" ""%1"""; Check: not IsTestRun
+Root: HKCU; Subkey: "Software\Classes\Applications\OtoRoom.exe\SupportedTypes"; ValueType: string; ValueName: ".otoroomp"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty; Check: not IsTestRun
 
 [InstallDelete]
 ; Only unchanged samples originally installed by OtoRoom are retired.
@@ -153,13 +159,27 @@ begin
      (Current = '') or (Current = 'OtoRoom.Project'));
 end;
 
+function CanAssociatePlugin(): Boolean;
+var
+  Current: String;
+begin
+  Result := (not IsTestRun) and
+    ((not RegQueryStringValue(HKCR, '.otoroomp', '', Current)) or
+     (Current = '') or (Current = 'OtoRoom.Plugin'));
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Current, Command: String;
 begin
-  if CurUninstallStep = usUninstall then
+  if CurUninstallStep = usUninstall then begin
     if RegQueryStringValue(HKCU, 'Software\Classes\OtoRoom.Project\shell\open\command', '', Command) and
        (CompareText(Command, ExpandConstant('"{app}\OtoRoom.exe" "%1"')) = 0) and
        RegQueryStringValue(HKCU, 'Software\Classes\.otoroom', '', Current) and (Current = 'OtoRoom.Project') then
       RegDeleteValue(HKCU, 'Software\Classes\.otoroom', '');
+    if RegQueryStringValue(HKCU, 'Software\Classes\OtoRoom.Plugin\shell\open\command', '', Command) and
+       (CompareText(Command, ExpandConstant('"{app}\OtoRoom.exe" "%1"')) = 0) and
+       RegQueryStringValue(HKCU, 'Software\Classes\.otoroomp', '', Current) and (Current = 'OtoRoom.Plugin') then
+      RegDeleteValue(HKCU, 'Software\Classes\.otoroomp', '');
+  end;
 end;

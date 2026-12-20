@@ -30,7 +30,7 @@ internal sealed record UserPreset
     internal bool Moves=>Lanes?.Length>0||Chain?.Any(e=>e.Automation?.Length>0)==true;
     internal string Description=>Kind switch{
         PresetKind.Chain=>string.Join(" → ",Chain!.Select(e=>e.Info.Name)),
-        PresetKind.Synth=>Sounds[Sound]+"  /  "+SynthDesigner.WaveNames[Tone!.Wave]+"  ・  "+SynthDesigner.Filters[Tone.Filter],
+        PresetKind.Synth=>(Tone!.Plugin?.Name??Sounds[Sound])+"  /  "+(Tone.Harmonics==null?SynthDesigner.WaveNames[Tone.Wave]:"倍音合成")+"  ・  "+SynthDesigner.Filters[Tone.Filter],
         _=>$"幅 {Master!.Width}%  ・  出力 {Master.Gain*.1:0.0} dB  ・  上限 {Master.Ceiling*.1:0.0} dB"
     };
     // Curves use relative ticks in a project. Recalling a preset can map

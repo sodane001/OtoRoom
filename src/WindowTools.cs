@@ -38,7 +38,7 @@ public partial class Studio
     static readonly string[] menuOrder=[
         "arrange","roll","track","mix","motion","tempo","sounds","synth","fx","fxpanel",
         "media","presets","chord","arp","scale","progression","backing","beat","utau","vocaloid",
-        "tune","expression","lyrics","stamps","record","master","view","visual","score","mcp","actions","history","monitor","settings","vst"];
+        "tune","expression","lyrics","stamps","record","master","view","visual","score","mcp","actions","history","monitor","settings","plugins","vst"];
     static string ToolKeywords(string id)=>id switch{
         "arrange"=>"編集 アイテム レイヤー トラック",
         "roll"=>"編集 音符 ノート ドラム ボーカル ピッチ補正 音程を解析 自動補正 MP3 WAV",
@@ -69,12 +69,13 @@ public partial class Studio
         "view"=>"映像 ピアノ 鍵盤 MP4 動画",
         "visual"=>"映像 新機能 ビジュアライザ 波形 スペクトラム 動画 MP4 星",
         "score"=>"作曲 表示 楽譜 スコア",
-        "mcp"=>"設定 AI 接続",
+        "mcp"=>"設定 AI 連携 接続 MCP API チャット 外部AI 作業領域",
         "settings"=>"設定 キー ショートカット テーマ 外観 配色",
         "history"=>"新機能 操作 履歴 取り消し やり直し undo",
         "monitor"=>"新機能 CPU メモリ 負荷 パフォーマンス 音声",
         "actions"=>"編集 操作 設定 ショートカット",
         "vst"=>"音作り プラグイン 拡張",
+        "plugins"=>"音作り 新機能 専用 プラグイン 拡張 外部 otoroomp 読み込み 管理",
         _=>""
     };
     IEnumerable<DockWorkspace.Tool> OrderedTools()=>Workspace.All.OrderBy(t=>{
@@ -86,6 +87,8 @@ public partial class Studio
         if(SystemParameters.WorkArea.Width>=720&&TryFindResource("WindowColumns") is ItemsPanelTemplate grid)
             menu.ItemsPanel=grid;
         // A name opens a hidden or background tab. Clicking the active tab hides it.
+        MenuItem? extensionGroup=null;
+        if(Workspace.All.Count(t=>DockWorkspace.PluginTab(t.Id))>4)extensionGroup=new MenuItem{Header="追加ウィンドウ"};
         foreach(var tool in OrderedTools()){
             if(tool.Id=="vst"){menu.Items.Add(VstMenu());continue;}
             string key=ShortcutForWindow(tool.Id);
@@ -93,14 +96,16 @@ public partial class Studio
                 InputGestureText=(Workspace.Visible(tool.Id)?"✓   ":"")+(key==""?"\u2007\u2007":key),
                 ToolTip=Workspace.IsCurrent(tool.Id)?"非表示にする":"このウィンドウを表示"};
             row.Click+=(_,_)=>{if(Workspace.IsCurrent(tool.Id))Workspace.Toggle(tool.Id);else Workspace.Activate(tool.Id);};
-            menu.Items.Add(row);
+            if(extensionGroup!=null&&DockWorkspace.PluginTab(tool.Id))extensionGroup.Items.Add(row);
+            else menu.Items.Add(row);
         }
+        if(extensionGroup!=null)menu.Items.Add(extensionGroup);
         if(menu.Items.Count%2==1)menu.Items.Add(new Separator{Visibility=Visibility.Hidden});
         var all=new MenuItem{Header="すべて表示"};all.Click+=(_,_)=>Workspace.ShowAll();menu.Items.Add(all);
         var layout=new MenuItem{Header="初期配置に戻す"};layout.Click+=(_,_)=>Workspace.Restore();menu.Items.Add(layout);
         return menu;
     }
-    string ShortcutForWindow(string id)=>ShortcutText(id switch{"arrange"=>"timeline","track"=>"props",_=>id});
+    string ShortcutForWindow(string id)=>DockWorkspace.PluginTab(id)?"":ShortcutText(id switch{"arrange"=>"timeline","track"=>"props",_=>id});
     public void ShowTools()
     {
         if(panelList?.IsOpen==true){panelList.IsOpen=false;return;}
@@ -114,6 +119,7 @@ public partial class Studio
     public void WindowsChanged()
     {
         if(panelList?.Child is WindowPicker p)p.Update();
+        PluginPanel?.UpdateWindows();
     }
     public FrameworkElement ToolManager()=>new WindowPicker(this);
     sealed class WindowPicker:Border
@@ -178,7 +184,7 @@ public partial class Studio
             int n=0;
             foreach(var t in owner.OrderedTools()){
                 var id=t.Id;
-                var tags=ToolKeywords(id);
+                var tags=t.Body is ToolViewport{Content:PluginPane pane}?pane.Keywords:ToolKeywords(id);
                 string haystack=$"{id} {t.Title} {tags}".Normalize(System.Text.NormalizationForm.FormKC);
                 if(group!="すべて"&&!tags.Contains(group)||!words.All(q=>haystack.Contains(q,StringComparison.OrdinalIgnoreCase)))continue;
                 n++;match??=id;

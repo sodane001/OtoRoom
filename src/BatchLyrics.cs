@@ -46,7 +46,7 @@ public partial class Studio
         return new(notes,edits,count,mode==LyricMode.Sequence?words.Length-count:0,
             count==0?"一致する歌詞はありません。":edits.Count==0?"変更点はありません。":"");
     }
-    internal async Task<int> ChangeLyrics(LyricBatch plan)
+    internal async Task<int> ChangeLyrics(LyricBatch plan,CancellationToken token=default)
     {
         if(plan.Error!=""||plan.Changes.Count==0||loading!=null||rendering!=null||VstBusy)return 0;
         var all=VocalTargets(LyricScope.Track).ToHashSet();
@@ -62,7 +62,7 @@ public partial class Studio
             Commit();RefreshVocal(true);
             Status($"歌詞を {edits.Count} 音で変更しました。"+(plan.Left==0?"":$"　未割り当て {plan.Left} 音分"));
         }
-        if(edits.Count>=8){if(!await WarmNotes(edits.Keys,Set,Apply))return 0;}
+        if(edits.Count>=8){if(!await WarmNotes(edits.Keys,Set,Apply,token))return 0;}
         else Apply();
         return edits.Count;
     }

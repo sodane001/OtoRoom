@@ -67,12 +67,12 @@ public partial class Studio
         ClipSelection=clip;
         Inspector();EffectRack();FxBrowser.OnTrack();SoundBrowser.OnTrack();RefreshMedia();UpdateSelection();
     }
-    void PreviewAudio(AudioClip clip)
+    void PreviewAudio(AudioClip clip,int start=0,int? length=null)
     {
         try
         {
             if(Audio.PreviewSound==-2)Audio.StopPreview();
-            else{Audio.AuditionClip(clip,!testing);Status("試聴中　"+clip.Name+"　・　最長 10 秒");}
+            else{Audio.AuditionClip(clip,!testing,start,length);Status("試聴中　"+clip.Name+"　・　最長 10 秒");}
         }
         catch(Exception ex){Status("試聴できません　"+ex.Message);}
     }
@@ -178,8 +178,9 @@ public partial class Studio
         int at=PositionTick,cut=Song.Frame(at)-Song.Frame(clip.Tick);
         if(cut<1||cut>=clip.Frames){Status("分割する位置に再生カーソルを合わせてください。");return;}
         Edit(()=>{
-            var right=clip.Copy();right.TrimMotion(clip.Tick-at);right.Tick=at;right.CropFrom(clip,cut,clip.Frames-cut);right.FadeIn=0;
-            clip.SetLength(cut);clip.FadeOut=0;
+            var right=clip.Copy();right.TrimMotion(clip.Tick-at);right.Tick=at;
+            right.SlicePlayback(cut,clip.Frames-cut);
+            clip.SlicePlayback(0,cut);
             Current.Clips.Add(right);ClipSelection=right;
         });
     }

@@ -26,13 +26,13 @@ public partial class Studio
         PitchEditor.Graph.CenterPitch();PitchEditor.Graph.Focus();
         if(ClipSelection.Correction==null)_=AnalyzePitch();
     }
-    internal async Task AnalyzePitch()
+    internal async Task AnalyzePitch(CancellationToken? request=null)
     {
         if(ClipSelection is not {} c||loading!=null||rendering!=null||Recorder.Active)return;
-        if(c.Correction is {Regions:var parts}&&parts.Any(n=>n.Changed)&&!testing&&
+        if(request==null&&c.Correction is {Regions:var parts}&&parts.Any(n=>n.Changed)&&!testing&&
            MessageBox.Show(this,"再解析すると、このクリップの補正はリセットされます。続けますか？","ボーカルの再解析",
                 MessageBoxButton.OKCancel,MessageBoxImage.Information)!=MessageBoxResult.OK)return;
-        using var cts=loading=new();
+        using var cts=loading=request.HasValue?CancellationTokenSource.CreateLinkedTokenSource(request.Value):new();
         Busy(true);
         try{
             Status("ボーカルの音程を解析中…");
@@ -42,11 +42,15 @@ public partial class Studio
             cts.Token.ThrowIfCancellationRequested();
             if(c!=ClipSelection)return;
             if(pitch==null){Status("音程を検出できません。伴奏の入っていない歌声を選んでください。");return;}
+            // Manual splits change region indices. Never apply the old
+            // selection to another syllable with the same array index.
+            PitchEditor.Graph.Cancel();
+            PitchEditor.Graph.Selected.Clear();
             Edit(()=>c.Correction=pitch);
             PitchEditor.Graph.CenterPitch();
             Status($"ボーカルから {pitch.Regions.Length} 音を検出　｜　上下にドラッグで移動、空白をドラッグで範囲選択");
-        }catch(OperationCanceledException){Status("ボーカルの解析を中止しました。");}
-        catch(Exception e){if(testing)throw;Error(e);}
+        }catch(OperationCanceledException){if(request.HasValue)throw;Status("ボーカルの解析を中止しました。");}
+        catch(Exception e){if(testing||request.HasValue)throw;Error(e);}
         finally{loading=null;Busy(false);}
     }
     internal void HearPitch()
@@ -56,11 +60,8 @@ public partial class Studio
         var notes=c.Correction?.Regions.Where((n,i)=>n.Meets(c)&&indices.Contains(i)).ToArray();
         if(notes is {Length:>0}){
             int lo=Max(c.In,notes.Min(n=>n.Start)-4410),hi=Min(c.In+c.Frames,notes.Max(n=>n.End)+8820);
-            var fragment=c.Copy();
             int first=c.Reverse?c.In+c.Frames-hi:lo-c.In;
-            fragment.CropFrom(c,first,hi-lo);
-            fragment.TrimMotion(c.Tick-(int)Round(Song.Clock.Tick((double)Song.Frame(c.Tick)+first)));
-            fragment.FadeIn=fragment.FadeOut=5;PreviewAudio(fragment);
+            PreviewAudio(c,first,hi-lo);
         }else PreviewAudio(c);
     }
 }

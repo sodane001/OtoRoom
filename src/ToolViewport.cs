@@ -13,6 +13,7 @@ internal sealed class ToolViewport:ScrollViewer
         body=content;Content=body;
         if(TryFindResource("ToolScrolling") is ControlTemplate scroll)Template=scroll;
         (minWidth,minHeight)=id switch{
+            "plugins"=>(356,200),
             "history"=>(310,165),
             "monitor"=>(336,180),
             "scale"=>(274,156),
@@ -31,6 +32,8 @@ internal sealed class ToolViewport:ScrollViewer
         HorizontalContentAlignment=HorizontalAlignment.Stretch;VerticalContentAlignment=VerticalAlignment.Stretch;
     }
     internal static Size Floating(string id)=>id switch{
+        "plugins"=>new(680,575),
+        _ when DockWorkspace.PluginTab(id)=>new(435,545),
         "monitor"=>new(630,488),
         "history"=>new(460,568),
         "scale"=>new(440,602),

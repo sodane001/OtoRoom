@@ -10,11 +10,15 @@ static class McpChecks
 {
     public static async Task Run(Studio s,Action<string> layout,string sdk=null)
     {
-        var folder=Path.GetFullPath("checks/Mcp-"+Guid.NewGuid().ToString("N")[..9]);
-        Directory.CreateDirectory(folder);
+        var parent=Path.GetFullPath("checks/Mcp-"+Guid.NewGuid().ToString("N")[..9]);
+        Directory.CreateDirectory(parent);
+        s.New();
+        var work=ProjectFolder.Create(ProjectFolder.Location(parent,"AIの曲",true),s.Song);
+        s.AdoptCopy(work);
+        var folder=work.ExportDirectory;
         File.Copy("tests/fixtures/Stereo24.wav",Path.Combine(folder,"Input.wav"));
         var voice=TestVoice();
-        s.New();s.Workspace.Activate("mcp");layout("Connect");
+        s.Workspace.Activate("mcp");layout("Connect");
         s.SetConnection(true,false);
         var settings=JsonNode.Parse(s.ConnectionConfig())["mcpServers"]["otoroom"];
         var setup=new ProcessStartInfo(settings["command"].GetValue<string>(),"--mcp"){
@@ -62,6 +66,11 @@ static class McpChecks
             s.SetConnection(true,true);
             await Call("file",new{action="list"},true);
             s.SetConnection(true,true,folder);
+            await Call("file",new{action="saveCurrent"},true);
+            await Call("command",new{id="lyricOut"},true);
+            await Call("command",new{id="new"},true);
+            await Call("command",new{id="vstFolder"},true);
+            await Call("window",new{action="hide",id="mcp"},true);
             await Call("file",new{action="save",name="../Outside.otoroom"},true);
             await Call("file",new{action="wav",name="Input.wav"},true);
             await Call("file",new{action="save",name="bad.exe"},true);
@@ -182,9 +191,11 @@ static class McpChecks
             await Call("file",new{action="mp3",name="歌声.mp3"},true);
             await Call("file",new{action="mp3",name="無効.mp3",tracks=new[]{999}},true);
             Check(!File.Exists(Path.Combine(folder,"無効.mp3")),"MCP invalid selection writes no file");
-            await Call("song",new{action="new"});
-            await Call("file",new{action="open",name="Song.otoroom"});
-            Check(s.Song.Bpm==136&&s.Current.Items.Count==2&&s.Current.Clips.Single().Pan==68&&s.Song.Bar==336&&s.Current.Pan==-72,"real MCP client project round trip");
+            await Call("song",new{action="new"},true);
+            await Call("file",new{action="open",name="Song.otoroom"},true);
+            var copy=Song.Load(Path.Combine(folder,"Song.otoroom"));
+            var track=copy.Tracks[0];
+            Check(s.Work==work&&s.Modified&&copy.Bpm==136&&track.Items.Count==2&&track.Clips.Single().Pan==68&&copy.Bar==336&&track.Pan==-72,"real MCP saves a copy without switching projects");
             if(sdk!=null){
                 var py=new ProcessStartInfo(Path.GetFullPath(sdk),"tests/McpSdk.py"){
                     CreateNoWindow=true,UseShellExecute=false,RedirectStandardInput=true,RedirectStandardOutput=true,
@@ -196,6 +207,7 @@ static class McpChecks
                 await external.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(40));
                 Check(external.ExitCode==0,"external SDK client "+(await external.StandardOutput.ReadToEndAsync()).Trim());
             }
+            s.SelectPart(0,0);s.Seek(0);
             await Studio16Checks.McpTools(s,folder,Call);
             s.Workspace.Activate("mcp");layout("Connected");
             using(var oneShot=Process.Start(setup)){
@@ -208,6 +220,20 @@ static class McpChecks
             s.SetConnection(false,false);
             await client.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
             Check(client.HasExited,"stopping MCP disconnects process");
+            s.SetConnection(true,true,work.Root);
+            using var attached=Process.Start(setup);
+            await attached.StandardInput.WriteLineAsync("""{"jsonrpc":"2.0","id":80,"method":"ping"}""");
+            Check(JsonNode.Parse(await attached.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)))["id"].GetValue<int>()==80,
+                "project MCP key remains valid for the same project");
+            var target=ProjectFolder.Create(ProjectFolder.Location(parent,"別名保存",true),s.Song);
+            s.AdoptCopy(target);
+            await attached.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            Check(attached.HasExited&&s.Access==null,"Save As closes live stdio connection");
+            s.SetConnection(true,true,target.Root);
+            using var stale=Process.Start(setup);
+            stale.StandardInput.Close();
+            await stale.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(9));
+            Check(stale.ExitCode!=0,"old stdio key cannot attach to another project");
         }finally{
             s.SetConnection(false,false);
             if(!client.HasExited)client.Kill();

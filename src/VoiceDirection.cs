@@ -102,7 +102,7 @@ public partial class Studio
             "現在の設定と同じです。";
         return plan;
     }
-    internal async Task<string> ApplyVoice(VoiceDirection request)
+    internal async Task<string> ApplyVoice(VoiceDirection request,CancellationToken token=default)
     {
         if(loading!=null||rendering!=null||VstBusy)return "処理が終わってからもう一度お試しください。";
         DirectionPlan plan=PlanVoice(request);
@@ -122,7 +122,7 @@ public partial class Studio
             Status(plan.Result+"　｜　Ctrl+Z で元に戻す");
         }
         var copies=plan.Add.Length>0?plan.Add.SelectMany(t=>t.Items).ToList():plan.After.Select(a=>a.Part).ToList();
-        if(copies.Sum(p=>p.Notes.Count)>=6)await WarmCopies(copies,Item,revision,Apply);
+        if(copies.Sum(p=>p.Notes.Count)>=6)await WarmCopies(copies,Item,revision,Apply,token);
         else Apply();
         return done?plan.Result:"変更を中止しました。";
     }

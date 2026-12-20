@@ -45,7 +45,7 @@ static partial class Studio16Checks
         var savedRack=await Call("shelf",new{action="save",kind="chain",name="連動テスト"});
         await Deny("shelf",new{action="save",kind="chain",name="連動テスト"});
         await Call("shelf",new{action="recall",id=savedRack["id"].ToString(),extra=true});
-        Check(s.Chain.Count==2&&s.Chain[1].Automation.Single().Key=="Mix","new cross-project rack retains motion");
+        Check(s.Chain.Count==2&&s.Chain[1].Automation.Single().Key=="Mix","project-local rack retains motion");
         await Call("item",new{action="edit",item=0,sound=255});
         await Call("compose",new{action="synth",cutoff=4400});
         await Call("motion",new{action="set",key="Cutoff",points=new[]{new{tick=0,value=1200},new{tick=96,value=5500}}});

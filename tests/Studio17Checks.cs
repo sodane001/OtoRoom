@@ -28,6 +28,8 @@ static partial class Studio17Checks
         if(Part("words"))Words(s,View);
         if(Part("pitch"))Pitch(s,View);
         if(Part("pitchui"))await PitchWindow(s,View);
+        if(Part("regressions"))await RegressionChecks(s,View);
+        if(Part("ai"))await AiTests(s,View);
         await Task.Yield();
         View();
     }

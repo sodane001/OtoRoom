@@ -16,12 +16,13 @@ public sealed partial class AudioClip
 // floor affects only the parallel return. Breaths and rests never open a gate.
 internal sealed class VocalPressure:FxDsp
 {
+    internal const int Maximum=200;
     const double Split=.49545;
-    double loL,loR,body,air,peak,amount,protect,gain;
+    double loL,loR,body,air,peak,amount,extra,protect,gain;
     internal VocalPressure(int value=0){Configure(value,76);Clear();}
     public override void Configure(double a,double b)
     {
-        amount=Clamp(a*.01,0,1);protect=Clamp(b*.01,0,1);
+        amount=Clamp(a*.01,0,1);extra=Clamp((a-100)*.01,0,1);protect=Clamp(b*.01,0,1);
     }
     public override void Clear(){loL=loR=body=air=peak=gain=0;}
     public override void Run(double l,double r,out double x,out double y)
@@ -40,6 +41,14 @@ internal sealed class VocalPressure:FxDsp
         parallel*=1-hiss*.76*protect;
         gain+=(parallel-gain)*(parallel<gain?.009:.00165);
         double boost=gain*amount;
+        // Above the original range add a second, level-dependent parallel
+        // return. The slow vowel detector avoids amplifying a hiss after a
+        // loud note. The linked peak follower leaves room for consonants.
+        if(extra>0){
+            double reserve=1/(1+3.2*peak*peak);
+            double vocal=voiced*(1-hiss*protect);
+            boost+=extra*2.45*gain*vocal*reserve;
+        }
         double high=boost*(1-protect*hiss*.89);
         x=Limit(l+loL*boost+hpL*high);y=Limit(r+loR*boost+hpR*high);
     }
@@ -61,16 +70,17 @@ internal sealed class VocalPressure:FxDsp
 
 public partial class Studio
 {
-    const string PressureHint="小さな母音を前に出し、強い子音やピークは抑えます。0 で無効、100 で最大です。";
+    const string PressureHint="0 % で解除、100 % が従来の上限です。100〜200 % では子音とピークを抑えながら母音をさらに前に出します。";
     void PressureRow(int amount,Action<int> update,string color)=>
-        Parameter(properties,new("声の音圧",0,100,0," %"),amount,update,color,explanation:PressureHint);
+        Parameter(properties,new("声の音圧",0,VocalPressure.Maximum,0," %"),amount,update,color,explanation:PressureHint);
     internal void VoicePressureMenu(ContextMenu menu)
     {
         var level=new MenuItem{Header="声の音圧",InputGestureText=Item.VoicePressure+" %　▶",ToolTip=PressureHint};
-        foreach(var (value,caption) in new[]{(0,"オフ"),(30,"自然に整える"),(60,"前に出す"),(85,"力強く"),(100,"最大"),(-1,"数値を指定…")}){
+        foreach(var (value,caption) in new[]{(0,"オフ"),(30,"自然に整える"),(60,"前に出す"),(85,"力強く"),(100,"従来の最大"),
+            (125,"存在感を足す"),(150,"リードを強調"),(175,"厚く押し出す"),(VocalPressure.Maximum,"最大"),(-1,"数値を指定…")}){
             var row=new MenuItem{Header=caption,InputGestureText=value<0?"":(Item.VoicePressure==value?"✓　":"")+value+" %"};
             row.Click+=(_,_)=>{
-                int? n=value==-1?Number("声の音圧（%）",Item.VoicePressure,0,100):value;
+                int? n=value==-1?Number("声の音圧（%）",Item.VoicePressure,0,VocalPressure.Maximum):value;
                 if(n!=null&&Item.VoicePressure!=n)Edit(()=>Item.VoicePressure=n.Value,"声の音圧を調整");
             };
             level.Items.Add(row);

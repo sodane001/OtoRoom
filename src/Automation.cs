@@ -149,6 +149,7 @@ internal static class Motion
         if(owner is Effect fx){
             if(key=="Mix")return Mix;
             if(fx.Kind=="vst")return ParameterId(key,out _)?Vst:null;
+            if(fx.Program!=null)return key=="A"?fx.Info.A:key=="B"?fx.Info.B:null;
             if(fx.Kind==null||!Effects.ByKey.TryGetValue(fx.Kind,out var info))return null;
             return key=="A"?info.A:key=="B"?info.B:null;
         }

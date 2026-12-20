@@ -100,10 +100,10 @@ public partial class Studio
         var dlg=new OpenFileDialog{Title="素材一覧に追加　｜　タイムラインにドラッグして配置",Filter="音声・MIDI|*.mp3;*.wav;*.mid;*.midi",Multiselect=true};
         if(dlg.ShowDialog(this)==true)_=ImportMaterials(dlg.FileNames);
     }
-    public async Task<int> ImportMaterials(IEnumerable<string> paths)
+    public async Task<int> ImportMaterials(IEnumerable<string> paths,CancellationToken cancel=default,bool archive=true)
     {
         if(loading!=null||rendering!=null)return 0;
-        using var cts=loading=new();Busy(true);
+        using var cts=loading=CancellationTokenSource.CreateLinkedTokenSource(cancel);Busy(true);
         var added=new Song();
         try{
             var sources=Song.Sources.ToDictionary(a=>a.Key);
@@ -120,11 +120,11 @@ public partial class Studio
                 else if(Path.GetExtension(path).ToLowerInvariant() is ".mid" or ".midi")
                 {
                     added.RememberMidi(await Task.Run(()=>MidiIO.Read(path),cts.Token),name);
-                    await KeepOriginal(path,cts.Token);
+                    if(archive)await KeepOriginal(path,cts.Token);
                 }
                 else throw new InvalidDataException("MP3・WAV・MIDI を選択してください。");
             }
-            await KeepAudio(added.AllClips,cts.Token);
+            if(archive)await KeepAudio(added.AllClips,cts.Token);
             cts.Token.ThrowIfCancellationRequested();
             if(added.Materials.Count>0)Edit(()=>Song.Materials.AddRange(added.Materials));
             mediaFilter.Clear();Workspace.Activate("media");Status($"素材一覧に {added.Materials.Count} 件追加　｜　タイムラインへドラッグして配置");return added.Materials.Count;

@@ -5,6 +5,7 @@ $version = (Get-Item -LiteralPath 'build/OtoRoom/OtoRoom.exe').VersionInfo.Produ
 $setup = (Resolve-Path -LiteralPath "dist/OtoRoom-$version-Setup-x64.exe").Path
 $examples = (Resolve-Path -LiteralPath "dist/OtoRoom-$version-VST-Examples.zip").Path
 $source = (Resolve-Path -LiteralPath "dist/OtoRoom-$version-Source.zip").Path
+$plugins = (Resolve-Path -LiteralPath "dist/OtoRoom-$version-Plugins.zip").Path
 $samples = (Resolve-Path -LiteralPath "dist/OtoRoom-$version-Samples.zip").Path
 function Confirm-OtoRoomPackage([string] $path) {
     $expected = (Get-Content -LiteralPath "$path.sha256" -Raw).Trim().Split(' ')[0]
@@ -14,8 +15,31 @@ Confirm-OtoRoomPackage $setup
 Confirm-OtoRoomPackage $samples
 Confirm-OtoRoomPackage $examples
 Confirm-OtoRoomPackage $source
+Confirm-OtoRoomPackage $plugins
+$kit = [System.IO.Compression.ZipFile]::OpenRead($plugins)
 $archive = [System.IO.Compression.ZipFile]::OpenRead($source)
 try {
+    $files = 'plugins/README.md','plugins/FirstStep.otoroomp','plugins/GlassGarden.otoroomp','plugins/Catalog.md','plugins/otoroomp.schema.json','output/pdf/OtoRoom-Plugin-Guide.pdf'
+    if ($kit.Entries.Count -ne ($files.Count+2)) {throw 'Unexpected .otoroomp kit entries'}
+    foreach ($song in 'GlassGarden.otoroom','GlassGarden.wav') {
+        $local = (Resolve-Path -LiteralPath "dist/OtoRoom-$version-$song").Path
+        Confirm-OtoRoomPackage $local
+        $stream = $kit.GetEntry($song).Open()
+        try { $digest = (Get-FileHash -InputStream $stream).Hash } finally { $stream.Dispose() }
+        if ($digest -ne (Get-FileHash -LiteralPath $local).Hash -or $digest -ne (Get-FileHash -LiteralPath "checks/Studio018/$song").Hash) {
+            throw "Glass Garden demo mismatch $song"
+        }
+    }
+    foreach ($file in $files) {
+        $expected = (Get-FileHash -LiteralPath $file).Hash
+        if ((Get-FileHash -LiteralPath (Join-Path 'build/OtoRoom' $file)).Hash -ne $expected) {throw "App plugin file mismatch $file"}
+        foreach ($zip in $archive,$kit) {
+            $stream = $zip.GetEntry($file).Open()
+            try { $digest = (Get-FileHash -InputStream $stream).Hash } finally { $stream.Dispose() }
+            if ($digest -ne $expected) { throw "Plugin kit mismatch $file" }
+        }
+    }
+    Write-Output 'OK   .otoroomp examples, specification, schema and PDF in plugin kit, source and application'
     foreach ($name in 'README.md','TERMS.md') {
         $entry = $archive.GetEntry($name)
         if (!$entry) { throw "Missing $name in the source archive" }
@@ -27,7 +51,7 @@ try {
         }
     }
     Write-Output "OK   documentation and terms in app and source archive"
-} finally { $archive.Dispose() }
+} finally { $archive.Dispose(); $kit.Dispose() }
 foreach ($file in '図解ガイド.html','リリースノート.md') {
     $path=(Resolve-Path -LiteralPath "dist/OtoRoom-$version-$file").Path
     Confirm-OtoRoomPackage $path
@@ -35,10 +59,12 @@ foreach ($file in '図解ガイド.html','リリースノート.md') {
 }
 $guide=Get-Content -Raw -LiteralPath 'build/OtoRoom/図解ガイド.html'
 if ($guide.Contains('{{') -or $guide -match 'src="(?!data:image/png;base64,)' -or
-        ([regex]::Matches($guide,'data:image/png;base64,').Count -ne 28) -or
-        ([regex]::Matches($guide,'data-area=').Count -ne 81) -or
+        ([regex]::Matches($guide,'data:image/png;base64,').Count -ne 31) -or
+        ([regex]::Matches($guide,'data-area=').Count -ne 90) -or
+        -not $guide.Contains('id="PluginManager"') -or -not $guide.Contains('id="OrganizerGuide"') -or
+        -not $guide.Contains('id="AiSetup"') -or
         -not $guide.Contains("OtoRoom $version")) { throw 'Invalid chapter images or annotations in offline guide' }
-Write-Output "OK   $version documentation with 27 embedded studio screens and 81 controls"
+Write-Output "OK   $version documentation with 30 embedded screens and 90 controls"
 if ((Test-Path -LiteralPath "dist/OtoRoom-$version-ひかりのつぶ.otoroom") -or (Test-Path -LiteralPath "dist/OtoRoom-$version-VOCALOID7-Demo.zip")) {throw "Unexpected demo package"}
 if($Rebuild) {
     $fresh = Join-Path (Resolve-Path 'build').Path "SourceCheck-$version"
@@ -48,7 +74,7 @@ if($Rebuild) {
     try {
         dotnet run --project tests -c Release -- vst
         if ($LASTEXITCODE -ne 0) {throw 'Rebuilding the source archive failed'}
-        foreach ($suite in 'extended','mcp','vocaloid7','utau','voice8','project9','roll11','tune11','synth12','studio13','studio14','studio16','studio17','dock'){
+        foreach ($suite in 'extended','mcp','vocaloid7','utau','voice8','project9','roll11','tune11','synth12','studio13','studio14','studio16','studio17','studio18','dock'){
             dotnet run --project tests -c Release --no-build -- $suite
             if ($LASTEXITCODE -ne 0) {throw "Source archive test failed ($suite)"}
         }

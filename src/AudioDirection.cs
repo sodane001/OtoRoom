@@ -17,6 +17,38 @@ public sealed partial class AudioClip
         Frames=count;
     }
     internal void SetLength(int count)=>CropFrom(this,0,count);
+
+    // A cut can start halfway through a ramp. Store elapsed frames rather
+    // than rounding the remaining duration to milliseconds after each cut.
+    [JsonInclude,JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    internal int FadeInOffset {get;private set;}
+    [JsonInclude,JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    internal int FadeOutOffset {get;private set;}
+    int AttackFrames=>(int)(FadeIn*44.1);
+    int ReleaseFrames=>(int)(FadeOut*44.1);
+    internal bool ValidFades=>FadeIn is >=0 and <=10000&&FadeOut is >=0 and <=10000&&
+        FadeInOffset>=0&&FadeInOffset<=AttackFrames&&FadeOutOffset>=0&&FadeOutOffset<=ReleaseFrames;
+    internal void SetFade(bool incoming,int ms)
+    {
+        if(incoming){FadeIn=ms;FadeInOffset=0;}
+        else{FadeOut=ms;FadeOutOffset=0;}
+    }
+    internal void SlicePlayback(int start,int count)
+    {
+        int tail=Frames-start-count;
+        if(start<0||count<=0||tail<0)throw new ArgumentOutOfRangeException(nameof(count));
+        FadeInOffset+=start;FadeOutOffset+=tail;
+        if(FadeInOffset>=AttackFrames)SetFade(true,0);
+        if(FadeOutOffset>=ReleaseFrames)SetFade(false,0);
+        CropFrom(this,start,count);
+    }
+    internal float FadedGain(int local,float gain)
+    {
+        int a=local+FadeInOffset,b=Frames-1-local+FadeOutOffset;
+        if(a<AttackFrames)gain*=a/(float)AttackFrames;
+        if(b<ReleaseFrames)gain*=b/(float)ReleaseFrames;
+        return gain;
+    }
 }
 
 // Adaptor for the time-varying pitch lane. It sees playback order even

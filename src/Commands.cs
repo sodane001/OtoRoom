@@ -20,6 +20,7 @@ public partial class Studio
     }
     ContextMenu Files()=>MenuOf(("プロジェクトを選択・作成…",ShortcutText("new"),ChooseProject),("開く…",ShortcutText("open"),()=>Browse()),
         ("作業フォルダーを開く","",file!=null?ShowWorkFolder:null),("バックアップ","",Work!=null?BackupMenu:null),("-","",null),
+        ("専用プラグインを読み込む…",ShortcutText("pluginImport") is {Length:>0} key?key:".otoroomp",BrowsePlugin),
         ("素材を読み込む（MP3・WAV・MIDI）…",ShortcutText("materials"),BrowseMaterials),("歌声シーケンスを読み込む（UST）…",ShortcutText("ustIn"),ImportUst),("MP3・WAV を直接配置…",ShortcutText("import"),BrowseAudio),("VSTエフェクトを読み込む…",ShortcutText("vstImport"),BrowseVst),("VST3フォルダーを読み込む…",ShortcutText("vstFolder"),BrowseVstFolder),("-","",null),("保存",ShortcutText("save"),()=>Save()),("名前を付けて保存…",ShortcutText("saveAs"),()=>Save(true)),
         ("-","",null),("MIDI を素材に追加…",ShortcutText("midiIn"),BrowseMidiMaterials),("MIDI を曲として開く…","",()=>Browse(true)),("MIDI を書き出す…",ShortcutText("midiOut"),ExportMidi),("歌詞ファイルを書き出す…",ShortcutText("lyricOut"),ExportLyrics),("書き出す（WAV・MP3・MP4）…",ShortcutText("export"),ExportAudio),("ピアノロールビューを MP4 に書き出す…",ShortcutText("video"),ExportMovie),("楽曲ビジュアライザーを書き出す…","",()=>ExportVideoSettings(false)),
         ("-","",null),("終了","Alt+F4",Close));

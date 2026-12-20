@@ -162,13 +162,10 @@ public sealed partial class AudioAsset
     internal void Mix(AudioClip clip,float[] dest,int offset,int local,int frames,PitchPlayback? vocal)
     {
         float gain=clip.Gain/100f/32767;
-        int fadeIn=(int)(clip.FadeIn*44.1),fadeOut=(int)(clip.FadeOut*44.1);
         for(int i=0;i<frames;i++)
         {
             int t=local+i,index=clip.SourceFrame(t);
-            float vol=gain;
-            if(t<fadeIn)vol*=t/(float)fadeIn;
-            if(clip.Frames-t<=fadeOut)vol*=(clip.Frames-t-1)/(float)fadeOut;
+            float vol=clip.FadedGain(t,gain);
             var (l,r)=vocal!=null?vocal.Read(index):Stereo16(index);
             dest[offset++]+=l*vol;
             dest[offset++]+=r*vol;
@@ -277,10 +274,10 @@ public sealed partial class Song
         song.AttachProject(file,token);
         return song;
     }
-    static bool ValidClip(AudioClip c,int duration,Song song)=>c!=null&&c.VoicePressure is >=0 and <=100&&c.ValidMotion()&&(c.Correction?.Valid(c.Source?.Frames??int.MaxValue)??true)&&c.AssetKey is {Length:68}&&c.Name is {Length:<=128}&&
+    static bool ValidClip(AudioClip c,int duration,Song song)=>c!=null&&c.VoicePressure is >=0 and <=VocalPressure.Maximum&&c.ValidMotion()&&(c.Correction?.Valid(c.Source?.Frames??int.MaxValue)??true)&&c.AssetKey is {Length:68}&&c.Name is {Length:<=128}&&
         c.Tags is {Length:<=100}&&c.Effects is {Count:<=64}&&c.Effects.All(e=>e!=null&&e.Valid()&&e.External?.Instrument!=true)&&
         c.In>=0&&c.Frames>0&&c.Gain is >=0 and <=200&&c.Pan is >=-100 and <=100&&c.Tick>=0&&
-        c.Tick<duration&&(duration==int.MaxValue||song.Clock.ClipEnd(c.Tick,c.Frames)<=duration)&&c.FadeIn is >=0 and <=10000&&c.FadeOut is >=0 and <=10000;
+        c.Tick<duration&&(duration==int.MaxValue||song.Clock.ClipEnd(c.Tick,c.Frames)<=duration)&&c.ValidFades;
     void Validate()
     {
         if(Visuals!=null&&!Visuals.Valid()||!ValidComposition()||Format is not (1 or 2 or 3)|| !ValidMeter(Numerator,Denominator) || Bpm is <30 or >300 || Bars is <1 or >MaxBars || Duration<LastChange ||

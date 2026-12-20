@@ -11,7 +11,7 @@ foreach ($script in Get-ChildItem -LiteralPath 'tests','native','installer' -Fil
 }
 dotnet run --project tests -c Release -- samples
 Confirm-BuildStep
-foreach ($suite in 'extended','mcp','vocaloid7','utau','voice8','project9','roll11','tune11','synth12','studio13','studio14','studio16','studio17','dock'){
+foreach ($suite in 'extended','mcp','vocaloid7','utau','voice8','project9','roll11','tune11','synth12','studio13','studio14','studio16','studio17','studio18','dock'){
     dotnet run --project tests -c Release --no-build -- $suite
     Confirm-BuildStep
 }
@@ -38,6 +38,12 @@ foreach ($name in 'RoomTrim','RoomKeys'){
 Copy-Item -LiteralPath build/native/RoomDrive.dll,build/OtoRoom/licenses/VST3.txt -Destination $exampleDir
 Copy-Item -LiteralPath 'native/Examples.txt' -Destination (Join-Path $exampleDir '使い方.txt')
 $documents = @('README.md','TERMS.md')
+$pluginFiles = @('plugins/README.md','plugins/FirstStep.otoroomp','plugins/GlassGarden.otoroomp','plugins/Catalog.md','plugins/otoroomp.schema.json','output/pdf/OtoRoom-Plugin-Guide.pdf')
+foreach ($file in $pluginFiles) {
+    if ((Get-FileHash -LiteralPath $file).Hash -ne (Get-FileHash -LiteralPath (Join-Path 'build/OtoRoom' $file)).Hash) {
+        throw "Unexpected plugin guide or sample in installer payload: $file"
+    }
+}
 Copy-Item -LiteralPath $documents -Destination build/OtoRoom/
 Copy-Item -LiteralPath 'installer/ReleaseNotes.md' -Destination 'build/OtoRoom/リリースノート.md'
 & "$PSScriptRoot/installer/WriteGuide.ps1"
@@ -51,26 +57,39 @@ Compress-Archive -LiteralPath $files -DestinationPath "dist/$samples" -Force
 $examples = "OtoRoom-$version-VST-Examples.zip"
 $files = @('RoomTrim.vst3','RoomKeys.vst3','RoomDrive.dll','使い方.txt','VST3.txt') | ForEach-Object {Join-Path $exampleDir $_}
 Compress-Archive -LiteralPath $files -DestinationPath "dist/$examples" -Force
+function New-OtoRoomArchive([string]$name,[System.IO.FileInfo[]]$entries,[System.IO.FileInfo[]]$extraFiles=@()) {
+    $zipPath = Join-Path $PSScriptRoot "dist/$name"
+    $handle = [System.IO.File]::Create($zipPath)
+    try {
+        $archive = [System.IO.Compression.ZipArchive]::new($handle,[System.IO.Compression.ZipArchiveMode]::Create)
+        try {
+            foreach ($inputFile in $entries | Sort-Object FullName) {
+                $relative = [System.IO.Path]::GetRelativePath($PSScriptRoot,$inputFile.FullName).Replace('\','/')
+                [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,$inputFile.FullName,$relative)
+            }
+            foreach ($extra in $extraFiles) {
+                [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,$extra.FullName,$extra.Name)
+            }
+        } finally { $archive.Dispose() }
+    } finally { $handle.Dispose() }
+}
+$plugins = "OtoRoom-$version-Plugins.zip"
+$demos = @("OtoRoom-$version-GlassGarden.otoroom","OtoRoom-$version-GlassGarden.wav")
+$scores = Get-Item -LiteralPath 'checks/Studio018/GlassGarden.otoroom','checks/Studio018/GlassGarden.wav'
+foreach ($score in $scores) {
+    Copy-Item -LiteralPath $score.FullName -Destination "dist/OtoRoom-$version-$($score.Name)"
+}
+New-OtoRoomArchive $plugins (Get-Item -LiteralPath $pluginFiles) $scores
 $source = "OtoRoom-$version-Source.zip"
-$zipPath = Join-Path $PSScriptRoot "dist/$source"
-$inputs = @(Get-Item -LiteralPath (@('.gitignore','build.ps1') + $documents) -Force)
+$inputs = @(Get-Item -LiteralPath (@('.gitignore','.gitattributes','build.ps1','scripts/MakePluginSchema.py','scripts/MakePluginGuide.py') + $documents + $pluginFiles) -Force)
 $inputs += @(Get-ChildItem -LiteralPath 'assets','installer','native','src','tests','tests/fixtures' -File)
 $inputs += @(Get-ChildItem -LiteralPath vendor/pluginterfaces,vendor/World -Recurse -File)
-$handle = [System.IO.File]::Create($zipPath)
-try {
-    $archive = [System.IO.Compression.ZipArchive]::new($handle,[System.IO.Compression.ZipArchiveMode]::Create)
-    try {
-        foreach ($inputFile in $inputs | Sort-Object FullName) {
-            $relative = [System.IO.Path]::GetRelativePath($PSScriptRoot,$inputFile.FullName).Replace('\','/')
-            [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,$inputFile.FullName,$relative)
-        }
-    } finally { $archive.Dispose() }
-} finally { $handle.Dispose() }
+New-OtoRoomArchive $source $inputs
 $notes = "OtoRoom-$version-リリースノート.md"
 $guide = "OtoRoom-$version-図解ガイド.html"
 Copy-Item -LiteralPath 'build/OtoRoom/リリースノート.md' -Destination "dist/$notes"
 Copy-Item -LiteralPath 'build/OtoRoom/図解ガイド.html' -Destination "dist/$guide"
-$packages = @("OtoRoom-$version-Setup-x64.exe",$samples,$examples,$source,$notes,$guide)
+$packages = @("OtoRoom-$version-Setup-x64.exe",$samples,$examples,$plugins,$source,$notes,$guide) + $demos
 foreach ($file in $packages) {
     $hash = (Get-FileHash -LiteralPath "dist/$file" -Algorithm SHA256).Hash
     "$hash  $file" | Set-Content -LiteralPath "dist/$file.sha256" -Encoding utf8NoBOM

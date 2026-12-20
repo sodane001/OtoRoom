@@ -3,8 +3,8 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $root
 $version = (Get-Item -LiteralPath 'build/OtoRoom/OtoRoom.exe').VersionInfo.ProductVersion
-if ($version -ne '0.0.17') { throw 'Build 0.0.17 first.' }
-$work = Join-Path $root ('checks/Studio017/Setup-' + [guid]::NewGuid().ToString('N'))
+if ($version -ne '0.0.18') { throw 'Build 0.0.18 first.' }
+$work = Join-Path $root ('checks/Studio018/Setup-' + [guid]::NewGuid().ToString('N'))
 [void](New-Item -ItemType Directory -Path $work)
 $work = (Resolve-Path -LiteralPath $work).Path
 function Test-OtoRoomInstaller([string]$release, [string]$name, [string]$dest, [string]$prior) {
@@ -17,7 +17,7 @@ function Test-OtoRoomInstaller([string]$release, [string]$name, [string]$dest, [
     if ($setup.ExitCode -ne 0 -or (Get-Item -LiteralPath $app).VersionInfo.ProductVersion -ne $release) { throw "Installation error $name, log $log" }
     if ($prior -eq '') { return }
     if (-not (Select-String -LiteralPath $log -SimpleMatch -Quiet -Pattern "OtoRoom tutorial source = $prior")) { throw "Expected $prior tutorial, log $log" }
-    foreach ($file in 'OtoRoom.exe','OtoRoom.dll','OtoRoom.Voice.dll','OtoRoom.Video.exe','OtoRoom.VstHost.exe','README.md','図解ガイド.html','リリースノート.md') {
+    foreach ($file in 'OtoRoom.exe','OtoRoom.dll','OtoRoom.Voice.dll','OtoRoom.Video.exe','OtoRoom.VstHost.exe','README.md','図解ガイド.html','リリースノート.md','plugins/GlassGarden.otoroomp','plugins/FirstStep.otoroomp','plugins/README.md','plugins/otoroomp.schema.json','plugins/Catalog.md','output/pdf/OtoRoom-Plugin-Guide.pdf') {
         if ((Get-FileHash -LiteralPath (Join-Path $dest $file)).Hash -ne (Get-FileHash -LiteralPath (Join-Path 'build/OtoRoom' $file)).Hash) {
             throw "Installed binary mismatch $name $file"
         }
@@ -29,7 +29,7 @@ function Get-OtoRoomAssociation {
     return [Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\Software\Classes\OtoRoom.Project\shell\open\command','','')
 }
 $assoc = Get-OtoRoomAssociation
-$priorVersions = if ($Quick) { @('fresh','0.0.16') } else { @('fresh','0.0.14','0.0.15','0.0.16') }
+$priorVersions = if ($Quick) { @('fresh','0.0.17') } else { @('fresh','0.0.14','0.0.15','0.0.16','0.0.17') }
 foreach ($previous in $priorVersions) {
     $dir = Join-Path $work "from-$previous"
     [void](New-Item -ItemType Directory -Path $dir)

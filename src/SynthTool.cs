@@ -159,7 +159,7 @@ internal sealed class SynthDesigner:DockPanel
         caption.Visibility=ActualHeight<280&&usable?Visibility.Collapsed:Visibility.Visible;
         keys.Visibility=usable?Visibility.Visible:Visibility.Collapsed;
         var title=new DockPanel();title.Put(Glyph("\uE70D",11),Dock.Right);
-        title.Put(Label(usable?Sounds[id]:"音色を選択…",12.5,Ink,true));
+        title.Put(Label(usable?s.Item.Instrument:"音色を選択…",12.5,Ink,true));
         sound.Content=title;
         for(int i=0;i<tabs.Length;i++){
             tabs[i].IsEnabled=usable;Mark(tabs[i],i==page&&usable);
@@ -174,7 +174,7 @@ internal sealed class SynthDesigner:DockPanel
         }
         keys.SetBase(Instruments.All[id].BaseNote);
         graph.Page=page switch{2=>1,3=>2,_=>0};controls.Put(graph);graph.InvalidateVisual();
-        if(page==0)Option("合成波形",WaveNames,()=>Tone.Wave,(t,n)=>t with{Wave=n,Blend=t.Blend==0?55:t.Blend});
+        if(page==0)Option("合成波形",WaveNames,()=>Tone.Harmonics==null?Tone.Wave:-1,(t,n)=>t with{Harmonics=null,Wave=n,Blend=t.Blend==0?55:t.Blend});
         if(page==3)Option("種類",Filters,()=>Tone.Filter,(t,n)=>t with{Filter=n});
         var grid=controls.Put(new UniformGrid{Columns=page<2?3:4,Margin=new(0,3,0,1)});
         var t=Tone;
@@ -246,6 +246,6 @@ internal sealed class SynthDesigner:DockPanel
         bar.Put(Label(name,12,Muted)).Width=72;
         var picker=bar.Put(UI.Drop("",()=>MenuOf(choices.Select<string,(string,string,Action?)>((v,i)=>(v,get()==i?"✓":"",()=>s.SetDesign(change(Tone,i),true))).ToArray())));
         picker.Height=25;picker.Background=B(Field);picker.Padding=new(2,0,2,0);
-        UpdateOption=()=>picker.Content=Label(choices[get()]+"   ▾",12);UpdateOption();
+        UpdateOption=()=>picker.Content=Label((get()<0?"プラグインの倍音":choices[get()])+"   ▾",12);UpdateOption();
     }
 }

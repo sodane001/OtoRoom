@@ -132,7 +132,7 @@ sealed partial class EffectGraph:FrameworkElement
         double w=ActualWidth,h=ActualHeight;if(w<60||h<24)return;
         d.Rect("#171B1E",0,0,w,h);
         var current=CurrentA==fx.A&&CurrentB==fx.B&&CurrentMix==fx.Mix?fx:
-            new Effect{Kind=fx.Kind,Enabled=fx.Enabled,A=CurrentA,B=CurrentB,Mix=CurrentMix};
+            new Effect{Kind=fx.Kind,Program=fx.Program,Enabled=fx.Enabled,A=CurrentA,B=CurrentB,Mix=CurrentMix};
         var unit=new EffectUnit(current);
         if(filter){Response(d,unit,w,h);return;}
         for(int i=1;i<16;i++)d.Rect("#293137",w*i/16,0,1,h);

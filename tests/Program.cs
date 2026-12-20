@@ -45,7 +45,8 @@ static class Smoke
         try
         {
             Directory.CreateDirectory("checks");
-            Environment.SetEnvironmentVariable("OTOROOM_PROFILE",Path.GetFullPath((args.Contains("mcp")||args.Contains("utau")||args.Contains("voice8")||args.Contains("project9")||args.Contains("roll11")||args.Contains("tune11")||args.Contains("synth12")||args.Contains("studio13")||args.Contains("studio14")||args.Contains("studio16")||args.Contains("studio17"))?"checks/UtauTest-"+Guid.NewGuid().ToString("N"):"checks/TestProfile"));
+            Environment.SetEnvironmentVariable("OTOROOM_PROFILE",Path.GetFullPath((args.Contains("mcp")||args.Contains("utau")||args.Contains("voice8")||args.Contains("project9")||args.Contains("roll11")||args.Contains("tune11")||args.Contains("synth12")||args.Contains("studio13")||args.Contains("studio14")||args.Contains("studio16")||args.Contains("studio17")||args.Contains("studio18"))?"checks/UtauTest-"+Guid.NewGuid().ToString("N"):"checks/TestProfile"));
+            if(args.FirstOrDefault()=="plugin-catalog"){PluginCatalog.Write();return 0;}
             if(args.FirstOrDefault()=="dockPeer")return VocaloidDockChecks.Peer(args[1]);
             if(args.Contains("bank")){
                 var bank=VoiceBank.Open(args[1]);VoiceLibrary.Register(bank,false);
@@ -56,6 +57,7 @@ static class Smoke
                 Assert(eng.VoiceWarning==null,eng.VoiceWarning??"real CV voice samples loaded");
                 Synth.Export(work,"checks/VoiceBank.wav");
                 Assert(AudioAsset.Read("checks/VoiceBank.wav").Peak(0,44100*8)>.01,"CV voice WAV output");
+                if(args.Contains("pressure"))Studio18Checks.BankPressure(work);
                 return 0;
             }
             if(args.Contains("sing")){
@@ -68,7 +70,7 @@ static class Smoke
             if(args.Contains("sdk")){VstChecks.Sdk(args[1]);return 0;}
             if(args.Contains("vst")){VstChecks.Core();return 0;}
             if(args.Contains("media")){RouteChecks.Media("checks/formats");return 0;}
-            if(!args.Contains("studio17")&&!args.Contains("studio16")&&!args.Contains("studio14")&&!args.Contains("studio13")&&!args.Contains("synth12")&&!args.Contains("roll11")&&!args.Contains("tune11")&&!args.Contains("project9")&&!args.Contains("voice8")&&!args.Contains("dock")&&!args.Contains("utau")&&!args.Contains("vocaloid7")&&!args.Contains("ui")&&!args.Contains("preview")&&!args.Contains("video")&&!args.Contains("extended")&&!args.Contains("mcp")){VstChecks.Core();CoreChecks.Run(args);}
+            if(!args.Contains("studio18")&&!args.Contains("studio17")&&!args.Contains("studio16")&&!args.Contains("studio14")&&!args.Contains("studio13")&&!args.Contains("synth12")&&!args.Contains("roll11")&&!args.Contains("tune11")&&!args.Contains("project9")&&!args.Contains("voice8")&&!args.Contains("dock")&&!args.Contains("utau")&&!args.Contains("vocaloid7")&&!args.Contains("ui")&&!args.Contains("preview")&&!args.Contains("video")&&!args.Contains("extended")&&!args.Contains("mcp")){VstChecks.Core();CoreChecks.Run(args);}
             if(args.Contains("core"))return 0;
             var app=new App();app.InitializeComponent();
             Art();
@@ -106,6 +108,10 @@ static class Smoke
             if(args.Contains("dock")){
                 SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(studio.Dispatcher));
                 VocaloidDockChecks.Run(studio,Layout);studio.Close();return 0;
+            }
+            if(args.Contains("studio18")){
+                SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(studio.Dispatcher));
+                Studio18Checks.Run(studio,Layout,args.Skip(1).ToArray());studio.Close();return 0;
             }
             if(args.Contains("studio17")){
                 SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(studio.Dispatcher));

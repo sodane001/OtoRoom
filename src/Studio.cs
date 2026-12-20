@@ -67,6 +67,8 @@ public partial class Studio:Window
         if(!test&&SystemParameters.WorkArea.Height<=900)WindowState=WindowState.Maximized;
         Timeline=new(this);Roll=new(this);Workspace=new(this);
         if(!testing)MigrateProfile();
+        if(!testing)pluginSignal=PluginChanges.Listen();
+        RoomPlugins=PluginStore.Load();
         ConfigureShortcuts();
         Background=B(Base);Foreground=B(Ink);
         GridTicks=Prefs.Grid;LengthTicks=Prefs.Length;DefaultVel=Prefs.Velocity;Roll.Ghost=Prefs.ShowGhost;
@@ -83,7 +85,7 @@ public partial class Studio:Window
             e.Cancel=!Confirm();if(!e.Cancel){SaveProjectOptions();Workspace.Save();}
         };
         Closing+=(_,e)=>{if(!e.Cancel)ReleaseDock();};
-        Closed+=(_,_)=>{timer.Stop();vocaloidView.Dispose();Audio.Dispose();};
+        Closed+=(_,_)=>{timer.Stop();openProjectLock?.Dispose();pluginSignal?.Dispose();vocaloidView.Dispose();Audio.Dispose();};
 
     }
     internal event Action? ModelChanged;
@@ -106,6 +108,7 @@ public partial class Studio:Window
         if(Roll.IsMouseCaptured)Roll.ScrollSelection();
         ReceiveTransport();WatchVst();CheckVocaloidDock();PollVocaloidScore();
         SoundBrowser.UpdatePreview();UpdatePhrasePreview();SyncToolPreviews();BeatTool?.UpdatePosition();PollBackup();
+        PollPlugins();
         foreach(var m in meters)m.InvalidateVisual();MasterTool?.Meter();Recorder?.Meter();VisualTool?.Update();
     }
     public void Status(string text)=>status.Text=text;
@@ -326,7 +329,7 @@ public partial class Studio:Window
     {
         if(Work!=null&&Work!=folder)SaveProjectOptions();
         Stop();ClipSelection=null;copiedItem=null;copiedClip=null;Song=song;Index=0;Selected.Clear();file=path;title=name;
-        previousLayout=null;
+        previousLayout=null;clipboard.Clear();copiedOwners.Clear();
         ChangeWork(folder);
         descriptions.Clear();past.Clear();future.Clear();saved=revision=counter=0;CloseEffectsList();ItemFocus=false;
         BeatTool?.ResetGrid();Timeline.Zoom(0);Roll.Zoom(0);Timeline.Reveal();RefreshAll();Roll.Center();RollHint();
@@ -334,13 +337,14 @@ public partial class Studio:Window
     const string ProjectFilter="OtoRoom プロジェクト|*.otoroom";
     void Browse(bool midi=false)
     {
-        var dlg=new OpenFileDialog{Filter=ProjectFilter+";*.otoloom|MIDI ファイル|*.mid;*.midi|音声を追加|*.wav;*.mp3",FilterIndex=midi?2:1};
+        var dlg=new OpenFileDialog{Filter=ProjectFilter+";*.otoloom|MIDI ファイル|*.mid;*.midi|音声を追加|*.wav;*.mp3|"+PluginInstaller.Filter,FilterIndex=midi?2:1};
         if(dlg.ShowDialog(this)==true)Open(dlg.FileName);
     }
     public void Open(string path)=>OpenCore(path);
     async void OpenCore(string path,ProjectEntry? moved=null,bool confirmed=false,string? restore=null)
     {
         if(loading!=null||rendering!=null)return;
+        if(RoomPlugin.IsFile(path)&&!Directory.Exists(path)){ImportPlugin(path);return;}
         if(Directory.Exists(path)){
             var main=ProjectFolder.Find(path);
             if(main==null){Status("フォルダー内の .otoroom ファイルを指定してください。");return;}

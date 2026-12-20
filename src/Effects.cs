@@ -18,12 +18,23 @@ public sealed partial class Effect
     public string Labels {get;set;}="";
     public bool Folded {get;set;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public VstPatch? External {get;set;}
-    [JsonIgnore] public EffectInfo Info=>External is {} ext?new("vst",ext.Name,ext.Format,
+    [JsonInclude,JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] internal PluginFxPatch? Program {get;set;}
+    [JsonIgnore] public EffectInfo Info=>Program!=null?Program.Info:External is {} ext?new("vst",ext.Name,ext.Format,
         ext.Format+"　"+ext.Vendor,"外部エフェクト",100,new("適用量",0,100,100," %")):Effects.ByKey[Kind];
     public Effect Copy(){var fx=(Effect)MemberwiseClone();fx.External=External?.Copy();fx.Automation=Automation.CopyLanes();return fx;}
-    public bool Valid()=>this.ValidMotion()&&Kind!=null&&Labels is {Length:<=100}&&Mix is >=0 and <=100&&
-        (Kind=="vst"?External?.Valid()==true:External==null&&Effects.ByKey.TryGetValue(Kind,out var spec)&&
-        A>=spec.A.Low&&A<=spec.A.High&&(spec.B==null||B>=spec.B.Low&&B<=spec.B.High));
+    public bool Valid()
+    {
+        if(Kind==null||Labels is not {Length:<=100}||Mix is <0 or >100)return false;
+        if(Kind=="vst")return Program==null&&External?.Valid()==true&&this.ValidMotion();
+        if(External!=null)return false;
+        if(Kind=="otoroomp"){
+            if(Program?.Valid()!=true||Program.Info.B==null&&B!=0)return false;
+        }else if(Program!=null||!Effects.ByKey.ContainsKey(Kind))return false;
+        var spec=Info;
+        return A>=spec.A.Low&&A<=spec.A.High&&(spec.B==null||B>=spec.B.Low&&B<=spec.B.High)&&this.ValidMotion();
+    }
+    internal (FxRecipe,FxRecipe) Recipes()=>Program==null?EffectPresets.Pair(Kind):
+        (new("控えめ",Info.A.Initial,Info.B?.Initial??0,Info.Mix/2),new("作者設定",Info.A.Initial,Info.B?.Initial??0,Info.Mix));
     public static Effect Create(string key,int? mix=null)
     {
         var info=Effects.ByKey[key];
@@ -145,7 +156,7 @@ internal sealed partial class EffectUnit
     double zL,zR,z2L,z2R,b0,b1,b2,a1,a2;
     int cursor;
     double level,phase,envelope=1,holdL,holdR;
-    double a,b,wet,coefficient,threshold;
+    double a=double.NaN,b,wet,coefficient,threshold;
     readonly double[] comb=new double[4];
     readonly FxDsp? dsp;
     double prevL,prevR,attackC,releaseC,knee,makeup;
@@ -154,6 +165,7 @@ internal sealed partial class EffectUnit
     {
         External=external;
         kind=e.Kind;
+        if(e.Program!=null)program=new(e.Program.Definition);
         dsp=FxDsp.Create(kind);
         ring=new float[kind switch{
             "delay" or "ping"=>2*(Rate+1),
@@ -164,17 +176,20 @@ internal sealed partial class EffectUnit
 
     public void Clear()
     {
-        updateAt=-1;External?.Reset();Array.Clear(ring);Array.Clear(comb);Array.Clear(stages);dsp?.Clear();
+        updateAt=-1;External?.Reset();Array.Clear(ring);Array.Clear(comb);Array.Clear(stages);dsp?.Clear();program?.Clear();
         zL=zR=z2L=z2R=holdL=holdR=level=phase=prevL=prevR=feedL=feedR=0;cursor=0;envelope=1;
     }
     public void Configure(Effect e)
     {
         initialA=e.A;initialB=e.B;wet=initialWet=e.Mix*.01;updateAt=-1;
-        SetValues(initialA,initialB);
+        // Keep filter and delay history when only the wet mix changed.
+        // NaN forces the first setup even when the defaults are both zero.
+        if(a!=initialA||b!=initialB)SetValues(initialA,initialB);
     }
     void SetValues(double first,double second)
     {
         a=first;b=second;
+        program?.Configure(a,b);
         dsp?.Configure(a,b);
         switch(kind)
         {
@@ -222,6 +237,7 @@ internal sealed partial class EffectUnit
     public void Process(float[] data,int count,int frame)
     {
         if(automationClock==null&&wet==0)return;
+        if(program!=null){ProcessProgram(program,data,count,frame);return;}
         if(kind=="vst"){External?.ProcessBlock(data,count,frame,initialWet);return;}
         // Avoid denormal tails costing more than the active EQ on silent
         // vocal items. The bound is below -500 dB relative to full scale.

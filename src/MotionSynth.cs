@@ -47,7 +47,7 @@ sealed class MotionPatch:SoundPatch
         if(Tone.Blend>0||Blend!=null||Spread!=null){
             var shape=(Shape)Tone.Wave;
             layer=new(shape,shape){Spread=Tone.Spread,Width=Tone.Spread==0&&Spread==null?0:.46,Attack=a,Decay=d,Sustain=s,Release=r,
-                Motion=0,Sweep=0,Touch=0,Pulse=(basis as WavePatch)?.Pulse};
+                Motion=0,Sweep=0,Touch=0,Pulse=(basis as WavePatch)?.Pulse,Custom=WaveTables.Custom(Tone.Harmonics)};
         }
     }
     internal double Multiplier(int frame)

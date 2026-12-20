@@ -271,8 +271,7 @@ public sealed partial class Arrangement(Studio s):Board(s)
             int local=Math.Clamp((int)(Song.Clock.Sample(c.Tick+(a-x)/Pixels)-offset),0,c.Frames-1);
             int to=Math.Clamp((int)Math.Ceiling(Song.Clock.Sample(c.Tick+(a+2-x)/Pixels)-offset),local+1,c.Frames);
             float peak=c.Peak(local,to)*(float)(c.Automation.Active("Gain")?.Value((a-x)/Pixels)??c.Gain)/100f;
-            if(c.FadeIn!=0)peak*=(float)Math.Min(1,local/(c.FadeIn*44.1));
-            if(c.FadeOut!=0)peak*=(float)Math.Min(1,(c.Frames-local)/(c.FadeOut*44.1));
+            peak=c.FadedGain(local,peak);
             double v=Math.Clamp(Math.Sqrt(peak),.05,1)*amplitude;
             d.Rect(t.Tint,a,center-v,1.45,2*v);
         }

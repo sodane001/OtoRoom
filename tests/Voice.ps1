@@ -29,5 +29,5 @@ try {
     $ali | Set-Content -LiteralPath (Join-Path $dir 'oto.ini') -Encoding utf8NoBOM
     'name=日本語 CV サンプル検証' | Set-Content -LiteralPath (Join-Path $dir 'character.txt') -Encoding utf8NoBOM
 } finally { $engine.Dispose() }
-dotnet run --project tests -c Release -- bank "$dir"
+dotnet run --project tests -c Release -- bank "$dir" pressure
 if($LASTEXITCODE -ne 0){throw 'Japanese CV test failed'}

@@ -57,7 +57,7 @@ public partial class Studio
             SetProgression(plan.Blocks.Select(b=>b.Step));
         }else Require(PlaceTracks(plan.Parts),"No room to add the generated tracks");
     }
-    async Task<object> McpSing(string op,JsonObject a)
+    async Task<object> McpSing(string op,JsonObject a,CancellationToken token)
     {
         FocusTarget(a);
         bool whole=a.Str("scope","selection")=="item",remove=a.Flag("remove");
@@ -88,7 +88,7 @@ public partial class Studio
             }
         }
         long previous=revision;
-        string message=await ApplyVoice(direction);
+        string message=await ApplyVoice(direction,token);
         return new{ok=true,changed=previous!=revision,message,selection=McpSelection(),revision};
     }
 }

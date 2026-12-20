@@ -55,7 +55,7 @@ public sealed record SingerPitch(ImmutableArray<PitchRegion> Regions,bool Bypass
         return true;
     }
     internal SingerPitch Edit(HashSet<int> selected,AudioClip clip,Func<PitchRegion,PitchRegion> edit)=>
-        new([..Regions.Select((n,i)=>n.Meets(clip)&&(selected.Count==0||selected.Contains(i))?edit(n):n)]);
+        this with{Regions=[..Regions.Select((n,i)=>n.Meets(clip)&&(selected.Count==0||selected.Contains(i))?edit(n):n)]};
     internal SingerPitch? Split(int id,int frame)
     {
         if(id<0||id>=Regions.Length)return null;

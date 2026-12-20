@@ -28,7 +28,7 @@ internal static class SessionEffects
         });
 
     internal static readonly StudioEffects.Slot[] All=[
-        Add("vocalbody","ボーカル音圧","音量","母音に圧縮した声を重ねます。サ行が刺さるときは子音保護を上げてください。","歌声 並列 ボーカル コンプ parallel",100,Pc("音圧",52),Pc("子音保護",76),
+        Add("vocalbody","ボーカル音圧","音量","100 % を超えると母音をさらに押し出します。サ行が刺さるときは子音保護を上げてください。","歌声 並列 ボーカル コンプ parallel",100,new("音圧",0,VocalPressure.Maximum,52," %"),Pc("子音保護",76),
             new("歌を前に",46,71),new("力強いリード",90,91)),
         Add("tailkeeper","語尾キープ","音量","声が弱まったときだけ音量を補います。静かな語尾を伴奏に埋もれにくくします。","声 減衰 自動 tail",91,Amount(54),new("保持",45,800,315," ms"),
             new("会話を明瞭に",37,167,81),new("歌い終わりを残す",75,467,98)),

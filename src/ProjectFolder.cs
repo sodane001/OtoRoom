@@ -70,7 +70,7 @@ internal sealed partial class ProjectFolder
     static bool Equal(string? a,string? b)=>string.Equals(a,b,StringComparison.OrdinalIgnoreCase);
     static bool Digest(string? s)=>s is {Length:64}&&s.All(char.IsAsciiHexDigit);
     static bool Device(string s)=>Regex.IsMatch(s,@"^(CON|PRN|AUX|NUL|CLOCK\$|CONIN\$|CONOUT\$|COM[0-9¹²³]|LPT[0-9¹²³]) *(?:\.|$)",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
-    static bool FileName(string? s)=>s is {Length:>0 and <=240}&&s==s.Trim()&&!s.EndsWith('.')&&!Device(s)&&s.IndexOfAny(Path.GetInvalidFileNameChars())<0;
+    internal static bool FileName(string? s)=>s is {Length:>0 and <=240}&&s==s.Trim()&&!s.EndsWith('.')&&!Device(s)&&s.IndexOfAny(Path.GetInvalidFileNameChars())<0;
     internal static string Stem(string name,int limit=110)
     {
         string s=new(name.Select(c=>Path.GetInvalidFileNameChars().Contains(c)?'_':c).ToArray());

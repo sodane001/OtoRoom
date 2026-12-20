@@ -40,6 +40,20 @@ internal sealed partial class TourSketch
         d.Rect(Grey,14,72,width,1);
         d.Txt(kind=="reverse"&&option==1?"終わりから再生  →":"先頭から再生  →",14,13,11.5,Muted,true);
     }
+    void LibraryChart(DrawingContext d)
+    {
+        bool pack=kind=="plugins",deleted=option==1;
+        d.Txt(pack?"Glass Garden    /    .otoroomp":deleted?"ごみ箱    /    元の場所に戻す":"プロジェクト一覧",16,16,12,Muted,true);
+        string[] rows=pack?["硝子の演奏室","硝子の鍵盤","朝露エコー"]:deleted?["春の小道"]:["春の小道","夜の街","星のしずく"];
+        for(int i=0;i<rows.Length;i++){
+            double y=44+i*31;
+            bool active=i==(pack?option:0);
+            d.Rect(active?"#264A46":Grey,14,y-13,w-28,26);
+            d.Txt(rows[i],24,y,12.5,active?Accent:Ink,active);
+            string action=pack?new[]{"表示","試聴","追加"}[i]:i>0?"整理":deleted?"復元":option==0?"固定中":"復元済み";
+            d.Txt(action,w-85,y,12,active?Accent:Muted,true);
+        }
+    }
     void TextChart(DrawingContext d)
     {
         string[][] examples=[

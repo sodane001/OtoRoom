@@ -51,7 +51,8 @@ internal sealed class OperationGuide:Window
             ("表示","五線譜は全パートの閲覧用です。ピアノロールビューでは落ちてくる音を表示し、動画として保存できます。")),
         .. Lesson.For(15).Select(l=>new Topic(l.Label,"\uE8A7",l.Diagram switch{
             "pitch"=>["clipPitch","import","scale"],"reverse"=>["clipReverse","import"],"textfile"=>["lyricOut","lyrics"],
-            "drums"=>["beat"],"history"=>["history","undo","redo"],"scenes"=>["visual","export"],_=>[l.Tool]},
+            "drums"=>["beat"],"history"=>["history","undo","redo"],"scenes"=>["visual","export"],
+            "plugins"=>["plugins","pluginImport","sounds","fx"],"projects"=>["new","open"],_=>[l.Tool]},
             (l.Title,l.Start),("試してみる",l.Try),("仕上げ",l.Finish)))
     ];
     readonly Studio studio;

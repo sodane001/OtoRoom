@@ -4,7 +4,7 @@ namespace OtoRoom;
 
 public partial class Studio
 {
-    async Task McpCompose(string op,JsonObject a)
+    async Task McpCompose(string op,JsonObject a,CancellationToken token)
     {
         switch(op){
             case "memo":
@@ -30,14 +30,15 @@ public partial class Studio
             var plan=PlanLyrics(scope,mode,a.Str("lyrics",null,64000),a.Str("find",""),a.Flag("keepRests",true));
             Require(plan.Error=="",plan.Error);
             Require(plan.Left==0,"More syllables than notes. Unassigned: "+plan.Left);
-            Require(await ChangeLyrics(plan)>0,"Could not apply lyrics");return;
+            Require(await ChangeLyrics(plan,token)>0,"Could not apply lyrics");return;
         }
         if(op=="synth"){
             Require(CanDesign,"Choose an editable built-in synth first");
             var t=a.Flag("reset")?SynthTone.Original:Item.Tone??SynthTone.Original;
             int? Env(string field,int? value,int low,int high)=>a.ContainsKey(field)?a.Int(field,0,low,high):value;
             SetDesign(t with{
-                Wave=a.Int("wave",t.Wave,0,19),Blend=a.Int("blend",t.Blend,0,100),Spread=a.Int("spread",t.Spread,0,48),
+                Wave=a.Int("wave",t.Wave,0,19),Harmonics=a.ContainsKey("wave")?null:t.Harmonics,
+                Blend=a.Int("blend",t.Blend,0,100),Spread=a.Int("spread",t.Spread,0,48),
                 Octave=a.Int("octave",t.Octave,-2,2),Fine=a.Int("fine",t.Fine,-100,100),Filter=a.Int("filter",t.Filter,0,4),
                 Cutoff=a.Int("cutoff",t.Cutoff,30,19000),Resonance=a.Int("resonance",t.Resonance,0,100),
                 Rate=a.Int("rateTenths",t.Rate,1,180),Depth=a.Int("depth",t.Depth,0,100),Drive=a.Int("drive",t.Drive,0,100),

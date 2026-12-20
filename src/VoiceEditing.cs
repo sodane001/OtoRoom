@@ -96,7 +96,7 @@ public partial class Studio
         var next=original.Copy();change(next);
         return WarmCopies([next],original,expected,apply);
     }
-    Task<bool> WarmNotes(IReadOnlyCollection<Note> targets,Action<Note,Note> edit,Action apply)
+    Task<bool> WarmNotes(IReadOnlyCollection<Note> targets,Action<Note,Note> edit,Action apply,CancellationToken token=default)
     {
         if(loading!=null||rendering!=null)return Task.FromResult(false);
         var set=targets.ToHashSet();
@@ -106,13 +106,13 @@ public partial class Studio
             for(int i=0;i<part.Notes.Count;i++)if(set.Contains(part.Notes[i]))edit(part.Notes[i],copy.Notes[i]);
             tasks.Add(copy);
         }
-        return WarmCopies(tasks,Item,revision,apply);
+        return WarmCopies(tasks,Item,revision,apply,token);
     }
-    async Task<bool> WarmCopies(List<MusicItem> copies,MusicItem original,long expected,Action apply)
+    async Task<bool> WarmCopies(List<MusicItem> copies,MusicItem original,long expected,Action apply,CancellationToken token=default)
     {
         if(copies.Count==0)return false;
         var project=Song;
-        using var cts=loading=new();
+        using var cts=loading=CancellationTokenSource.CreateLinkedTokenSource(token);
         string target=copies.Count==1?copies[0].SingerName:copies.Count+" アイテム";
         Busy(true);Status($"歌声を準備中　｜　{target}　{copies.Sum(m=>m.Notes.Count)} 音");
         try{

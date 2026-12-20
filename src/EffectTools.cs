@@ -32,7 +32,7 @@ public partial class Studio
             "現在の設定を覚えて、もう一方の設定に切り替えます。比較用の設定は一時的に保持します。",43,25,slots.Second?"#5E4732":"#354853"),Dock.Right);
         ab.FontSize=11.5;ab.Foreground=B(slots.Second?"#FFCE89":tint);
         var row=bar.Put(new UniformGrid{Rows=1,Columns=2});
-        var (first,second)=EffectPresets.Pair(fx.Kind);
+        var (first,second)=fx.Recipes();
         Button Make(FxRecipe p){
             var hint=p.Tip(fx.Info);
             var b=row.Put(Btn(Label(p.Name,11.5),()=>SetEffectControls(fx,p.Setting),hint,double.NaN,25,Field));

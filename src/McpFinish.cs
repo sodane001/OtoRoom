@@ -41,23 +41,43 @@ public partial class Studio
         Require(next.Valid(),"Invalid visualizer options");return next;
     }
 
-    object McpShelf(string action,JsonObject a)
+    static IEnumerable<PresetEntry> AiPresets(AiArea? area)
     {
+        if(area==null)yield break;
+        using var pin=area.Pin();
+        foreach(string path in Directory.EnumerateFiles(area.Folder,"*"+PresetFiles.Suffix)){
+            if(!Guid.TryParseExact(Path.GetFileNameWithoutExtension(path),"N",out var id))continue;
+            PresetEntry entry;
+            try{
+                using var input=area.HoldInput(Path.GetFileName(path));
+                var p=PresetFiles.Read(path);
+                entry=new(id,p.Kind,p.Name,p.Description,p.Moves,File.GetLastWriteTimeUtc(path));
+            }catch(Exception e)when(e is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException){continue;}
+            yield return entry;
+        }
+    }
+    object McpShelf(AiAccess access,string action,JsonObject a)
+    {
+        var area=access.Area??throw new InvalidOperationException("AI連携でプリセットの保存先を指定してください。");
+        using var pin=area.Pin();
         if(action=="save"){
             var kind=McpChoice<PresetKind>(a,"kind","");
             if(kind!=PresetKind.Master)FocusTarget(a,true);
             Require(!a.ContainsKey("id"),"Only new preset files can be created");
             var preset=CapturePreset(kind,a.Str("name",null,80),a.Flag("includeMotion",true));
-            Require(!PresetFiles.List().Any(p=>p.Kind==kind&&string.Equals(p.Name,preset.Name,StringComparison.OrdinalIgnoreCase)),
+            Require(!AiPresets(area).Any(p=>p.Kind==kind&&string.Equals(p.Name,preset.Name,StringComparison.OrdinalIgnoreCase)),
                 "This name is already taken");
-            var id=PresetFiles.Save(preset);
-            Shelf.Sync();
+            var id=Guid.NewGuid();
+            string path=area.FilePath(id.ToString("N")+PresetFiles.Suffix);
+            string temp=path+".tmp";
+            try{PresetFiles.Write(temp,preset);File.Move(temp,path,false);}
+            finally{if(File.Exists(temp))File.Delete(temp);}
             return new{ok=true,id=id.ToString("N"),name=preset.Name};
         }
         Require(Guid.TryParseExact(a.Str("id"),"N",out var key),"Choose a preset id from the shelf catalog");
-        var path=PresetFiles.Location(key);
-        Require(File.Exists(path)&&!File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint),"Preset not found");
-        var chosen=PresetFiles.Load(key);
+        string name=key.ToString("N")+PresetFiles.Suffix;
+        using var input=area.HoldInput(name);
+        var chosen=PresetFiles.Read(area.FilePath(name));
         if(chosen.Kind!=PresetKind.Master)FocusTarget(a,true);
         Require(RecallPreset(chosen,a.Flag("extra"),a.Flag("resize",true)),"Could not apply preset");
         return new{ok=true,selection=McpSelection(),revision};

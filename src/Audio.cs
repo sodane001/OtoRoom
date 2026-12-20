@@ -19,7 +19,7 @@ public sealed partial class Synth:ISampleProvider,IDisposable
     Dictionary<MusicItem,VocalLine> vocals=[];
     internal VocalLine? VoiceOf(MusicItem item)=>vocals.GetValueOrDefault(item);
     Channel? preview;
-    int previewTime,previewFrames,previewSound=-1;
+    int previewTime,previewFrames,previewSound=-1,clipPreviewStart=-1;
     public readonly float[] Peaks=new float[66];
     public volatile bool Playing,Loop,Click;
     bool monitorEditors,reserved;
@@ -164,7 +164,7 @@ public sealed partial class Synth:ISampleProvider,IDisposable
             generator.Monitor(work,position,length);
             return Output(work,dest,offset,position,length*2);
         }
-        public float Mix(float[] work,float[] dest,int offset,int position,int length,int auditionEnd=0)
+        public float Mix(float[] work,float[] dest,int offset,int position,int length,int auditionEnd=0,int clipStart=-1)
         {
             if(Choir!=null){
                 float max=0;
@@ -209,8 +209,10 @@ public sealed partial class Synth:ISampleProvider,IDisposable
                         if(move?.FilePitch is {} reader)reader.Mix(clip,clipBuffer,first,first-at,n);
                         else clip.Source.Mix(clip,clipBuffer,0,first-at,n,pitchReader);
                     }
-                    pressure?.Process(clipBuffer,n*2);
                     move?.Before(clipBuffer,processed,first,true);
+                    // Apply static or automated clip gain before compression.
+                    // A neutral pan lane must not change the detector level.
+                    pressure?.Process(clipBuffer,n*2);
                     foreach(var fx in rack)fx.Process(clipBuffer,processed,first);
                     for(int j=0,k=2*(first-position);j<processed;j+=2,k+=2){
                         float balance=(float)(move?.Pan(first+j/2)??clip.Pan)/100f;
@@ -220,7 +222,15 @@ public sealed partial class Synth:ISampleProvider,IDisposable
                 }
             }
             // Fade only the audition bus. The song can keep playing underneath it.
-            if(auditionEnd>0){
+            if(clipStart>=0){
+                const int edge=Rate/200;
+                for(int j=0;j<length;j++){
+                    int distance=Math.Min(position+j-clipStart,auditionEnd-1-position-j);
+                    if(distance>=edge)continue;
+                    float gain=distance/(float)edge;
+                    work[2*j]*=gain;work[2*j+1]*=gain;
+                }
+            }else if(auditionEnd>0){
                 const int fade=Rate/20;
                 for(int j=Math.Max(0,auditionEnd-fade-position);j<length;j++){
                     float level=(auditionEnd-position-j-1)/(float)fade;
@@ -354,6 +364,7 @@ public sealed partial class Synth:ISampleProvider,IDisposable
         if(Vocaloid7.IsEditor(track.Item.Generator))return;
         if(track.Item.Generator!=null)sample.Item.Generator=track.Item.Generator;
         if(track.Item.Vocal){
+            sample.Item.VoicePressure=track.Item.VoicePressure;
             sample.Item.VoiceStyle=track.Item.VoiceStyle;sample.Item.Expression=track.Item.Expression;sample.Item.Humanize=track.Item.Humanize;
             sample.Item.Singer=track.Item.Singer;sample.Item.SingerName=track.Item.SingerName;sample.Item.ProjectVoice=track.Item.ProjectVoice;
             var n=sample.Notes[0];n.Lyric=source?.Lyric??"あ";n.Length=Beat;n.Vibrato=source?.Vibrato??0;n.Slide=source?.Slide??0;n.Detune=source?.Detune??0;n.Tuning=source?.Tuning;n.Delivery=source?.Delivery;n.Emotion=source?.Emotion;n.Humanize=source?.Humanize;n.AutoBreath=source?.AutoBreath==true;
@@ -370,13 +381,15 @@ public sealed partial class Synth:ISampleProvider,IDisposable
     {
         if(parts.Length==0||Capturing)return;
         Pause();
-        var line=VocalLine.Audition(parts.Select(p=>(VoiceOf(p.Item)??new VocalLine(p.Item,song.Frame),p.Notes)),out int first,out int endFrame);
+        var line=VocalLine.Audition(parts.Select(p=>(VoiceOf(p.Item)??new VocalLine(p.Item,song.Frame),p.Notes)),
+            out int first,out int endFrame,items:parts.Select(p=>p.Item).ToArray());
         AuditionPrepared(song,parts[0].Item,line,first,endFrame,live);
     }
     internal void AuditionPrepared(Song song,MusicItem part,VocalLine line,int first,int endFrame,bool live)
     {
         if(Capturing)return;
         var channel=new Channel(64,new Track{Volume=100},song.Frame,_=>[],part,vocal:line);
+        if(line.Layers!=null)channel.Choir=line.Layers.Select(x=>new Channel(64,new Track{Volume=100},song.Frame,_=>[],x.Item,vocal:x.Line)).ToArray();
         if(live)Device();
         lock(gate){
             designTarget=null;preview=channel;previewTime=first;previewFrames=endFrame;
@@ -415,10 +428,25 @@ public sealed partial class Synth:ISampleProvider,IDisposable
         if(live)Device();
         lock(gate){designTarget=null;preview=new Channel(parts,Math.Clamp(bpm,30,300),map);previewTime=0;previewFrames=Rate*10;previewSound=-3;}
     }
-    public void AuditionClip(AudioClip clip,bool live=true)
+    public void AuditionClip(AudioClip clip,bool live=true,int start=0,int? length=null)
     {
-        var c=clip.Copy();c.Tick=0;c.Effects=clip.Effects;
-        StartPreview(new Track{Clips=[c],Volume=86},Math.Min(Rate*10,c.Frames+(c.Effects.Count==0?0:Rate*2)),-2,live);
+        if(Capturing)return;
+        int frames=length??(clip.Frames-start);
+        if(start<0||frames<=0||start>clip.Frames-frames)throw new ArgumentOutOfRangeException(nameof(start));
+        if(live)Device();
+        lock(gate){
+            // Stay in absolute score time, even for a reversed selection after
+            // a tempo change. The preview never moves the project playhead.
+            var clock=timebase;
+            var track=new Track{Clips=[clip],Volume=86};
+            var next=new Channel(64,track,clock.Frame,chain=>chain.Where(e=>e.Enabled&&e.Audible)
+                .Select(e=>new EffectUnit(e,Plugins.Get(e))).ToArray(),media:true,timing:clock);
+            previewTime=clock.Frame(clip.Tick)+start;
+            int tail=length==null&&clip.Effects.Count>0?Rate*2:0;
+            previewFrames=previewTime+Math.Min(Rate*10,frames+tail);
+            clipPreviewStart=length.HasValue?previewTime:-1;
+            designTarget=null;preview=next;previewSound=-2;
+        }
     }
     void Metronome(float[] buffer,int offset,int frames)
     {
@@ -479,7 +507,9 @@ public sealed partial class Synth:ISampleProvider,IDisposable
                 if(preview!=null)
                 {
                     int n=Math.Min(length,previewFrames-previewTime);
-                    preview.Mix(temporary,buffer,offset,previewTime,n,SynthBank.Contains(previewSound)||previewSound is HarmonyPreview or DesignPreview or BandPreview or ChorusPreview?previewFrames:0);
+                    int start=previewSound==-2?clipPreviewStart:-1;
+                    bool fade=start>=0||previewSound>=Sounds.Length||SynthBank.Contains(previewSound)||previewSound is HarmonyPreview or DesignPreview or BandPreview or ChorusPreview;
+                    preview.Mix(temporary,buffer,offset,previewTime,n,fade?previewFrames:0,start);
                     previewTime+=n;
                     if(previewTime>=previewFrames){
                         if(previewSound==BeatPreview){preview.WrapBeat(previewFrames);previewTime=0;}

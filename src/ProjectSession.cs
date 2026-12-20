@@ -10,6 +10,7 @@ public partial class Studio
     long backupAt,backupRevision=-1;
     Task? backupTask;
     internal string? ProjectFile=>file;
+    FileStream? openProjectLock;
     internal bool Modified=>saved!=revision;
 
     internal static void Explore(string path,Window owner)
@@ -23,7 +24,7 @@ public partial class Studio
         if(Work!=null)Explore(Work.Root,this);
         else if(file!=null)Explore(Path.GetDirectoryName(Path.GetFullPath(file))!,this);
     }
-    void ChooseProject()
+    internal void ChooseProject()
     {
         if(loading!=null||rendering!=null||VstBusy)return;
         if(!Confirm())return;
@@ -46,7 +47,13 @@ public partial class Studio
     }
     void ChangeWork(ProjectFolder? folder)
     {
+        openProjectLock?.Dispose();openProjectLock=null;
+        if(file!=null&&RoomProjectLock.Tracks(file)&&(!testing||Environment.GetEnvironmentVariable("OTOROOM_PROFILE")!=null))
+            try{openProjectLock=RoomProjectLock.Open(file,false);}
+            catch(Exception ex)when(ex is IOException or UnauthorizedAccessException){Status("編集中の表示を更新できません。"+ex.Message);}
         Work=folder;pendingOriginals.Clear();backupRevision=-1;NextBackup();
+        DisconnectAi(true);
+        RestoreAiPreferences();
         Work?.Bind(Song);
         RefreshVoiceList();
         UpdateFolderButton();

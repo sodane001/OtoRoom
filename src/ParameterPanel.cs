@@ -112,7 +112,7 @@ public partial class Studio
             var category=new MenuItem{Header=group,InputGestureText="▶"};
             foreach(int i in indices)
             {
-                var entry=new MenuItem{Header=Sounds[i],InputGestureText=i==Current.Sound?"✓":"",
+                var entry=new MenuItem{Header=Sounds[i],InputGestureText=i==Current.Sound&&Item.Tone?.Plugin==null?"✓":"",
                     ToolTip=Instruments.All[i].Detail is {Length:>0} detail?detail+"\n"+Instruments.All[i].Keywords:Instruments.All[i].Keywords};
                 entry.Click+=(_,_)=>{
                     ApplySound(i,false);
@@ -125,6 +125,16 @@ public partial class Studio
         var ids=Enumerable.Range(0,Sounds.Length).ToList();
         var favorites=ids.Where(i=>Library.Stars.Contains("i."+i)).ToList();
         if(favorites.Count>0)Group("★ お気に入り",favorites);
+        if(SoundBrowser.Extensions.Any()){
+            var extra=new MenuItem{Header=RoomPlugin.Category,InputGestureText="▶"};
+            foreach(var sound in SoundBrowser.Extensions){
+                var entry=new MenuItem{Header=sound.Name,ToolTip=sound.Description,InputGestureText=
+                    Item.Tone?.Plugin is {} origin&&sound.Id=="i.otoroomp:"+origin.Key?"✓":sound.Package};
+                entry.Click+=(_,_)=>{ApplySound(sound.Index,false);if(Prefs.Preview&&!Audio.Playing)PreviewPhrase(sound.Index);};
+                extra.Items.Add(entry);
+            }
+            menu.Items.Add(extra);
+        }
         foreach(var family in ids.GroupBy(i=>Instruments.All[i].Category)){
             if(family.Key!="シンセ"){Group(family.Key,family);continue;}
             var synth=new MenuItem{Header=family.Key,InputGestureText="▶"};

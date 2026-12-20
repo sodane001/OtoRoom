@@ -209,7 +209,6 @@ internal sealed class ClipPitch
     internal void Mix(AudioClip clip,float[] dest,int frame,int local,int count)
     {
         if(expected!=local)Restart(local);
-        int fadeIn=(int)(clip.FadeIn*44.1),fadeOut=(int)(clip.FadeOut*44.1);
         float gain=clip.Gain/100f/32767;
         for(int i=0;i<count;i++,frame++){
             int t=local+i;
@@ -233,9 +232,7 @@ internal sealed class ClipPitch
                 double w=.5+.5*Cos(PI*(left-1)/Half);
                 l+=(end.L-l)*w;r+=(end.R-r)*w;
             }
-            float level=gain;
-            if(t<fadeIn)level*=t/(float)fadeIn;
-            if(size-t<=fadeOut)level*=(size-t-1)/(float)fadeOut;
+            float level=clip.FadedGain(t,gain);
             dest[2*i]=(float)l*level;dest[2*i+1]=(float)r*level;
             position+=speed;
         }

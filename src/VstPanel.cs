@@ -216,7 +216,7 @@ public partial class Studio
     }
     void ResetEffect(Effect fx)
     {
-        if(fx.External==null){Edit(()=>{var init=OtoRoom.Effect.Create(fx.Kind);fx.Mix=init.Mix;fx.A=init.A;fx.B=init.B;});return;}
+        if(fx.External==null){Edit(()=>{var info=fx.Info;fx.Mix=info.Mix;fx.A=info.A.Initial;fx.B=info.B?.Initial??0;});return;}
         var chain=Chain;int i=chain.IndexOf(fx);if(i<0)return;
         Edit(()=>{var fresh=fx.Copy();fresh.External!.State=[];fresh.Mix=100;chain[i]=fresh;});
     }

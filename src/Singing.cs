@@ -46,6 +46,7 @@ internal sealed partial class VocalLine
         }
     }
     internal int AuditionPressure {get;set;}
+    internal (MusicItem Item,VocalLine Line)[]? Layers {get;private set;}
     readonly Event[] events;
     readonly Dictionary<Note,Event> rendered=[];
     readonly (int From,int Skipped)[] jumps=[];
@@ -62,18 +63,21 @@ internal sealed partial class VocalLine
 
     // Reuse the resolved takes, pitches and transitions of the actual song.
     // An audition has independent playback cursors and no insert effects.
-    internal static VocalLine Audition(IEnumerable<(VocalLine Line,Note[] Notes)> parts,out int first,out int end,bool shorten=false)
+    internal static VocalLine Audition(IEnumerable<(VocalLine Line,Note[] Notes)> parts,out int first,out int end,bool shorten=false,MusicItem[]? items=null)
     {
-        var slice=new List<Event>();
+        var slice=new List<(Event Sound,int Group)>();
+        int group=-1;
         foreach(var (line,notes) in parts){
+            group++;
             foreach(var n in notes){
-                if(line.rendered.TryGetValue(n,out var item))slice.Add(item);
+                if(line.rendered.TryGetValue(n,out var item))slice.Add((item,group));
                 else if(line.Missing.Contains(n)||line.Warning!=null&&line.events.Length==0&&!VoiceCurve.Rest(n))
                     throw new InvalidDataException(line.Warning??"原音を確認してください。");
             }
         }
         if(slice.Count==0)throw new InvalidDataException("歌わせる音符を選択してください。");
-        var events=slice.OrderBy(e=>e.Start).ToArray();
+        var sorted=slice.OrderBy(e=>e.Sound.Start).ToArray();
+        var events=sorted.Select(e=>e.Sound).ToArray();
         first=events[0].Start;end=first;
         int removed=0;
         var cuts=new List<(int,int)>();
@@ -87,7 +91,14 @@ internal sealed partial class VocalLine
             if(removed>0)events[i]=e.Earlier(removed);
             end=Max(end,events[i].End);
         }
-        return new(events,cuts.ToArray());
+        var preview=new VocalLine(events,cuts.ToArray());
+        if(items is {Length:>1}&&items.Any(m=>m.VoicePressure>0)){
+            // Time compression is common to all layers. Compression of the
+            // audio must still use each item's own setting and detector.
+            preview.Layers=Enumerable.Range(0,events.Length).GroupBy(i=>sorted[i].Group)
+                .Select(g=>(items[g.Key],new VocalLine(g.Select(i=>events[i]).ToArray(),preview.jumps))).ToArray();
+        }
+        return preview;
     }
     int next;
     readonly List<Event> active=[];

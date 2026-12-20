@@ -27,13 +27,36 @@ public sealed class LibraryPreferences
     }
 }
 
-public sealed record LibraryItem(string Id,string Name,string Category,string Keywords,string Description,int Index);
+public sealed record LibraryItem(string Id,string Name,string Category,string Keywords,string Description,int Index)
+{
+    internal string? Package {get;init;}
+    internal PluginEntry? Extension {get;init;}
+}
 
 public sealed class LibraryView:DockPanel
 {
     readonly Studio owner;
     readonly bool sounds;
-    readonly LibraryItem[] catalog;
+    readonly LibraryItem[] factory;
+    LibraryItem[] catalog=[];
+    internal IEnumerable<LibraryItem> Extensions=>catalog.Skip(factory.Length);
+    internal void ReloadPlugins()
+    {
+        var all=new List<LibraryItem>(factory);
+        foreach(var pack in owner.RoomPlugins.Active){
+            IEnumerable<PluginEntry> entries=sounds?pack.Instruments:pack.Effects;
+            foreach(var entry in entries){
+                string id=(sounds?"i.":"f.")+"otoroomp:"+pack.Id+"/"+entry.Id;
+                string keywords=string.Join(" ",entry.Tags,pack.Name,pack.Author,pack.Id,entry.Id,"otoroomp");
+                all.Add(new(id,entry.Name,RoomPlugin.Category,keywords,entry.Description==""?pack.Name:entry.Description,all.Count)
+                    {Package=pack.Id,Extension=entry});
+            }
+        }
+        catalog=all.ToArray();
+        if(category==RoomPlugin.Category&&catalog.Length==factory.Length)category="";
+    }
+    internal LibraryItem At(int index)=>catalog[index];
+    string Role(LibraryItem item)=>sounds&&item.Extension==null?Instruments.All[item.Index].Role:"";
     readonly StackPanel rows=new();
     readonly TextBox search;
     readonly Button filter,star,latest;
@@ -51,10 +74,11 @@ public sealed class LibraryView:DockPanel
     public LibraryView(Studio studio,bool instruments)
     {
         owner=studio;sounds=instruments;
-        catalog=sounds?
+        factory=sounds?
             Instruments.All.Select((s,i)=>new LibraryItem("i."+i,s.Name,s.Category,s.Keywords,
                 s.Detail.Length>0?s.Detail:"試聴して音色名をクリックすると選択中のアイテムに適用します。",i)).ToArray():
             Effects.All.Select((f,i)=>new LibraryItem("f."+f.Key,f.Name,f.Category,f.Tags,f.Description,i)).ToArray();
+        ReloadPlugins();
         var head=this.Put(new DockPanel{Height=27,Background=B(Header)},Dock.Top);
         if(!sounds)head.Put(Icon("\uE72B",owner.CloseEffectsList,"エフェクトの編集に戻る",29,13));
         head.Put(caption,margin:7);
@@ -149,7 +173,7 @@ public sealed class LibraryView:DockPanel
             }
             else if(category!=""&&category!=item.Category&&!(category.StartsWith('#')&&Tags(labels).Contains(category[1..])))continue;
             if(newOnly&&!SynthBank.Contains(item.Index))continue;
-            string role=sounds?Instruments.All[item.Index].Role:"";
+            string role=Role(item);
             if(synthRole!=""&&role!=synthRole)continue;
             var text=string.Join(" ",item.Name,item.Category,role,item.Keywords,labels,item.Description);
             if(terms.All(term=>text.Contains(term,StringComparison.OrdinalIgnoreCase)))yield return item;
@@ -160,18 +184,21 @@ public sealed class LibraryView:DockPanel
         string target=sounds?owner.ClipSelection==null?owner.ItemLabel:"新規アイテム":owner.FxTarget;
         caption.Text=sounds?$"適用先  {target}　｜　{rows.Children.Count} / {catalog.Length} 音色":$"追加先  {target}　｜　{rows.Children.Count} / {catalog.Length} 件";
         caption.Foreground=B(owner.Current.Tint);
-        if(sounds)foreach(var (id,row) in rowById)
+        if(!sounds)return;
+        int current=SelectedSound;
+        foreach(var (id,row) in rowById)
         {
-            bool active=HasBuiltin&&id==owner.Current.Sound;
+            bool active=id==current;
             row.Background=B(active?"#314644":Bg);
             row.BorderBrush=B(active?Accent:"#414346");
         }
     }
-    bool HasBuiltin=>owner.ClipSelection==null&&!owner.Item.Vocal&&owner.Item.Generator==null;
+    int SelectedSound=>owner.ClipSelection!=null||owner.Item.Vocal||owner.Item.Generator!=null?-1:
+        owner.Item.Tone?.Plugin is {} origin?Extensions.FirstOrDefault(i=>i.Id=="i.otoroomp:"+origin.Key)?.Index??-1:owner.Current.Sound;
     public void FocusSound()
     {
         OnTrack();
-        if(sounds&&HasBuiltin&&rowById.TryGetValue(owner.Current.Sound,out var row))row.BringIntoView();
+        if(sounds&&rowById.TryGetValue(SelectedSound,out var row))row.BringIntoView();
     }
     public void UpdatePreview()
     {
@@ -216,7 +243,7 @@ public sealed class LibraryView:DockPanel
             row.Put(Btn(Label("#",15,Muted),()=>{owner.EditLibraryTags(item);Refresh(true);},"自分のタグを編集",21,25),Dock.Right);
             var body=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
             var name=body.Put(new DockPanel());
-            string role=sounds?Instruments.All[idx].Role:"";
+            string role=Role(item);
             name.Put(Label(role==""?item.Category:ShortRole(role),10.5,"#A2CFCB"),Dock.Right,3);
             name.Put(Label(item.Name,12.5,Ink,true));
             string custom=owner.Library.Labels.GetValueOrDefault(item.Id,"");
@@ -283,7 +310,7 @@ public partial class Studio
     void SaveLibrary()
     {
         if(testing)return;
-        try{Library.Save();}catch(Exception ex)when(ex is IOException or UnauthorizedAccessException){Status("タグの保存に失敗しました　"+ex.Message);}
+        try{GlobalLibrary().Save();}catch(Exception ex)when(ex is IOException or UnauthorizedAccessException){Status("タグの保存に失敗しました　"+ex.Message);}
     }
     public void OpenSounds()
     {
@@ -294,6 +321,17 @@ public partial class Studio
     {
         try
         {
+            if(SoundBrowser.At(index) is {Extension:PluginInstrument entry,Package:{} package} row){
+                if(Audio.PreviewSound==index)Audio.StopPreview();
+                else{
+                    var phrase=Instruments.Phrase(entry.BaseSound);
+                    phrase.Item.Tone=entry.Patch(package);
+                    Audio.TryNotes(phrase,4*Beat,SynthBank.Synced(entry.BaseSound)?Song.TempoAt(PositionTick):120,index,!testing);
+                }
+                SoundBrowser.UpdatePreview();
+                Status(Audio.PreviewSound==index?"試聴中　"+row.Name+"　・　"+row.Description:"試聴を停止しました");
+                return;
+            }
             Audio.Audition(index,!testing,Song.TempoAt(PositionTick));
             SoundBrowser.UpdatePreview();
             string detail=Instruments.All[index].Detail;
@@ -304,15 +342,27 @@ public partial class Studio
     public void ApplySound(int index,bool add)
     {
         Audio.StopPreview();
-        if(add||ClipSelection!=null)NewPart(index);
-        else if(Item.Sound!=index||Item.Vocal||Item.Generator!=null)
+        var row=SoundBrowser.At(index);
+        var instrument=row.Extension as PluginInstrument;
+        var tone=instrument?.Patch(row.Package!);
+        int sound=instrument?.BaseSound??index;
+        if(add||ClipSelection!=null||instrument!=null&&(Item.Vocal||Item.Generator!=null)){
+            if(tone==null)NewPart(index);
+            else{
+                int at=Math.Min(Limit-1,Song.GridAt(PositionTick,GridTicks));
+                AddPart(new MusicItem{Sound=sound,Tone=tone,Span=Math.Min(Song.BarSpan(at,Prefs.ItemBars),Limit-at)},at);
+                Workspace.Activate("roll");Workspace.Activate("track");
+            }
+        }else if(Item.Sound!=sound||Item.Vocal||Item.Generator!=null||Item.Tone?.Plugin!=null||tone!=null)
         {
             Edit(()=>{
-                Item.Singer=Item.SingerName="";Item.Generator=null;if(Item.Sound!=index)Item.Tone=null;Item.Sound=index;
-            });
+                Item.Singer=Item.SingerName="";Item.Generator=null;
+                if(Item.Sound!=sound||Item.Tone?.Plugin!=null||tone!=null)Item.Tone=tone;
+                Item.Sound=sound;
+            },"音源を変更");
             Roll.Center();
         }
-        Status(ItemLabel+" の音源を "+Sounds[index]+" に設定しました。");
+        Status(ItemLabel+" の音源を "+row.Name+" に設定しました。");
     }
     public void BrowseEffects()
     {
@@ -323,7 +373,8 @@ public partial class Studio
     public void InsertEffect(int index)
     {
         if(Chain.Count>=32){Status("エフェクトは各リスト 32 個までです。");return;}
-        var fx=OtoRoom.Effect.Create(Effects.All[index].Key);
+        var row=FxBrowser.At(index);
+        var fx=row.Extension is PluginEffect effect?effect.Create(row.Package!):OtoRoom.Effect.Create(Effects.All[index].Key);
         CloseEffectsList();Edit(()=>Chain.Add(fx));ChooseEffect(fx,Prefs.AutoPanel);
         Dispatcher.BeginInvoke(()=>fxScroll.ScrollToEnd());
         Status(fx.Info.Name+" を追加しました。上から順に処理します。");

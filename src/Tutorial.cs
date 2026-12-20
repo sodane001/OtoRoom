@@ -99,6 +99,7 @@ internal sealed class Tutorial:Window
         Close();
         if(lesson.Tool=="expression")studio.OpenExpression(lesson.Diagram switch{"breath"=>DirectionMode.Breath,"harmony"=>DirectionMode.Harmony,_=>DirectionMode.Emotion});
         else if(lesson.Tool=="backing")studio.OpenBacking();
+        else if(lesson.Diagram=="projects")studio.ChooseProject();
         else studio.Workspace.Activate(lesson.Tool);
     }
     internal void Select(int index)
@@ -112,8 +113,8 @@ internal sealed class Tutorial:Window
         }
         navigation[Index].BringIntoView();
         var c=Chapter;
-        string section=studio?.Workspace.All.First(t=>t.Id==c.Tool).Title??c.Label;
-        string shortcut=c.Diagram switch{"reverse"=>"clipReverse","pitch"=>"clipPitch","textfile"=>"lyricOut",_=>c.Tool};
+        string section=c.Diagram=="projects"?"プロジェクト一覧":studio?.Workspace.All.First(t=>t.Id==c.Tool).Title??c.Label;
+        string shortcut=c.Diagram switch{"reverse"=>"clipReverse","pitch"=>"clipPitch","textfile"=>"lyricOut","projects"=>"new",_=>c.Tool};
         string key=studio!=null&&studio.Shortcuts.Any(t=>t.Id==shortcut)?studio.ShortcutText(shortcut):"";
         kicker.Text="STEP "+(Index+1).ToString("00")+"     /     "+c.Label+(key!=""?"     "+key:"");
         heading.Text=c.Title;

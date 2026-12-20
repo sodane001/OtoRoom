@@ -5,46 +5,65 @@ namespace OtoRoom;
 
 public partial class Studio
 {
-    internal async Task<object> McpRun(McpTransport source,string name,JsonObject args,CancellationToken token)
+    internal Task<object> McpRun(McpTransport source,string name,JsonObject args,CancellationToken token)
     {
+        if(bridge==null||bridge!=source||Access==null)throw new InvalidOperationException("Disconnected");
+        return RunAiTool(Access,name,args,token);
+    }
+    internal async Task<object> RunAiTool(AiAccess access,string name,JsonObject args,CancellationToken request)
+    {
+        Dispatcher.VerifyAccess();
+        access.Check();
+        using var linked=CancellationTokenSource.CreateLinkedTokenSource(access.Token,request);
+        var token=linked.Token;
         token.ThrowIfCancellationRequested();
-        Require(bridge==source&&!Dispatcher.HasShutdownStarted,"Disconnected");
         Require(!mcpBusy&&loading==null,"OtoRoom is busy");
+        Require(McpCatalog.Known.Contains(name),"Unknown tool");
         McpCatalog.Validate(name,args);
-        if(name=="otoroom_state")return McpRead(args);
-        if(name=="otoroom_catalog")return McpLibrary(args);
-        Require(mcpEdit,"Read-only. Enable 読み書き in the MCP 接続 window.");
+        // Materialize all lazy results before handing them to a transport.
+        if(name=="otoroom_state")return JsonSerializer.SerializeToNode(McpRead(args))!;
+        if(name=="otoroom_catalog")return JsonSerializer.SerializeToNode(McpLibrary(args))!;
+        Require(access.Write,"Read-only. Enable 全操作 in AI連携.");
         Require(IsEnabled&&rendering==null&&!editingVst&&!Recorder.Active&&Mouse.Captured==null,"Finish the current dialog, gesture, recording or export first");
         mcpBusy=true;
         try{
-            string op=args.Str("action","set");
-            switch(name){
-                case "otoroom_tempo":McpTempo(op,args);break;
-                case "otoroom_motion":McpMotion(op,args);break;
-                case "otoroom_arrange":McpArrange(op,args);break;
-                case "otoroom_sing":return await McpSing(op,args);
-                case "otoroom_mastering":return await McpMaster(op,args,token);
-                case "otoroom_visualizer":SetVisualStyle(McpVisuals(args));break;
-                case "otoroom_shelf":return McpShelf(op,args);
-                case "otoroom_track":McpTrack(op,args);break;
-                case "otoroom_item":McpItem(op,args);break;
-                case "otoroom_audio":McpAudio(op,args);break;
-                case "otoroom_notes":McpNotes(op,args);break;
-                case "otoroom_compose":await McpCompose(op,args);break;
-                case "otoroom_effect":McpEffect(op,args);break;
-                case "otoroom_plugin":await McpPlugin(op,args,token);break;
-                case "otoroom_material":McpMaterial(op,args);break;
-                case "otoroom_file":return await McpFile(op,args,token);
-                case "otoroom_window":McpWindow(op,args);break;
-                case "otoroom_transport":McpPlay(op,args);break;
-                case "otoroom_song":McpSong(op,args);break;
-                case "otoroom_settings":McpSettings(args);break;
-                case "otoroom_command":McpCommand(args);break;
-                case "otoroom_library":McpLabels(args);break;
-                default:throw new InvalidOperationException("Unknown tool");
-            }
-            return new{ok=true,selection=McpSelection(),revision,playing=Audio.Playing,tick=PositionTick,warning=Audio.VoiceWarning};
+            var result=await ExecuteAiTool(access,name,args,token);
+            token.ThrowIfCancellationRequested();
+            access.Check();
+            return JsonSerializer.SerializeToNode(result)!;
         }finally{mcpBusy=false;}
+    }
+    async Task<object> ExecuteAiTool(AiAccess access,string name,JsonObject args,CancellationToken token)
+    {
+        string op=args.Str("action","set");
+        switch(name){
+            case "otoroom_tempo":McpTempo(op,args);break;
+            case "otoroom_motion":McpMotion(op,args);break;
+            case "otoroom_arrange":McpArrange(op,args);break;
+            case "otoroom_sing":return await McpSing(op,args,token);
+            case "otoroom_mastering":return await McpMaster(op,args,token);
+            case "otoroom_visualizer":SetVisualStyle(McpVisuals(args));break;
+            case "otoroom_shelf":return McpShelf(access,op,args);
+            case "otoroom_track":McpTrack(op,args);break;
+            case "otoroom_item":McpItem(op,args);break;
+            case "otoroom_audio":McpAudio(op,args);break;
+            case "otoroom_pitch":await McpPitch(op,args,token);break;
+            case "otoroom_history":McpHistory(op,args);break;
+            case "otoroom_notes":McpNotes(op,args);break;
+            case "otoroom_compose":await McpCompose(op,args,token);break;
+            case "otoroom_effect":McpEffect(op,args);break;
+            case "otoroom_plugin":await McpPlugin(op,args,token);break;
+            case "otoroom_material":McpMaterial(op,args);break;
+            case "otoroom_file":return await McpFile(access,op,args,token);
+            case "otoroom_window":WithLocalLayout(()=>McpWindow(op,args));break;
+            case "otoroom_transport":McpPlay(op,args);break;
+            case "otoroom_song":McpSong(op,args);break;
+            case "otoroom_settings":WithLocalPreferences(()=>McpSettings(args));break;
+            case "otoroom_command":WithLocalLayout(()=>WithLocalPreferences(()=>McpCommand(args)));break;
+            case "otoroom_library":McpLabels(args);break;
+            default:throw new InvalidOperationException("Unknown tool");
+        }
+        return new{ok=true,selection=McpSelection(),revision,playing=Audio.Playing,tick=PositionTick,warning=Audio.VoiceWarning};
     }
     object McpSelection()=>new{track=Index,item=ClipSelection==null?Current.ActiveItem:-1,clip=ClipSelection==null?-1:Current.Clips.IndexOf(ClipSelection),
         notes=Item.Notes.Select((n,i)=>(n,i)).Where(x=>Selected.Contains(x.n)).Take(2048).Select(x=>x.i).ToArray(),selectedCount=Selected.Count,
@@ -66,6 +85,7 @@ public partial class Studio
             case "tempo":return Page(a,new[]{new TempoChange(0,Song.Bpm,Song.Numerator,Song.Denominator)}.Concat(Song.Changes).Select(p=>
                 new{tick=p.Tick,bar=Song.MeasureAt(p.Tick).Index+1,frame=Song.Frame(p.Tick),bpm=p.Bpm,numerator=p.Numerator,denominator=p.Denominator}));
             case "motion":return ReadMotion(a,m,clip);
+            case "pitch":return ReadPitch(a,clip??throw new ArgumentException("Choose an audio clip"));
             case "composition":return new{scale=McpData(Song.Guide),title=Song.Guide.Title,steps=(Song.Progression??[]).Select(p=>
                 new{root=p.Root,chordType=p.Type,octave=p.Octave,inversion=p.Inversion,beats=p.Beats,symbol=p.Symbol}),styles=Progressions.Styles};
             case "mastering":return McpData(Song.Mastering??new MasterTone(Enabled:false));
@@ -73,7 +93,8 @@ public partial class Studio
             case "project":return new{
                 title,version=UI.Version,folderProject=Work!=null,modified=revision!=saved,revision,bpm=Song.Bpm,bars=Song.Bars,numerator=Song.Numerator,denominator=Song.Denominator,
                 ticksPerQuarter=Beat,barTicks=Bar,tempoMap=Song.Changes,activeBpm=Song.TempoAt(PositionTick),activeMeter=Song.MeasureAt(PositionTick).Signature,duration=Song.Duration,master=Song.Master,playing=Audio.Playing,loop=Audio.Loop,click=Audio.Click,tick=PositionTick,
-                selection=McpSelection(),write=mcpEdit,files=mcpEdit&&mcpFolder!=null,materials=Song.Materials.Count,warning=Audio.VoiceWarning,
+                selection=McpSelection(),write=Access?.Write==true,files=Access is {Write:true,Area:not null},saveCurrent=Access is {Write:true,Area.ProjectRoot:true},
+                materials=Song.Materials.Count,warning=Audio.VoiceWarning,
                 tracks=Song.Tracks.Select((v,i)=>new{track=i,name=v.Name,tags=v.Tags,color=v.Tint,volume=v.Volume,pan=v.Pan,mute=v.Mute,solo=v.Solo,
                     items=v.Items.Count,clips=v.Clips.Count,notes=v.AllNotes.Count(),instruments=v.Items.Select(x=>x.Instrument).Distinct().Take(48).ToArray()}).ToArray()
             };
@@ -116,9 +137,11 @@ public partial class Studio
             case "windows":return new{items=Workspace.All.Select(v=>new{id=v.Id,title=v.Title,visible=Workspace.Visible(v.Id),focusedTab=Workspace.IsCurrent(v.Id),floating=Workspace.Floating(v.Id),enlarged=Workspace.Enlarged(v.Id)}).ToArray(),
                 vocaloid=new{connected=VocaloidReady,embedded=vocaloidView.Embedded,external=dockExternal},
                 timeline=Timeline.Start,roll=Roll.Start,scoreFirst=Score.FirstBar,scoreParts=Score.StaffNames};
-            case "history":return new{undo=past.Count,redo=future.Count,revision,dirty=revision!=saved};
+            case "history":return new{undo=past.Count,redo=future.Count,revision,dirty=revision!=saved,
+                entries=History().Select(h=>new{revision=h.Id,action=h.Description,track=h.Track,current=h.Id==revision,saved=h.Id==saved})};
             case "selection":return McpSelection();
-            default:return JsonSerializer.SerializeToNode(Prefs,new JsonSerializerOptions{PropertyNamingPolicy=JsonNamingPolicy.CamelCase})!;
+            case "settings":return JsonSerializer.SerializeToNode(Prefs,new JsonSerializerOptions{PropertyNamingPolicy=JsonNamingPolicy.CamelCase})!;
+            default:throw new ArgumentException("Unknown section");
         }
     }
     object McpLibrary(JsonObject a)
@@ -137,7 +160,7 @@ public partial class Studio
             "vst"=>Catalog.Items.Select(v=>new{id=v.Id,name=v.Name,format=v.Format,vendor=v.Vendor,instrument=v.Instrument}),
             "singers"=>Singers.Select(v=>new{id=v.Id,name=v.Name,preferred=v.Preferred,stored=v.Stored,waves=v.Waves,aliases=v.AliasCount}),
             "aliases"=>(Item.ResolveVoice()?.Aliases??Array.Empty<string>()).Select(lyric=>new{lyric}),
-            "commands"=>Shortcuts.Select(v=>new{id=v.Id,title=v.Title,group=v.Category,gesture=Prefs.Bindings.GetValueOrDefault(v.Id,v.Default)}),
+            "commands"=>Shortcuts.Where(v=>AiCommand(v.Id)).Select(v=>new{id=v.Id,title=v.Title,group=v.Category,gesture=Prefs.Bindings.GetValueOrDefault(v.Id,v.Default)}),
             "presets"=>Library.Presets.Select(k=>new{key=k.Key,count=k.Value.Count}),
             "motion"=>Motion.Methods.Select((name,i)=>new{method=((MotionKind)i).ToString().ToLowerInvariant(),name}),
             "scales"=>ScaleGuide.Scales.Select((v,i)=>new{mode=i,name=v.Name,detail=v.Detail,steps=v.Steps}),
@@ -146,7 +169,8 @@ public partial class Studio
             "harmony"=>ChorusOptions.Patterns.Select((v,i)=>new{pattern=i,name=v.Name,degrees=v.Intervals}),
             "mastering"=>MasterPanel.Presets.Select((v,i)=>new{preset=i,name=v.Name,detail=v.Tip,values=McpData(v.Tone)}),
             "visuals"=>VisualStyle.Modes.Select((v,i)=>new{mode=i,scene=i+1,name=v,palettes=VisualStyle.Palettes.Select(p=>p.Name).ToArray()}),
-            "shelf"=>PresetFiles.List().Select(v=>new{id=v.Id.ToString("N"),kind=v.Kind.ToString().ToLowerInvariant(),name=v.Name,description=v.Description,motion=v.Moves}),
+            "layouts"=>LayoutPresets.Factory.Select((l,preset)=>new{preset,name=l.Label,description=l.Hint}),
+            "shelf"=>AiPresets(Access?.Write==true?Access.Area:null).Select(v=>new{id=v.Id.ToString("N"),kind=v.Kind.ToString().ToLowerInvariant(),name=v.Name,description=v.Description,motion=v.Moves}),
             _=>throw new ArgumentException("Unknown catalog")
         };
         return Page(a,query==""?rows:rows.Where(r=>r.ToString()?.Contains(query,StringComparison.OrdinalIgnoreCase)==true));

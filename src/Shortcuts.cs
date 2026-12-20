@@ -72,8 +72,8 @@ public partial class Studio
     internal static readonly string[] WheelNames=["標準（表示幅の 1/8）","グリッド単位","1 拍ずつ","1 小節ずつ","半画面ずつ"];
     public void SavePreferences()
     {
-        if(testing)return;
-        try{Prefs.Save(Preferences.Config);}
+        if(testing||applyingAiOptions)return;
+        try{GlobalPreferences().Save(Preferences.Config);}
         catch(Exception ex)when(ex is IOException or UnauthorizedAccessException){Status("設定を保存できません　"+ex.Message);}
     }
     void ConfigureShortcuts()
@@ -176,11 +176,13 @@ public partial class Studio
         Add("synth","シンセサイザー","Shift+F3",()=>Workspace.Activate("synth"));
         Add("lyrics","歌詞メモ","Ctrl+L",()=>Workspace.Activate("lyrics"));
         Add("stamps","タイムスタンプ","Shift+F6",()=>Workspace.Activate("stamps"));
-        Add("mcp","MCP 接続","Shift+F10",()=>Workspace.Activate("mcp"));
+        Add("mcp","AI連携","Shift+F10",()=>Workspace.Activate("mcp"));
         Add("utau","UTAU エディター","F10",()=>Workspace.Activate("utau"));
         Add("tune","UTAU 手動調声","Ctrl+F10",OpenTuner);
         Add("expression","UTAU 歌唱表現","Ctrl+U",()=>OpenExpression());
         Add("vst","VSTエフェクト","",()=>OpenVstPanel());
+        Add("plugins","専用プラグイン","",()=>Workspace.Activate("plugins"));
+        Add("pluginImport","専用プラグインを読み込む","",BrowsePlugin);
         Add("help","操作ガイド","F1",Help);
         Add("history","操作履歴","",()=>Workspace.Activate("history"));
         Add("monitor","パフォーマンスモニター","",()=>Workspace.Activate("monitor"));

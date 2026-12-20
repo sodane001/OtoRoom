@@ -24,6 +24,14 @@ internal static class WaveTables
         return j;
     }
     internal static float[] Wave(Shape shape,int band)=>waves[(int)shape][band];
+    // Prepare authored partials off the audio callback and share them between
+    // snapshots and live edits. No plug-in data is kept alive by the cache.
+    static readonly ConditionalWeakTable<int[],float[][]> custom=new();
+    internal static float[][]? Custom(int[]? harmonics)=>harmonics==null?null:custom.GetValue(harmonics,h=>{
+        var partials=new (double,double)[h.Length+1];
+        for(int i=0;i<h.Length;i++)partials[i+1]=(h[i],0);
+        return Build(partials);
+    });
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static double At(float[] table,double phase)
     {
@@ -33,17 +41,18 @@ internal static class WaveTables
     }
     // The first partial has a shared phase across the bank. This avoids
     // cancelling the fundamental halfway between dissimilar wave shapes.
-    static float[][] Build(Shape shape)
+    static float[][] Build(Shape shape)=>Build(Partials(shape));
+    static float[][] Build((double,double)[] partials)
     {
         var result=new float[bands.Length][];
         var temp=new double[Size];
-        var partials=Partials(shape);
         int next=0;
         for(int h=1;h<=bands[^1];h++){
-            var (a,b)=partials[h];
+            var (a,b)=h<partials.Length?partials[h]:default;
             if(Abs(a)+Abs(b)>1e-7)
                 for(int k=0;k<Size;k++)temp[k]+=a*sine[(h*k)&Mask]+b*sine[(h*k+Size/4)&Mask];
             if(h!=bands[next])continue;
+            if(next>0&&bands[next-1]>=partials.Length-1){result[next]=result[next-1];next++;continue;}
             double gain=.50/Sqrt(temp.Sum(v=>v*v)/Size);
             var data=new float[Size+2];
             for(int k=0;k<Size;k++)data[k]=(float)(temp[k]*gain);
@@ -117,9 +126,9 @@ internal static class WaveTables
 
 // One, two or four corners share a phase. Movement in X comes from touch,
 // an envelope and an LFO. Movement in Y follows a second independent LFO.
-internal readonly struct WaveFrame(Shape a,Shape b,Shape c,Shape d,int band)
+internal readonly struct WaveFrame(Shape a,Shape b,Shape c,Shape d,int band,float[]? custom=null)
 {
-    readonly float[] first=WaveTables.Wave(a,band),second=WaveTables.Wave(b,band),
+    readonly float[] first=custom??WaveTables.Wave(a,band),second=custom??WaveTables.Wave(b,band),
                      third=WaveTables.Wave(c,band),fourth=WaveTables.Wave(d,band);
     readonly bool vector=c!=a||d!=b;
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

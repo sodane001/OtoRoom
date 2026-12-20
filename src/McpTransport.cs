@@ -17,6 +17,7 @@ internal sealed class McpTransport:IDisposable
     readonly string key;
     readonly Studio owner;
     readonly CancellationTokenSource lifetime=new();
+    readonly SemaphoreSlim clients=new(8);
     int connected;
     public int Connections=>Volatile.Read(ref connected);
     public McpTransport(Studio studio,string secret)
@@ -56,14 +57,20 @@ internal sealed class McpTransport:IDisposable
     {
         try{
             while(!token.IsCancellationRequested){
-                var server=new NamedPipeServerStream(PipeName(key),PipeDirection.InOut,8,PipeTransmissionMode.Byte,
+                await clients.WaitAsync(token);
+                var server=new NamedPipeServerStream(PipeName(key),PipeDirection.InOut,NamedPipeServerStream.MaxAllowedServerInstances,PipeTransmissionMode.Byte,
                     PipeOptions.Asynchronous|PipeOptions.CurrentUserOnly,32768,32768);
                 try{await server.WaitForConnectionAsync(token);}
                 catch{server.Dispose();throw;}
-                _=Serve(server,token);
+                _=ServeAndRelease(server,token);
             }
         }catch(OperationCanceledException){}
         catch(Exception e){Report("待受エラー　"+e.Message);}
+    }
+    async Task ServeAndRelease(NamedPipeServerStream server,CancellationToken token)
+    {
+        try{await Serve(server,token);}
+        finally{clients.Release();}
     }
     void Report(string text)
     {
@@ -159,12 +166,12 @@ internal sealed class McpProtocol(Studio owner,McpTransport channel,Action<strin
             try{
                 token.ThrowIfCancellationRequested();
                 var data=await owner.Dispatcher.InvokeAsync(()=>owner.McpRun(channel,name,args,token)).Task.Unwrap();
-                log(name+"　完了");
+                log(McpCatalog.Operation(name,args)+"　完了");
                 return Result(new{content=new[]{new{type="text",text=JsonSerializer.Serialize(data,McpTransport.TextOptions)}},structuredContent=data,isError=false});
             }
             catch(Exception e){
-                log(name+"　中止");
-                return Result(new{content=new[]{new{type="text",text=e.Message}},isError=true});
+                log(McpCatalog.Operation(name,args)+"　中止");
+                return Result(new{content=new[]{new{type="text",text=AiAccess.Error(e)}},isError=true});
             }
         }catch(JsonException){return Error(-32700,"Parse error");}
         catch(Exception e)when(e is InvalidOperationException or FormatException or ArgumentException or OverflowException){return Error(-32602,"Invalid params");}

@@ -97,6 +97,33 @@ public sealed class DockWorkspace:Grid
     {
         AddPanel(id,title,icon,new ToolViewport(id,body),Row());additional.Add(id,target);
     }
+    internal static bool PluginTab(string? id)=>id?.StartsWith("plugin:",StringComparison.Ordinal)==true;
+    // A layout can travel to a machine without these packages. Remove only
+    // missing extension tabs, preserving other tabs in the same floating group.
+    void PrunePlugins(WorkspaceState layout)
+    {
+        bool Missing(string id)=>PluginTab(id)&&!tools.ContainsKey(id);
+        foreach(string id in layout.Root.Keys().Where(Missing).Distinct().ToArray())
+            layout.Root=layout.Root.Remove(id)??throw new InvalidDataException();
+        layout.Hidden.RemoveWhere(Missing);
+        foreach(var host in layout.Floating){
+            host.Tabs.RemoveAll(Missing);
+            if(Missing(host.Active)&&host.Tabs.Count!=0)host.Active=host.Tabs[0];
+        }
+        layout.Floating.RemoveAll(f=>f.Tabs.Count==0);
+    }
+    internal void SetPluginTools(IEnumerable<PluginPane> panes,bool initial)
+    {
+        var old=tools.Keys.Where(PluginTab).ToArray();
+        foreach(var id in old){additional.Remove(id);tools.Remove(id);}
+        foreach(var pane in panes)AddTool(pane.Id,pane.Caption,"\uE74C",pane,"track");
+        if(initial)return;
+        foreach(string id in old.Where(id=>!tools.ContainsKey(id))){
+            if(enlarged==id)enlarged=null;
+            Detach(id);
+        }
+        PrunePlugins(state);AddMissing(state);Redraw();
+    }
     void AddMissing(WorkspaceState placement)
     {
         foreach(var (key,target) in additional){
@@ -343,13 +370,14 @@ public sealed class DockWorkspace:Grid
                 double cap=Math.Max(1,on?selectedCap:(available-selectedCap)/Math.Max(1,tabs.Count-1));
                 tab.MaxWidth=cap;
                 if(tab.Child is StackPanel content){
-                    bool glyphOnly=cap<33&&!on,icon=glyphOnly||cap>=Math.Max(85,37+tools[tabs[i]].Title.Length*12.5);
+                    if(!tools.TryGetValue(tabs[i],out var descriptor))continue;
+                    bool glyphOnly=cap<33&&!on,icon=glyphOnly||cap>=Math.Max(85,37+descriptor.Title.Length*12.5);
                     content.Children[0].Visibility=icon?Visibility.Visible:Visibility.Collapsed;
                     if(content.Children[1] is TextBlock text){
                         text.Visibility=glyphOnly?Visibility.Collapsed:Visibility.Visible;
                         text.FontSize=cap<72?11:12.5;
                         text.Margin=!icon?new(0,0,1,0):new(2,0,7,0);
-                        string label=tools[tabs[i]].Title;
+                        string label=descriptor.Title;
                         text.Text=on||cap>=7+label.Length*text.FontSize?label:tabs[i] switch{
                             "synth"=>"シンセ","arp"=>"アルペジオ","stamps"=>"タイムスタンプ","track"=>"属性","fxpanel"=>"パネル","fx"=>"効果",
                             "utau"=>"UTAU","view"=>"ビュー","media"=>"素材","arrange"=>"時間","roll"=>"ロール",
@@ -445,9 +473,9 @@ public sealed class DockWorkspace:Grid
                 else group.Tabs.Add(id);
                 if(id is "settings" or "vst" or "fxpanel" or "utau" or "mcp" or "vocaloid" or "tune" or "synth" or "lyrics" or "stamps" or "chord" or "arp" or "beat")data.Hidden.Add(id);
             }
-            AddMissing(data);
             if(data.Floating.Any(f=>f?.Tabs==null||f.Tabs.Count==0||!double.IsFinite(f.Width+f.Height+f.X+f.Y)))
                 throw new InvalidDataException("子ウィンドウの位置が不正です。");
+            PrunePlugins(data);AddMissing(data);
             var away=data.Floating.SelectMany(f=>f.Tabs).Concat(data.Hidden).ToList();
             if(!data.Root.Valid()||!data.Root.Keys().Order().SequenceEqual(tools.Keys.Order())||
                 !away.All(tools.ContainsKey)||away.Distinct().Count()!=away.Count||
@@ -495,11 +523,12 @@ public sealed class DockWorkspace:Grid
     }
     public void Save(string? path=null)
     {
-        path??=Config;
         try
         {
+            string layout=CaptureLayout();
+            if(path==null){layout=owner.GlobalLayout(layout);path=Config;}
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-            Atomic(path,p=>File.WriteAllText(p,CaptureLayout()));
+            Atomic(path,p=>File.WriteAllText(p,layout));
         }catch(IOException){}catch(UnauthorizedAccessException){}
     }
 }

@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Product>OtoRoom</Product>
     <Authors>OtoRoom</Authors>
-    <DevelopmentStep>17</DevelopmentStep>
+    <DevelopmentStep>18</DevelopmentStep>
     <Version>0.0.$(DevelopmentStep)</Version>
     <InformationalVersion>$(Version)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
@@ -19,6 +19,8 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Smoke" />
+    <Content Include="../plugins/FirstStep.otoroomp;../plugins/GlassGarden.otoroomp;../plugins/*.md;../plugins/*.schema.json" Link="plugins/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../output/pdf/OtoRoom-Plugin-Guide.pdf" Link="output/pdf/OtoRoom-Plugin-Guide.pdf" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('../output/pdf/OtoRoom-Plugin-Guide.pdf')" />
     <Content Include="../build/native/OtoRoom.VstHost.exe" Link="OtoRoom.VstHost.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../build/native/OtoRoom.Voice.dll" Link="OtoRoom.Voice.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../build/native/OtoRoom.Video.exe" Link="OtoRoom.Video.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

@@ -27,7 +27,7 @@ public sealed partial class MusicItem
     public List<Note> Notes {get;set;}=[];
     [JsonIgnore] public bool Vocal=>Singer.Length>0;
     [JsonIgnore] public bool Drums=>!Vocal&&Generator==null&&Instruments.All[Sound].Kit;
-    [JsonIgnore] public string Instrument=>Vocal?"UTAU · "+SingerName:Generator?.External?.Name??Sounds[Sound];
+    [JsonIgnore] public string Instrument=>Vocal?"UTAU · "+SingerName:Generator?.External?.Name??Tone?.Plugin?.Name??Sounds[Sound];
     [JsonIgnore] public string Title=>Name.Length==0?Instrument:Name;
     [JsonIgnore] public bool Listed=>Notes.Count>0||Span>0||Vocal||Generator!=null;
     [JsonIgnore] public int From=>Notes.Count==0?Tick:Span>0?Math.Min(Tick,Notes.Min(n=>n.Tick)):Notes.Min(n=>n.Tick);
@@ -47,7 +47,7 @@ public sealed partial class MusicItem
         Tick=Span==0?time:Tick+delta;
         foreach(var n in Notes)n.Tick+=delta;
     }
-    public bool Valid(int duration)=>this.ValidMotion()&&VoicePressure is >=0 and <=100&&Name is {Length:<=128}&&Tags is {Length:<=100}&&
+    public bool Valid(int duration)=>this.ValidMotion()&&VoicePressure is >=0 and <=VocalPressure.Maximum&&Name is {Length:<=128}&&Tags is {Length:<=100}&&
         (Tone==null||Tone.Valid())&&(Humanize?.Valid()??true)&&Enum.IsDefined(VoiceStyle)&&Expression is null or >=0 and <=150&&
         Singer is {Length:<=150}&&SingerName is {Length:<=128}&&Sound>=0&&Sound<Sounds.Length&&
         ViewColor>=-1&&ViewColor<StageColors.Length&&Tick>=0&&Tick<=duration&&Span>=0&&Span<=duration-Tick&&

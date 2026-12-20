@@ -31,6 +31,8 @@ public sealed partial class MusicItem
 // sharing the same instrument ID are never modified.
 public sealed record SynthTone
 {
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public int[]? Harmonics {get;init;}
+    [JsonInclude,JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] internal PluginCredit? Plugin {get;init;}
     public int Wave {get;init;}=3;
     public int Blend {get;init;}
     public int Spread {get;init;}=8;
@@ -48,7 +50,9 @@ public sealed record SynthTone
     public int? Sustain {get;init;}
     public int? Release {get;init;}
     internal static readonly SynthTone Original=new();
-    internal bool Valid()=>Wave>=0&&Wave<20&&Blend is >=0 and <=100&&Spread is >=0 and <=48&&Octave is >=-2 and <=2&&
+    internal bool Valid()=>(Plugin==null||Plugin.Valid())&&
+        (Harmonics==null||Harmonics is {Length:>=1 and <=32}&&Harmonics[0]>0&&Harmonics.All(n=>n is >=-100 and <=100))&&
+        Wave>=0&&Wave<20&&Blend is >=0 and <=100&&Spread is >=0 and <=48&&Octave is >=-2 and <=2&&
         Fine is >=-100 and <=100&&Filter is >=0 and <=4&&Cutoff is >=30 and <=19000&&Resonance is >=0 and <=100&&
         Rate is >=1 and <=180&&Depth is >=0 and <=100&&Drive is >=0 and <=100&&Volume is >=-24 and <=12&&
         Attack is null or >=1 and <=4000&&Decay is null or >=1 and <=6000&&Sustain is null or >=0 and <=100&&
@@ -89,7 +93,7 @@ internal sealed class DesignedPatch:SoundPatch
         if(t.Blend>0){
             var shape=(Shape)t.Wave;
             oscillator=new(shape,shape){Spread=t.Spread,Width=t.Spread==0?0:.46,Attack=a,Decay=d,Sustain=s,Release=r,
-                Motion=0,Sweep=0,Touch=0,Pulse=(original as WavePatch)?.Pulse};
+                Motion=0,Sweep=0,Touch=0,Pulse=(original as WavePatch)?.Pulse,Custom=WaveTables.Custom(t.Harmonics)};
         }
     }
     double Frequency(double hz)=>Clamp(hz*tuning,8,15800);

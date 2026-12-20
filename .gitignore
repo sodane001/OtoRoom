@@ -2,6 +2,7 @@
 **/obj/
 build/
 checks/
+tmp/pdfs/
 dist/
 .vs/
 *.user

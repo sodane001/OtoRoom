@@ -15,6 +15,10 @@ public partial class App:Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if(e.Args is ["--check-plugin",var input]){
+            ShutdownMode=ShutdownMode.OnExplicitShutdown;
+            Shutdown(PluginInstaller.Check(input));return;
+        }
         if(e.Args.Length==1&&e.Args[0]=="--mcp"){
             ShutdownMode=ShutdownMode.OnExplicitShutdown;
             int code=Task.Run(McpTransport.Stdio).GetAwaiter().GetResult();Shutdown(code);return;
@@ -26,13 +30,21 @@ public partial class App:Application
         ProjectPicker? start=null;
         string? path=e.Args.Length>0?e.Args[0]:null;
         if(path!=null&&Directory.Exists(path))path=ProjectFolder.Find(path);
+        RoomPlugin? imported=null;
+        if(path!=null&&RoomPlugin.IsFile(path)){
+            imported=PluginInstaller.Confirm(null,path,out var notified);
+            if(imported==null||notified){Shutdown();return;}
+            path=null;
+        }
         if(path==null||!File.Exists(path)){
             start=new ProjectPicker();
+            if(imported!=null)start.PluginAdded(imported);
             if(start.ShowDialog()!=true){Shutdown();return;}
         }
         var window=new Studio();
         MainWindow=window;ShutdownMode=ShutdownMode.OnMainWindowClose;window.Show();
         if(start!=null)window.StartProject(start);else window.Open(path!);
+        if(start?.ImportedPlugin!=null)window.Workspace.Activate("plugins");
     }
 }
 public static class UI
