@@ -22,7 +22,7 @@ public partial class Studio
         menusBar=menus;WindowChrome.SetIsHitTestVisibleInChrome(menus,true);
         menus.Put(UI.Drop("ファイル",Files));menus.Put(UI.Drop("編集",NoteMenu));menus.Put(UI.Drop("トラック",TrackMenu));
         menus.Put(UI.Drop("ボーカロイド",VocaloidMenu));menus.Put(UI.Drop("ツール",ToolbarMenu));menus.Put(UI.Drop("表示",WindowsMenu));menus.Put(UI.Drop("レイアウト",LayoutMenu));menus.Put(HintFor(Btn("設定",()=>OpenSettings(),"設定を開く"),"settings"));menus.Put(UI.Drop("ヘルプ",()=>MenuOf(
-            ("チュートリアル","",TutorialFull),("このバージョンの新機能",UI.Version,TutorialChanges),("図解ガイドを開く","",OpenHandbook),("プラグイン開発ガイド（PDF）","",OpenPluginGuide),("操作ガイド",ShortcutText("help"),Help),("-","",null),("OtoRoom について","",()=>MessageBox.Show(this,"OtoRoom   "+UI.Version+"   開発版\n\nWindows x64  •  内蔵シンセサイザー\nNAudio ・ NLayer ・ VST 3 Interfaces   /   MIT License\nBravura   /   SIL Open Font License","OtoRoom")))));
+            ("チュートリアル","",TutorialFull),("このバージョンの新機能",UI.Version,TutorialChanges),("図解ガイドを開く","",OpenHandbook),("プラグイン開発ガイド（PDF）","",OpenPluginGuide),("操作ガイド",ShortcutText("help"),Help),("-","",null),("OtoRoom について","",()=>MessageBox.Show(this,"OtoRoom   "+UI.Version+"\n\nWindows x64  •  内蔵シンセサイザー\nNAudio ・ NLayer ・ VST 3 Interfaces   /   MIT License\nBravura   /   SIL Open Font License","OtoRoom")))));
         var buttons=top.Put(Row(),Dock.Right);WindowChrome.SetIsHitTestVisibleInChrome(buttons,true);
         toolsTab=buttons.Put(HintFor(Btn(Pair("\uE8B9","ツール  ▾",Ink,12.5),ShowTools,"ウィンドウの表示・非表示を管理",94,27,Header),"tools"),margin:6);
         buttons.Put(UI.Icon("\uE921",()=>WindowState=WindowState.Minimized,"最小化",45,11));
@@ -66,7 +66,7 @@ public partial class Studio
         strip.SizeChanged+=(_,_)=>{stereo.Visibility=strip.ActualWidth<1060?Visibility.Collapsed:Visibility.Visible;clock.Visibility=strip.ActualWidth<1010?Visibility.Collapsed:Visibility.Visible;};
         var foot=root.Put(new DockPanel{Height=24,Background=B("#1E1F21")},Dock.Bottom);
         foot.Put(Glyph("\uE946",13,Muted),margin:9);
-        foot.Put(Label("OtoRoom   "+UI.Version+"   DEV",11,Muted,true),Dock.Right,12);
+        foot.Put(Label("OtoRoom   "+UI.Version,11,Muted,true),Dock.Right,12);
         foot.Put(Divider(),Dock.Right);
         foot.Put(Label("44.1 kHz   /   Stereo",11,Muted),Dock.Right,7);
         foot.Put(selection,Dock.Right,15).MaxWidth=240;

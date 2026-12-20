@@ -60,7 +60,7 @@ internal sealed partial class ProjectPicker:Window
         if(!saving)caption.Put(Btn("チュートリアル",()=>new Tutorial(this).ShowDialog(),"基本の操作を確認",116,26,Edge),margin:8);
         caption.Put(UI.Icon("\uE921",()=>WindowState=WindowState.Minimized,"最小化",43,11));
         caption.Put(UI.Icon("\uE8BB",Cancel,"閉じる",44,12));
-        title.Put(Label(UI.Version+"   DEV",11,Muted,false,Mono)).HorizontalAlignment=HorizontalAlignment.Right;
+        title.Put(Label(UI.Version,11,Muted,false,Mono)).HorizontalAlignment=HorizontalAlignment.Right;
         var foot=page.Put(new DockPanel{Background=B("#202123"),MinHeight=36},Dock.Bottom);
         abort=foot.Put(Btn("キャンセル",Cancel,null,89,26,Edge),Dock.Right,7);
         abort.Visibility=Visibility.Collapsed;abort.Focusable=true;

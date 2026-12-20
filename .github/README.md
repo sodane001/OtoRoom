@@ -1,8 +1,10 @@
 # <img src="../assets/OtoRoom.png" alt="" width="36" height="36"> OtoRoom（オトルーム）
 
-**Windows 10 / 11 x64 向け作曲ソフト　｜　開発版 1.0.0**
+**Windows 10 / 11 x64 向け作曲ソフト　｜　OtoRoom 1.0.0**
 
 ピアノロールにメロディを打ち込み、伴奏と歌声を重ね、ミックスした曲を音声や歌詞付き動画に書き出せます。音源やエフェクトはアイテムごとに設定できるので、同じトラックでも A メロとサビで音色を変えられます。
+
+**[Windows x64 版をダウンロード](https://github.com/sodane001/OtoRoom/releases/download/v1.0.0/OtoRoom-1.0.0-Setup-x64.exe)**　・　[1.0.0 のリリース情報と SHA-256](https://github.com/sodane001/OtoRoom/releases/tag/v1.0.0)
 
 [最初の4小節](../README.md#4小節の練習曲) · [操作説明書](../README.md) · [利用規約](../TERMS.md) · [バグ報告](https://docs.google.com/forms/d/e/1FAIpQLSdoQotzB_e3wuvpzrbm6M7mXw-AEeAKbOCIV47WeYCTkg84yw/viewform) · [全バージョン](#バージョン別のソース)
 
@@ -10,7 +12,7 @@
 
 [紹介映像を見る](https://otoroom.sodane.app/) · [デモ曲「光のしおり」を聴く](https://otoroom.sodane.app/#song)　紹介ページには以前の開発版の映像や音源も含まれます。
 
-> **配布状況**　現在は開発中です。このリポジトリにはソースコードと説明書を収録しています。一般向けのダウンロードや GitHub Releases での配布は行っていません。アクセス権のある方は、[ソースから起動する手順](#ソースから起動する)をご覧ください。
+> **インストール**　作業中の曲を保存して旧版を閉じ、`OtoRoom-1.0.0-Setup-x64.exe` を実行してください。.NET ランタイムを同梱しています。インストーラーは未署名です。利用前に[利用規約](../TERMS.md)をご確認ください。
 
 ## 最初の一曲
 
@@ -177,11 +179,11 @@ dotnet run --project src -c Release
 
 ## バージョン別のソース
 
-開発中の最新版は `main` にあります。0.0.18 以降のリンクは各版を保存したコミット、0.0.17 までのリンクは各版のブランチを開きます。「前の版と比較」では変更したファイルとコードを確認できます。
+開発中の最新版は `main` にあります。1.0.0 のリンクはリリースタグ、0.0.18〜0.0.22 のリンクは各版を保存したコミット、0.0.17 までのリンクは各版のブランチを開きます。「前の版と比較」では変更したファイルとコードを確認できます。
 
 | バージョン | 主な変更 | 差分 |
 | --- | --- | --- |
-| [1.0.0](https://github.com/sodane001/OtoRoom/tree/57cb611211ab1c4708c16316f8059c19146b7236) | 0.0.22 の機能とプロジェクト形式を引き継ぎ、版番号と更新時のチュートリアルを整備 | [前の版と比較](https://github.com/sodane001/OtoRoom/compare/c4c098ad82768243357496950c4f3a37819dc1b0...57cb611211ab1c4708c16316f8059c19146b7236) |
+| [1.0.0](https://github.com/sodane001/OtoRoom/tree/v1.0.0) | 0.0.22 の機能とプロジェクト形式を引き継ぎ、版番号と更新時のチュートリアルを整備 | [前の版と比較](https://github.com/sodane001/OtoRoom/compare/c4c098ad82768243357496950c4f3a37819dc1b0...v1.0.0) |
 | [0.0.22](https://github.com/sodane001/OtoRoom/tree/c4c098ad82768243357496950c4f3a37819dc1b0) | VOCALOID7 の読み込み修正と再生中の同期、ピッチカーブ描画、鼻歌の採譜、AI 調声、UTAU との歌声変換 | [前の版と比較](https://github.com/sodane001/OtoRoom/compare/ff32027878e2d57fadf573704b72669d7b1ebf69...c4c098ad82768243357496950c4f3a37819dc1b0) |
 | [0.0.21](https://github.com/sodane001/OtoRoom/tree/ff32027878e2d57fadf573704b72669d7b1ebf69) | VOCALOID7 のパートとピアノロールの双方向同期、歌詞・発音記号と調声の編集 | [前の版と比較](https://github.com/sodane001/OtoRoom/compare/f243ba0026c0b52ae088dfd78958c43cd181fc71...ff32027878e2d57fadf573704b72669d7b1ebf69) |
 | [0.0.20](https://github.com/sodane001/OtoRoom/tree/f243ba0026c0b52ae088dfd78958c43cd181fc71) | Astra の MP4 互換モード、入力エラーに応じた対処方法の表示 | [前の版と比較](https://github.com/sodane001/OtoRoom/compare/756fd2dd6fd9d8f534e9b5edcb8ad4e3dd664e04...f243ba0026c0b52ae088dfd78958c43cd181fc71) |
