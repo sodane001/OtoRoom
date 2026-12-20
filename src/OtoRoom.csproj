@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Product>OtoRoom</Product>
     <Authors>OtoRoom</Authors>
-    <DevelopmentStep>19</DevelopmentStep>
+    <DevelopmentStep>20</DevelopmentStep>
     <Version>0.0.$(DevelopmentStep)</Version>
     <InformationalVersion>$(Version)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
@@ -30,7 +30,7 @@
     <PackageReference Include="NAudio.WinMM" Version="2.4.0" />
   </ItemGroup>
   <ItemGroup>
-    <NativeSources Include="../native/Voice.cpp;../vendor/World/src/**/*.cpp;../vendor/World/src/**/*.h;../native/Video.cpp;../native/Host.cpp;../native/Modern.cpp;../native/Legacy.cpp;../native/Host.h;../native/Legacy.h;../native/Api3.h;../native/Build.ps1;../vendor/pluginterfaces/**/*.h" />
+    <NativeSources Include="../native/Voice.cpp;../vendor/World/src/**/*.cpp;../vendor/World/src/**/*.h;../native/Video.cpp;../native/VideoRead.cpp;../native/Host.cpp;../native/Modern.cpp;../native/Legacy.cpp;../native/Host.h;../native/Legacy.h;../native/Api3.h;../native/Build.ps1;../vendor/pluginterfaces/**/*.h" />
   </ItemGroup>
   <Target Name="CompileVstHost" BeforeTargets="PrepareForBuild" Inputs="@(NativeSources)" Outputs="../build/native/OtoRoom.VstHost.exe;../build/native/OtoRoom.Video.exe;../build/native/OtoRoom.Voice.dll">
     <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildProjectDirectory)/../native/Build.ps1&quot;" />

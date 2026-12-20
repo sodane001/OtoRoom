@@ -58,7 +58,10 @@ internal sealed class AiEndpoint
     internal string Redact(string text)=>key.Redact(text);
 }
 
-internal sealed class AiApiException(string message):Exception(message);
+internal sealed class AiApiException(string message,bool videoRejected=false):Exception(message)
+{
+    internal bool VideoRejected=>videoRejected;
+}
 
 internal sealed partial class AiChat:IDisposable
 {
@@ -125,6 +128,8 @@ internal sealed partial class AiChat:IDisposable
                 >=HttpStatusCode.MultipleChoices and <HttpStatusCode.BadRequest=>"転送先へは接続しません。正しい URL を入力してください。",
                 _=>"接続先の稼働状況を確認してください。"
             };
+            if(response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity)
+                throw await AiRequestError.Input(response,native,hint,token);
             throw new AiApiException((native?"Gemini ":"")+$"API エラー（HTTP {(int)response.StatusCode}）　"+hint);
         }
         string raw=await response.Content.ReadAsStringAsync(token);
@@ -194,7 +199,7 @@ internal sealed partial class AiChat:IDisposable
         }
     }
 
-    internal async Task<string> Send(string prompt,AiAttachment[]? files=null,bool videos=true)
+    internal async Task<string> Send(string prompt,AiAttachment[]? files=null,bool videos=true,bool compatibleVideo=false)
     {
         access.Check();
         if(Running)throw new AiApiException("送信中です。");
@@ -209,10 +214,17 @@ internal sealed partial class AiChat:IDisposable
         using var run=active=CancellationTokenSource.CreateLinkedTokenSource(access.Token);
         var token=run.Token;
         try{
-            var content=await Prepare(prompt,files,links,native,token);
+            bool hosted=files.Any(f=>f.Kind=="video"&&OpenAiUpload(f));
+            var content=await Prepare(prompt,files,links,native,compatibleVideo,token);
             token.ThrowIfCancellationRequested();access.Check();
-            object[] activeTools=files.Any(f=>f.Kind=="video"&&OpenAiUpload(f))?
-                [..tools,new{type="video_read",execution="server"}]:tools;
+            async Task<object[]> ConvertVideo(){
+                owner.AiTool.Log("MP4 互換モード　この PC で音声と時刻付き静止画を取り出し、同じ OpenAI モデルに送ります。");
+                var converted=await AiVideo.Expand(content,token);
+                token.ThrowIfCancellationRequested();access.Check();
+                return converted;
+            }
+            if(hosted&&compatibleVideo){content=await ConvertVideo();hosted=false;}
+            object[] activeTools=hosted?[..tools,new{type="video_read",execution="server"}]:tools;
             List<object> messages=[];
             if(!native&&!endpoint.Responses)messages.Add(new{role="system",content=Instructions});
             foreach(var previous in history){
@@ -220,12 +232,22 @@ internal sealed partial class AiChat:IDisposable
                 messages.Add(native?new{type="model_output",content=new[]{new{type="text",text=previous.Answer}}}:new{role="assistant",content=previous.Answer});
             }
             messages.Add(native?new{type="user_input",content}:new{role="user",content});
+            bool firstRequest=true;
             while(true){
                 token.ThrowIfCancellationRequested();access.Check();
                 object body=native?new{model=endpoint.Model,store=false,system_instruction=Instructions,input=messages,tools=geminiTools}
                     :endpoint.Responses?new{model=endpoint.Model,store=false,instructions=Instructions,input=messages,tools=activeTools,include=new[]{"reasoning.encrypted_content"}}
                     :new{model=endpoint.Model,messages,tools};
-                var reply=await Request(body,endpoint,native,token);
+                JsonObject reply;
+                try{reply=await Request(body,endpoint,native,token);}
+                catch(AiApiException ex)when(hosted&&firstRequest&&ex.VideoRejected){
+                    token.ThrowIfCancellationRequested();access.Check();
+                    owner.AiTool.Log("Astra が MP4 を含むリクエストを受け付けなかったため、送信形式を一度だけ変更します。");
+                    content=await ConvertVideo();
+                    messages[^1]=new{role="user",content};
+                    hosted=false;activeTools=tools;continue;
+                }
+                firstRequest=false;
                 token.ThrowIfCancellationRequested();access.Check();
                 List<Call> calls=[];
                 string answer;

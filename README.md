@@ -1,4 +1,4 @@
-# OtoRoom（オトルーム） 0.0.19
+# OtoRoom（オトルーム） 0.0.20
 
 OtoRoom は Windows 10 / 11 x64 向けに開発中の作曲ソフトです。ピアノロールで音符を入力し、歌声・楽器・録音を重ねて、楽曲や歌詞付きの動画に書き出せます。まずは内蔵のピアノとドラムだけで始められます。
 
@@ -23,7 +23,7 @@ OtoRoom は Windows 10 / 11 x64 向けに開発中の作曲ソフトです。ピ
 
 セットアップ版には .NET ランタイムが含まれます。ソースコードから起動する場合は、先に[ビルド手順](#ソースからのビルドとテスト)をご覧ください。どちらの場合も、利用前に[開発版の利用規約](TERMS.md)を確認してください。
 
-1. 作業中の曲を保存して旧版を閉じ、`OtoRoom-0.0.19-Setup-x64.exe` を起動します。通常は管理者権限を使いません。開発版のインストーラーは未署名です。
+1. 作業中の曲を保存して旧版を閉じ、`OtoRoom-0.0.20-Setup-x64.exe` を起動します。通常は管理者権限を使いません。開発版のインストーラーは未署名です。
 2. 起動時に左の一覧から曲を開くか、右で名前と作業フォルダーを指定して「作成して開く」を押します。テンポ・拍子・小節数も設定できます。新しい曲は空の状態で始まります。
 3. ピアノロールに音符を置きます。F3 で楽器を選び、Space で再生・一時停止、Shift + Space で先頭に戻って停止します。
 4. F5 から「ローパス」を追加し、Shift + F5 で「エフェクトパネル」を開きます。ノブやグラフをドラッグして音の変化を聴けます。
@@ -72,6 +72,10 @@ OtoRoom は Windows 10 / 11 x64 向けに開発中の作曲ソフトです。ピ
 
 公開・販売する前に、使用した歌声音源、録音、既存の楽曲や素材の条件を確認してください。[OtoRoom の利用規約](TERMS.md)では、制作物の商用利用・収益化を認めています。OtoRoom のクレジット表記は任意です。
 
+## 0.0.20 の変更点
+
+OpenAI の GPT-6.3 Astra に MP4 と文章を一緒に送る際、動画入力が拒否された場合に備えて [MP4 互換モード](#astra-で-mp4-を送れないとき) を追加しました。HTTP 400 の原因を判別できた場合は、入力上限や対応形式などに合わせて対処法を案内します。
+
 ## 0.0.19 の新機能
 
 Shift + F10 で「AI連携」を開き、「API」を選びます。[キーの保管、添付と動画の送り方](#api-キーでアプリ内から依頼する) を確認してから送信してください。
@@ -92,7 +96,7 @@ Shift + F10 で「AI連携」を開き、「API」を選びます。[キーの�
 
 開発キット ZIP の `GlassGarden.otoroom` は、この楽器と効果だけで作った 8 小節の練習曲です。ZIP を展開して曲を開くと、プラグインの登録前でも対応版で再生できます。`GlassGarden.wav` には同じ演奏を収録しています。
 
-自作する場合は [ミニプレイヤーの最小例](plugins/FirstStep.otoroomp) から始められます。[開発ガイド](plugins/README.md) に形式 1 の仕様、作り方、検査・配布方法をまとめました。[楽器とエフェクト一覧](plugins/Catalog.md)、[JSON Schema](plugins/otoroomp.schema.json)、[PDF](output/pdf/OtoRoom-Plugin-Guide.pdf) も同梱します。別添の `OtoRoom-0.0.19-Plugins.zip` にはこの資料と作例を収録しました。
+自作する場合は [ミニプレイヤーの最小例](plugins/FirstStep.otoroomp) から始められます。[開発ガイド](plugins/README.md) に形式 1 の仕様、作り方、検査・配布方法をまとめました。[楽器とエフェクト一覧](plugins/Catalog.md)、[JSON Schema](plugins/otoroomp.schema.json)、[PDF](output/pdf/OtoRoom-Plugin-Guide.pdf) も同梱します。別添の `OtoRoom-0.0.20-Plugins.zip` にはこの資料と作例を収録しました。
 
 形式 1 は UTF-8 の JSON で、操作部品を並べたウィンドウ、倍音から作るシンセ音色、内蔵処理を 6 段まで組み合わせたエフェクトを定義します。スクリプトや DLL を実行する機能はありません。VST は従来どおり VST の読み込み機能を使います。
 
@@ -405,7 +409,7 @@ F3 で「音源」を開き、音色名・分類・タグで検索します。�
 
 テンポ同期音色のパターンは各ノートの先頭から始まり、曲の BPM に従います。拍子が変わっても 4 分音符を 1 拍とした長さで動きます。ノートを途中で切ればパターンも終わります。入力した音符はそのまま残ります。
 
-音源ウィンドウのテンポ同期音色は曲のテンポで 4 拍分試聴できます。別添の `OtoRoom-0.0.19-Samples.zip` には 120 BPM の WAV と `追加シンセを再生.m3u8`、`0.0.16 新楽器を再生.m3u8`、`0.0.17 新楽器を再生.m3u8` などを収録しています。展開したフォルダーで再生してください。ほかのソフトへ同じ音で渡す場合は WAV を使います。MIDI には元のノートと近い GM 音色の番号を出力します。
+音源ウィンドウのテンポ同期音色は曲のテンポで 4 拍分試聴できます。別添の `OtoRoom-0.0.20-Samples.zip` には 120 BPM の WAV と `追加シンセを再生.m3u8`、`0.0.16 新楽器を再生.m3u8`、`0.0.17 新楽器を再生.m3u8` などを収録しています。展開したフォルダーで再生してください。ほかのソフトへ同じ音で渡す場合は WAV を使います。MIDI には元のノートと近い GM 音色の番号を出力します。
 
 ### 内蔵音源の仕組み
 
@@ -645,6 +649,15 @@ Windows 版 VOCALOID7 VSTi 7.0.2 で、純正編集画面の埋め込み、メ�
 - **OpenAI の GPT-6.3 Astra** では、WAV・MP3・M4A・OGG の [音声入力](https://developers.openai.com/api/docs/guides/audio-understanding) と MP4・M4V の [動画入力](https://developers.openai.com/api/docs/guides/tools-video-understanding) を使えます。音声は 1 件 100 MiB、動画は 512 MB までを対象とします。動画と、符号化後のデータ URL が 50 MiB を超える音声は [OpenAI Files API](https://developers.openai.com/api/reference/resources/files/methods/create) に有効期限 1 時間で一時保存し、処理後に削除を要求します。
 - **その他の接続先** では、音声対応の Chat Completions 互換 API に WAV・MP3 を直接送れます。Claude、その他の Responses モデル、直接送信に対応しない形式や容量では、Gemini の併用を案内します。併用時は解析対象に「Gemini」と表示します。
 
+#### Astra で MP4 を送れないとき
+
+Shift + F10 →「API」で OpenAI の `gpt-6.3-astra` に接続し、「＋ 添付」で MP4 を選びます。動画入力で HTTP 400 になった場合は、添付一覧の下の **「MP4 互換モード（音声＋静止画）」** をオンにして指示と一緒に送ってください。
+
+- オンの場合、MP4 本体をアップロードせず、Windows のメディア機能で音声と時刻付きの静止画を取り出し、同じ OpenAI モデルへ送ります。別のサービスのキーは不要です。音声のない動画では静止画だけを送ります。
+- 互換モードの対象は Windows でデコードできる 20 分以内の MP4 です。H.264 / AAC を推奨します。音声は 16 kHz のモノラル WAV、画像は長辺 640 ピクセル以内の JPEG を最大 16 枚に変換します。静止画の間の動きやステレオの広がりは判定できません。
+- オフの場合は動画入力を先に試します。初回リクエストで動画や入力形式が拒否された場合に限り、同じ送信先へ互換モードで一度再送します。編集が始まった後の再実行は行いません。通信と解析には料金がかかる場合があります。
+- モデルや利用枠のエラーは表示された案内を確認してください。エラー応答の原文はキーや依頼内容を含む可能性があるため、操作履歴には出しません。
+
 #### YouTube リンクを動画として送る
 
 1. 指示に公開動画の URL を貼り付けます。例として「この曲のイントロの長さと BPM を調べて」に続けてリンクを入れます。通常の視聴リンク、`youtu.be`、Shorts などを検出すると「動画として送信」が表示され、初期状態ではオンになります。
@@ -790,7 +803,7 @@ dotnet run --project src -c Release
 `build.ps1` はアプリのインストール先とソース ZIP の両方に `README.md` と `TERMS.md` を収録します。テスト用の画像・音声は `checks`、ビルドの中間ファイルは `build` に作成されます。
 
 - `.\build.ps1` でテスト、自己完結型ビルド、インストーラー、音色・VST サンプル・ソースの ZIP、SHA-256 ファイルを作成します。出力先は dist です。
-- `dotnet run --project tests -c Release -- device` で編集・ドッキング・ファイル互換性・音声出力、`extended` でアイテム・歌声・エフェクトパネル・VST3 楽器、`mcp` でローカルの別プロセスとの通信、`studio17 ai attachments` で暗号化・添付・動画入力・長文・接続先と作業範囲の制限を検証します。テストではダミーのキー、模擬応答とローカル通信を使います。
+- `dotnet run --project tests -c Release -- device` で編集・ドッキング・ファイル互換性・音声出力、`extended` でアイテム・歌声・エフェクトパネル・VST3 楽器、`mcp` でローカルの別プロセスとの通信、`studio17 ai attachments mp4api` で暗号化・添付・動画入力・長文・接続先と作業範囲の制限を検証します。テストではダミーのキー、模擬応答とローカル通信を使います。
 - `dotnet run --project tests -c Release -- studio13` で新しい 5 ウィンドウ、音色とエフェクトの変更、歌詞の一括変更、母音の周期判定、プロジェクトの復元を確認します。
 - `dotnet run --project tests -c Release -- synth12` で 56 音色の発音・試聴・検索・適用、変拍子やテンポ変更、途中再生、MIDI と WAV 出力、プロジェクトの保存・復元を確認します。
 - `dotnet run --project tests -c Release -- roll11` で同じトラックのアイテムをまたぐピアノロール編集、`tune11` で歌声の自動調声、カーブ編集、比較試聴、保存と復元を確認します。
@@ -806,6 +819,6 @@ dotnet run --project src -c Release
 - 追加検証として `mcp` の後に MCP Python SDK を導入した Python 3.11 以降の実行ファイルを指定すると SDK クライアントからの接続も確認できます。日本語のオフライン音声がある PC では `.\tests\Voice.ps1` で一時的な日本語の単独音を生成して読み込みを検証できます。検証用音声は配布物に含めません。
 - `.\tests\Install.ps1` は作業フォルダー内でインストール・起動・アンインストールを確認します。`.\tests\Distribution.ps1 -Rebuild` で配布物のハッシュとソース ZIP からの再ビルドを検証します。旧版の OtoLoom 0.0.2 と OtoRoom 0.0.3・0.0.4・0.0.5・0.0.6・0.0.7・0.0.8・0.0.9・0.0.10・0.0.11・0.0.12・0.0.13 のセットアップと SHA-256 が dist にあるときは `-Upgrade` も使えます。
 - `dotnet run --project tests -c Release -- video 1280 30 checks/View.mp4` で本体の動画出力を確認できます。別途 FFmpeg がある場合、`preview` と `preview voice` で開発用の画面紹介動画も作成できます。
-- バージョン番号は `src/OtoRoom.csproj` の `DevelopmentStep` で管理します。0.0.19 の値は `19` です。次の開発版を作るときに 1 増やします。
+- バージョン番号は `src/OtoRoom.csproj` の `DevelopmentStep` で管理します。0.0.20 の値は `20` です。次の開発版を作るときに 1 増やします。
 
 MP3 の再読み込みに関する実装資料は [ID3v2.3.0 仕様書（TagLib 収録版）](https://github.com/taglib/taglib/blob/7a9fcd20799734fae4233ce3b88a4913186e6b99/taglib/mpeg/id3v2/id3v2.3.0.txt)、[FFmpeg の MP3 デマルチプレクサー](https://github.com/FFmpeg/FFmpeg/blob/master/libavformat/mp3dec.c)、[NLayer の MpegFile](https://github.com/naudio/NLayer/blob/cdd16ea2a389b30f99d5797ad7b09224ab29e01a/NLayer/MpegFile.cs)、[NAudio の WDL リサンプラー](https://github.com/naudio/NAudio/blob/master/NAudio.Core/Dsp/WdlResampler.cs) を参照してください。

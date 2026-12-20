@@ -160,16 +160,19 @@ static void encodeVideo(const wchar_t* path,int w,int h,int fps,int frames)
     }
     MF_OK(writer->Finalize());
 }
+int readReference(const wchar_t* path);
 int wmain(int argc,wchar_t** argv)
 {
     const bool mp3=argc==7&&std::wcscmp(argv[1],L"--mp3")==0;
-    if(!mp3&&argc!=6)return 2;
+    const bool read=argc==3&&std::wcscmp(argv[1],L"--read-reference")==0;
+    if(!read&&!mp3&&argc!=6)return 2;
     _setmode(_fileno(stdin),_O_BINARY);
     if(FAILED(CoInitializeEx(nullptr,COINIT_MULTITHREADED)))return 3;
     if(FAILED(MFStartup(MF_VERSION))){CoUninitialize();return 4;}
     int result=0;
     try {
-        if(mp3){
+        if(read)result=readReference(argv[2]);
+        else if(mp3){
             int rate=_wtoi(argv[3]),channels=_wtoi(argv[4]),kbps=_wtoi(argv[5]);
             i64 samples=_wtoi64(argv[6]);
             if((rate!=44100&&rate!=48000)||(channels!=1&&channels!=2)||

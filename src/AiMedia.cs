@@ -60,9 +60,12 @@ internal sealed partial class AiChat
         foreach(var f in files){
             token.ThrowIfCancellationRequested();
             if(ViaGemini(f))continue;
-            if(ids.TryGetValue(f,out var id)){
+            if(f.Kind=="video"){
+                parts.Add(new VideoPart(f,ids.GetValueOrDefault(f)));
+                parts.Add(new{type=textType,text="Video attachment: "+f.Name});
+            }else if(ids.TryGetValue(f,out var id)){
                 parts.Add(new{type=textType,text="Attachment: "+f.Name});
-                parts.Add(f.Kind=="video"?new{type="input_video_reference",execution="server",file_id=id}:new{type="input_audio",file_id=id});
+                parts.Add(new{type="input_audio",file_id=id});
             }else if(f.Text!=null)parts.Add(new{type=textType,text=FileText(f)});
             else if(DirectOpenAi(f)){
                 parts.Add(new{type="input_audio",audio_url=$"data:{f.Mime};base64,"+Convert.ToBase64String(f.Bytes)});
@@ -79,7 +82,7 @@ internal sealed partial class AiChat
         parts.Add(new{type=textType,text=prompt});
         return parts.ToArray();
     }
-    async Task<object> Prepare(string prompt,AiAttachment[] files,string[] links,bool native,CancellationToken token)
+    async Task<object> Prepare(string prompt,AiAttachment[] files,string[] links,bool native,bool localVideo,CancellationToken token)
     {
         if(files.Length==0&&links.Length==0)return prompt;
         if(files.Sum(f=>f.Bytes.LongLength)>AiAttachment.MaxBytes)throw new AiApiException("添付の合計は 50 MB までです。");
@@ -105,6 +108,7 @@ internal sealed partial class AiChat
         }
         var ids=new Dictionary<AiAttachment,string>(ReferenceEqualityComparer.Instance);
         foreach(var file in files.Where(OpenAiUpload)){
+            if(localVideo&&file.Kind=="video")continue;
             token.ThrowIfCancellationRequested();access.Check();
             openAiFiles??=new(client,endpoint);
             owner.AiTool.Progress(++requests,"OpenAI 添付");

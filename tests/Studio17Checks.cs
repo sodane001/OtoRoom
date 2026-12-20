@@ -31,6 +31,7 @@ static partial class Studio17Checks
         if(Part("regressions"))await RegressionChecks(s,View);
         if(Part("ai"))await AiTests(s,View);
         if(Part("attachments"))await AttachmentTests(s,View);
+        if(Part("mp4api"))await VideoApiTests(s,View);
         await Task.Yield();
         View();
     }

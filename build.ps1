@@ -4,6 +4,14 @@ Set-Location -LiteralPath $PSScriptRoot
 function Confirm-BuildStep {
     if ($LASTEXITCODE -ne 0) { throw "コマンドが終了コード $LASTEXITCODE を返しました。" }
 }
+function Confirm-OtoRoomPublicInputs([System.IO.FileInfo[]]$items) {
+    foreach ($item in $items) {
+        if ($item.Name -match '^(\.env($|\.)|.*\.(key|dpapi|pem|pfx|p12|user|local\.json)$|(auth|credentials|projects|workspace|secrets(\..*)?)\.json$)' -or
+            $item.FullName -match '[\\/](Credentials|Profile)[\\/]') {
+            throw '設定や認証用のファイルが見つかったため、パッケージの作成を中止しました。'
+        }
+    }
+}
 foreach ($script in Get-ChildItem -LiteralPath 'tests','native','installer' -File -Filter '*.ps1') {
     $errors = $null
     [void][System.Management.Automation.Language.Parser]::ParseFile($script.FullName,[ref]$null,[ref]$errors)
@@ -47,6 +55,7 @@ foreach ($file in $pluginFiles) {
 Copy-Item -LiteralPath $documents -Destination build/OtoRoom/
 Copy-Item -LiteralPath 'installer/ReleaseNotes.md' -Destination 'build/OtoRoom/リリースノート.md'
 & "$PSScriptRoot/installer/WriteGuide.ps1"
+Confirm-OtoRoomPublicInputs (Get-ChildItem -LiteralPath 'build/OtoRoom' -File -Force -Recurse)
 & $Compiler /Q installer\OtoRoom.iss
 Confirm-BuildStep
 $version = (Get-Item build/OtoRoom/OtoRoom.exe).VersionInfo.ProductVersion
@@ -84,6 +93,7 @@ $source = "OtoRoom-$version-Source.zip"
 $inputs = @(Get-Item -LiteralPath (@('.gitignore','.gitattributes','build.ps1','scripts/MakePluginSchema.py','scripts/MakePluginGuide.py') + $documents + $pluginFiles) -Force)
 $inputs += @(Get-ChildItem -LiteralPath 'assets','installer','native','src','tests','tests/fixtures' -File)
 $inputs += @(Get-ChildItem -LiteralPath vendor/pluginterfaces,vendor/World -Recurse -File)
+Confirm-OtoRoomPublicInputs $inputs
 New-OtoRoomArchive $source $inputs
 $notes = "OtoRoom-$version-リリースノート.md"
 $guide = "OtoRoom-$version-図解ガイド.html"

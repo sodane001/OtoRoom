@@ -2,7 +2,26 @@
 **/obj/
 build/
 checks/
-tmp/pdfs/
+tmp/
+node_modules/
 dist/
 .vs/
 *.user
+
+# Local profiles and credentials, including encrypted data
+Credentials/
+Profile/
+*.dpapi
+*.key
+*.pfx
+*.p12
+*.pem
+.env
+.env.*
+secrets.json
+secrets.*.json
+credentials.json
+auth.json
+*.local.json
+workspace.json
+projects.json

@@ -56,6 +56,14 @@ internal sealed partial class TourSketch
     }
     void AiChart(DrawingContext d)
     {
+        if(kind=="mp4api"){
+            d.Txt("OpenAI    /    GPT-6.3 Astra",15,18,12,Muted,true);
+            d.Rect(Grey,14,35,w-28,33);
+            d.Txt("演奏.mp4　　 曲のテンポと楽器を教えて",23,51,12.5,Ink,true);
+            d.Rect("#264A46",14,78,w-28,39);
+            d.Txt(option==1?"✓ MP4 互換モード　 音声 ＋ 静止画":"□ MP4 互換モード　 動画を直接送信",23,98,12,Accent,true);
+            return;
+        }
         bool key=option==0,video=option==2;
         d.Txt(key?"API　 /　接続先ごとに保管":video?"公開動画　 /　Google Gemini":"＋ 添付　 /　今回の指示のみ",15,18,12,Muted,true);
         d.Rect(Grey,14,35,w-28,33);

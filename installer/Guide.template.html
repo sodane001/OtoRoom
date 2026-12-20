@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>OtoRoom 0.0.19 ｜ 図解ガイド</title>
+<title>OtoRoom 0.0.20 ｜ 図解ガイド</title>
 <style>
 * { box-sizing:border-box }
 :root { font-family: "Yu Gothic UI","Hiragino Kaku Gothic ProN",Meiryo,sans-serif; color-scheme:dark; --ink:#f1f5f5; --muted:#acb5bf; --soft:#c7cfd6; --dark:#141618; --panel:#1c1f22; --boundary:#363b40; --accent:#6ae6d3; --light:#93c3ff; --hot:#ffcc80; --side:237px; --top:59px; scroll-padding-top:calc(var(--top) + 25px) }
@@ -81,7 +81,7 @@ dialog button { color:var(--accent); background:#243737; padding:2px 13px; margi
 @media print { :root{color-scheme:light; --ink:black; --muted:#444; --soft:#222; --accent:#14675c; --dark:white; --panel:white; --hot:#905900; --boundary:#aaa} header{position:static} aside,header a,figcaption,.lead,.keys,footer,.rect.on,dialog{display:none} header .mark,kbd{background:white} main{margin:0;padding:0} .steps{grid-template-columns:1fr;background:white} .steps button{display:block;padding:6px 12px;color:black} .steps button strong{display:inline;margin-right:8px} section{break-after:page;break-inside:avoid; padding:12px 0; border:0} section:last-of-type{break-after:auto} .photo img{max-height:49vh;object-fit:contain} }
 </style></head>
 <body id="home">
-<header><img src="{{Logo}}" width="32" height="32" alt=""><strong>OtoRoom</strong><span class="mark">0.0.19</span><b>図解ガイド</b><a href="#home">目次へ ↑</a></header>
+<header><img src="{{Logo}}" width="32" height="32" alt=""><strong>OtoRoom</strong><span class="mark">0.0.20</span><b>図解ガイド</b><a href="#home">目次へ ↑</a></header>
 <aside><input type="search" id="find" aria-label="目次を検索" placeholder="機能や操作から探す"><div id="none" role="status" hidden>該当する項目がありません</div>
 <nav aria-label="図解ガイドの目次"><h3>最初の操作</h3><a href="#NewInstruments"><b>01</b>基本操作</a>
 <h3>作曲とアレンジ</h3><a href="#Tempo"><b>02</b>テンポマップ</a>
@@ -400,7 +400,7 @@ dialog button { color:var(--accent); background:#243737; padding:2px 13px; margi
 <span aria-hidden="true" class="rect"></span></button></div><figcaption><span>下の手順を選ぶと、画面内の操作位置が光ります。</span><span>画像を押して拡大　↗</span></figcaption></figure>
 <div class="steps"><button type="button" aria-pressed="false" data-area="1,57,31,13"><strong><span>01</span>曲と権限を確認する</strong>曲名を確認して「全操作」か「読み取り専用」を選びます。「プロジェクト直下」では曲の上書きも許可します。自分で添付したファイルはどちらの権限でも送信されます。</button>
 <button type="button" aria-pressed="false" data-area="1,70,31,24"><strong><span>02</span>接続方法を選ぶ</strong>API は接続先を確認し、キーを入力して接続します。初期設定では Windows のユーザーごとに暗号化して保存します。次回は空欄で接続できます。MCP は外部 AI にこの曲の設定を登録します。</button>
-<button type="button" aria-pressed="false" data-area="32,61,40,35"><strong><span>03</span>資料を添えて依頼する</strong>「＋ 添付」で歌詞や MIDI を選び、指示を入力して Ctrl + Enter で送信します。公開 YouTube リンクは Gemini で動画として読めます。他の AI では「Gemini を設定」で併用します。</button></div>
+<button type="button" aria-pressed="false" data-area="32,61,40,35"><strong><span>03</span>資料を添えて依頼する</strong>「＋ 添付」で歌詞や MIDI を選び、指示を入力して Ctrl + Enter で送信します。公開 YouTube リンクは Gemini で動画として読めます。Astra で MP4 を選ぶと「MP4 互換モード」も使えます。</button></div>
 <p class="tip"><b>TIP</b>指示や添付、必要な曲の情報を送信します。操作回数に上限はなく、通信ごとに料金がかかる場合があります。「中止」で処理を止められます。保存したキーは「停止して切断」のあと、対象の接続先で「保存分を削除」を押します。</p>
 </section>
 <section id="PluginManager">
@@ -425,7 +425,7 @@ dialog button { color:var(--accent); background:#243737; padding:2px 13px; margi
 <button type="button" aria-pressed="false" data-area="36,10,10,6"><strong><span>03</span>元の場所に戻す</strong>「ごみ箱」から曲を選んで復元します。同じ名前の曲やフォルダーがある場合は、先にそちらの名前を変更してください。</button></div>
 <p class="tip"><b>TIP</b>「一覧から外す」は元の場所にファイルを残します。OtoRoom のごみ箱は元と同じドライブにあり、データは自動では消えません。</p>
 </section>
-<footer><span>OtoRoom 0.0.19　・　初期キーで説明しています。現在の割り当ては F1 で確認できます。</span><a href="#home">目次へ ↑</a></footer>
+<footer><span>OtoRoom 0.0.20　・　初期キーで説明しています。現在の割り当ては F1 で確認できます。</span><a href="#home">目次へ ↑</a></footer>
 </article></main>
 <dialog aria-labelledby="zoom-name"><div><strong id="zoom-name"></strong><button autofocus>閉じる　Esc</button></div><div class="imagebox"><img alt="" title="クリックで元の大きさと全体表示を切り替えます"></div></dialog>
 <script>

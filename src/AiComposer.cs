@@ -8,6 +8,7 @@ internal sealed partial class AiPanel
     readonly List<AiAttachment> files=[];
     readonly StackPanel fileRows=new();
     readonly CheckBox asVideo=Choice("YouTube を動画で送る"),remember=Choice("キーを暗号化して保存");
+    readonly CheckBox compatible=Choice("MP4 互換モード（音声＋静止画）");
     readonly TextBlock route=Label("",11,Muted);
     Button attach=null!,mediaSettings=null!;
     ScrollViewer fileList=null!;
@@ -53,6 +54,10 @@ internal sealed partial class AiPanel
         var area=composer.Put(new StackPanel(),Dock.Top);
         fileList=area.Put(new ScrollViewer{Content=fileRows,MaxHeight=84,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Visibility=Visibility.Collapsed});
+        compatible.IsChecked=false;
+        compatible.ToolTip="オンなら MP4 本体をアップロードせず、20 分以内の動画から音声と時刻付きの静止画を取り出します。";
+        compatible.Click+=(_,_)=>UpdateSend();
+        area.Put(compatible);
         var row=area.Put(new DockPanel());
         mediaSettings=row.Put(Btn("動画用の設定",ConfigureMedia,"Google Gemini を動画・音声の解析に使用",100,24,Edge),Dock.Right);
         row.Put(asVideo);asVideo.Click+=(_,_)=>UpdateSend();
@@ -77,6 +82,11 @@ internal sealed partial class AiPanel
     void UpdateAttachments(bool busy)
     {
         attach.IsEnabled=studio.Chat!=null&&!busy;
+        bool movies=files.Any(f=>f.Kind=="video"&&studio.Chat?.DirectOpenAi(f)==true);
+        compatible.Visibility=movies?Visibility.Visible:Visibility.Collapsed;
+        compatible.IsEnabled=!busy;
+        if(!movies)compatible.IsChecked=false;
+        bool convert=movies&&compatible.IsChecked==true;
         asVideo.Visibility=videoLinks.Length>0?Visibility.Visible:Visibility.Collapsed;
         asVideo.IsEnabled=fileList.IsEnabled=!busy;
         asVideo.Content=$"動画として送信（{videoLinks.Length}）";
@@ -93,8 +103,9 @@ internal sealed partial class AiPanel
             videoLinks.Length>0?"リンクを文字列として送ります。":
             files.Count>0?$"添付 {files.Count} 件　{files.Sum(f=>f.Size)/1e6:0.##} MB　今回の指示のみ":"";
         if(reading==null&&files.Count>0&&(relay||videoLinks.Length>0))route.Text=$"添付 {files.Count} 件　"+route.Text;
+        if(movies)route.Text+=convert?"　MP4 本体は送りません。20 分まで。":"　動画入力を拒否された場合は互換モードで一度再送します。";
         if(studio.Chat is {} current){
-            bool google=current.UsesUploads(files),openAi=files.Any(current.OpenAiUpload);
+            bool google=current.UsesUploads(files),openAi=files.Any(f=>(!convert||f.Kind!="video")&&current.OpenAiUpload(f));
             if(google||openAi){
                 string where=google&&openAi?"Google（48 時間）と OpenAI（1 時間）":google?"Google（48 時間）":"OpenAI（1 時間）";
                 route.Text+=$"　{where}に一時保存し、処理後に削除を要求します。";

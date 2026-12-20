@@ -16,6 +16,7 @@ internal sealed record AiAttachment(string Name,string Kind,string Mime,byte[] B
     // Large media stay on disk, held read-only until sent or detached. The
     // path is never passed to a model. Retry starts with the same bytes.
     FileStream? source;
+    internal string? LocalVideo=>Mime=="video/mp4"?source?.Name:null;
     internal long Size=>source?.Length??Bytes.LongLength;
     public void Dispose()=>source?.Dispose();
     internal bool Same(AiAttachment other)=>Name==other.Name&&(source!=null?

@@ -184,6 +184,7 @@ static partial class Studio17Checks
     {
         const string Base="https://api.openai.com/v1/files";
         internal bool Mismatch,Reject,Hold;
+        internal Func<int,HttpResponseMessage> Answer;
         internal readonly List<string> Uploaded=[],Removed=[];
         internal readonly List<JsonObject> Requests=[];
         internal readonly TaskCompletionSource Ready=new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -217,6 +218,7 @@ static partial class Studio17Checks
             Requests.Add(body);Ready.TrySetResult();
             if(Hold)await Task.Delay(Timeout.Infinite,token);
             if(Reject)return new(HttpStatusCode.BadRequest);
+            if(Answer!=null)return Answer(Requests.Count);
             if(Requests.Count==1)return Json(new{output=new object[]{
                 new{type="video_read_call",call_id="read1"},new{type="video_read_call_output",call_id="read1"},
                 Tool("state","state1",new{})}});
@@ -237,7 +239,7 @@ static partial class Studio17Checks
             await s.Chat.Send("資料を確認",[sound,video,big]);
             var shape=server.Requests.First();var sent=shape["input"][0]["content"].AsArray();
             Check(sent[0]["audio_url"].ToString()=="data:audio/wav;base64,"+Convert.ToBase64String(sound.Bytes)&&
-                sent[2]["type"].ToString()=="input_video_reference"&&sent[2]["file_id"].ToString()=="file-test-0"&&
+                sent[1]["type"].ToString()=="input_video_reference"&&sent[1]["file_id"].ToString()=="file-test-0"&&
                 sent[4]["type"].ToString()=="input_audio"&&sent[4]["file_id"].ToString()=="file-test-1"&&
                 shape["tools"].AsArray().Single(t=>t["type"].ToString()=="video_read")["execution"].ToString()=="server"&&
                 server.Requests.Last()["input"][2]["type"].ToString()=="video_read_call_output"&&

@@ -246,7 +246,7 @@ internal sealed partial class AiPanel:DockPanel
             if(sendVideos&&videoLinks.Length>0)summary+=(summary==""?"":"、")+"YouTube 動画 "+videoLinks.Length+" 件";
             Log("あなた　"+(input.Length>4000?input[..4000]+$"…（全 {input.Length:N0} 文字）":input)+
                 (summary==""?"":"\n添付　"+summary));
-            var task=session.Send(input,selected,sendVideos);Sync();
+            var task=session.Send(input,selected,sendVideos,compatible.IsChecked==true);Sync();
             string result=await task;
             if(studio.Chat==session){
                 ClearFiles();prompt.Clear();asVideo.IsChecked=true;Log("AI　"+result);
