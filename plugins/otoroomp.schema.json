@@ -1,0 +1,3990 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OtoRoom .otoroomp v1",
+  "description": "参照先、ID の重複やノブの接続も OtoRoom の --check-plugin で確認してください。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "formatVersion",
+    "id",
+    "name",
+    "version"
+  ],
+  "properties": {
+    "formatVersion": {
+      "const": 1
+    },
+    "id": {
+      "$ref": "#/$defs/id"
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069])(?=.*\\S).+$",
+      "maxLength": 48
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}$"
+    },
+    "author": {
+      "type": "string",
+      "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069])(?=.*\\S).+$|^$",
+      "maxLength": 64
+    },
+    "description": {
+      "type": "string",
+      "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069])(?=.*\\S).+$|^$",
+      "maxLength": 240
+    },
+    "windows": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/window"
+      }
+    },
+    "instruments": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 32,
+      "items": {
+        "$ref": "#/$defs/instrument"
+      }
+    },
+    "effects": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 32,
+      "items": {
+        "$ref": "#/$defs/effect"
+      }
+    }
+  },
+  "anyOf": [
+    {
+      "required": [
+        "windows"
+      ],
+      "properties": {
+        "windows": {
+          "minItems": 1
+        }
+      }
+    },
+    {
+      "required": [
+        "instruments"
+      ],
+      "properties": {
+        "instruments": {
+          "minItems": 1
+        }
+      }
+    },
+    {
+      "required": [
+        "effects"
+      ],
+      "properties": {
+        "effects": {
+          "minItems": 1
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "id": {
+      "type": "string",
+      "maxLength": 48,
+      "pattern": "^(?!.*\\.\\.)[a-z](?:[a-z0-9.-]*[a-z0-9])?$"
+    },
+    "baseSound": {
+      "type": "integer",
+      "enum": [
+        6,
+        44,
+        45,
+        46,
+        47,
+        48,
+        76,
+        87,
+        88,
+        89,
+        148,
+        149,
+        150,
+        151,
+        152,
+        153,
+        154,
+        155,
+        164,
+        194,
+        195,
+        200,
+        201,
+        202,
+        203,
+        204,
+        205,
+        206,
+        207,
+        208,
+        209,
+        210,
+        211,
+        212,
+        213,
+        214,
+        215,
+        216,
+        217,
+        218,
+        219,
+        220,
+        221,
+        222,
+        223,
+        224,
+        225,
+        226,
+        227,
+        228,
+        229,
+        230,
+        231,
+        232,
+        233,
+        234,
+        235,
+        236,
+        237,
+        238,
+        239,
+        240,
+        241,
+        242,
+        243,
+        244,
+        245,
+        246,
+        247,
+        248,
+        249,
+        250,
+        251,
+        252,
+        253,
+        254,
+        255
+      ],
+      "default": 200
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "abyss",
+        "air",
+        "airpan",
+        "ambience",
+        "amp",
+        "ascend",
+        "attack",
+        "autofilter",
+        "azimuth",
+        "balance",
+        "band",
+        "baritone",
+        "bass",
+        "basscolour",
+        "bassenh",
+        "basstube",
+        "basswidth",
+        "bbd",
+        "bellequal",
+        "bellnarrow",
+        "biasdrive",
+        "bloomverb",
+        "bp4",
+        "breathdouble",
+        "cab412",
+        "canyon",
+        "cathedral",
+        "center",
+        "chimepair",
+        "chorus",
+        "clarity",
+        "clip",
+        "clockpan",
+        "cloud",
+        "comb",
+        "comp",
+        "conespeaker",
+        "crosschoir",
+        "crossfeed",
+        "crush",
+        "deess",
+        "delay",
+        "depop",
+        "depthpan",
+        "descend",
+        "dimension",
+        "diode",
+        "dist",
+        "dj",
+        "doubler",
+        "driftpan",
+        "drive",
+        "dualdiff",
+        "dualroom",
+        "dualscrub",
+        "dualtime",
+        "dubdelay",
+        "duckecho",
+        "duckverb",
+        "dynbass",
+        "early",
+        "earroom",
+        "echoorbit",
+        "ensemble",
+        "excite",
+        "expand",
+        "fetlimit",
+        "fifthoct",
+        "flange",
+        "flutterensemble",
+        "fold",
+        "formant",
+        "freqshift",
+        "fuzz",
+        "gain",
+        "gallery",
+        "gate",
+        "gated",
+        "glitchstep",
+        "glue",
+        "golden",
+        "graincloud",
+        "gritgate",
+        "haas",
+        "halfspeed",
+        "hall",
+        "harmony",
+        "harmtrem",
+        "high",
+        "highshelf",
+        "hissgate",
+        "hornspeaker",
+        "hp24",
+        "hp48",
+        "humfilter",
+        "jet",
+        "jetzero",
+        "kicktone",
+        "leadfocus",
+        "leveler",
+        "limit",
+        "lofi",
+        "low",
+        "lowfocus",
+        "lowguard",
+        "lowshelf",
+        "lp24",
+        "lp48",
+        "magnetic",
+        "majortriad",
+        "matrixrot",
+        "maximize",
+        "microshift",
+        "midfocus",
+        "minortriad",
+        "monobass",
+        "mulaw",
+        "multi",
+        "multiband",
+        "notch",
+        "nycomp",
+        "oct",
+        "octstack",
+        "openfifth",
+        "optical",
+        "orbitamp",
+        "pan",
+        "peak",
+        "phaser",
+        "phasewide",
+        "phone",
+        "ping",
+        "pingcut",
+        "pitch",
+        "pitchfall",
+        "plate",
+        "pocketdeck",
+        "presenceair",
+        "proxmic",
+        "pulsar",
+        "pulsechop",
+        "pump",
+        "punchcomp",
+        "radialecho",
+        "radio",
+        "rectifier",
+        "repeatroll",
+        "resonator",
+        "reverse",
+        "reversegrain",
+        "rhythm",
+        "ribbonmic",
+        "ring",
+        "room",
+        "rotary",
+        "rushroll",
+        "sampler",
+        "scratch",
+        "seasick",
+        "shadow",
+        "shimmer",
+        "shufflecut",
+        "sideair",
+        "sidefocus",
+        "sideguard",
+        "sideharmony",
+        "sinefold",
+        "skiptape",
+        "slap",
+        "slew",
+        "smile",
+        "snapdrum",
+        "softgate",
+        "sonarpulse",
+        "sparkvoice",
+        "spinphase",
+        "splitpan",
+        "spring",
+        "stepwah",
+        "stereoize",
+        "stutter",
+        "suboct",
+        "sustain",
+        "susvoices",
+        "swap",
+        "swell",
+        "swellroom",
+        "swingtrem",
+        "tailkeeper",
+        "tame",
+        "tape",
+        "tapeecho",
+        "tapeheads",
+        "tapesat",
+        "tapestop",
+        "tapfilter",
+        "thirdorder",
+        "tile",
+        "tilt",
+        "transientwidth",
+        "transistor",
+        "treble",
+        "trem",
+        "trichorus",
+        "trill",
+        "triotap",
+        "tube",
+        "twinchoir",
+        "twincut",
+        "twinphase",
+        "twovoice",
+        "upperglass",
+        "upward",
+        "vibrato",
+        "vintagevibe",
+        "vinyl",
+        "vocalbody",
+        "vocalsteady",
+        "vowel",
+        "vslap",
+        "wah",
+        "wandering",
+        "width",
+        "windoweq"
+      ]
+    },
+    "window": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "controls"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069])(?=.*\\S).+$",
+          "maxLength": 40
+        },
+        "tags": {
+          "type": "string",
+          "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069])(?=.*\\S).+$|^$",
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069])(?=.*\\S).+$|^$",
+          "maxLength": 180
+        },
+        "controls": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/control"
+          }
+        }
+      }
+    },
+    "control": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "label"
+          ],
+          "properties": {
+            "type": {
+              "const": "heading"
+            },
+            "label": {
+              "type": "string",
+              "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069])(?=.*\\S).+$",
+              "maxLength": 48
+            },
+            "target": {
+              "const": ""
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "label"
+          ],
+          "properties": {
+            "type": {
+              "const": "text"
+            },
+            "label": {
+              "type": "string",
+              "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069])(?=.*\\S).+$",
+              "maxLength": 240
+            },
+            "target": {
+              "const": ""
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "enum": [
+                "status",
+                "meter"
+              ]
+            },
+            "label": {
+              "const": ""
+            },
+            "target": {
+              "const": ""
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "target"
+          ],
+          "properties": {
+            "type": {
+              "enum": [
+                "instrument",
+                "newInstrument",
+                "preview",
+                "effect"
+              ]
+            },
+            "target": {
+              "$ref": "#/$defs/id"
+            },
+            "label": {
+              "type": "string",
+              "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069])(?=.*\\S).+$|^$",
+              "maxLength": 48
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "target"
+          ],
+          "properties": {
+            "type": {
+              "const": "command"
+            },
+            "target": {
+              "enum": [
+                "playPause",
+                "stop"
+              ]
+            },
+            "label": {
+              "type": "string",
+              "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069])(?=.*\\S).+$|^$",
+              "maxLength": 48
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "target"
+          ],
+          "properties": {
+            "type": {
+              "const": "tool"
+            },
+            "target": {
+              "enum": [
+                "roll",
+                "arrange",
+                "mix",
+                "sounds",
+                "fx",
+                "fxpanel",
+                "track",
+                "synth",
+                "utau",
+                "tune",
+                "master",
+                "beat",
+                "tempo",
+                "score"
+              ]
+            },
+            "label": {
+              "type": "string",
+              "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069])(?=.*\\S).+$|^$",
+              "maxLength": 48
+            }
+          }
+        }
+      ]
+    },
+    "instrument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "tone"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069])(?=.*\\S).+$",
+          "maxLength": 40
+        },
+        "tags": {
+          "type": "string",
+          "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069])(?=.*\\S).+$|^$",
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069])(?=.*\\S).+$|^$",
+          "maxLength": 180
+        },
+        "baseSound": {
+          "$ref": "#/$defs/baseSound"
+        },
+        "tone": {
+          "$ref": "#/$defs/tone"
+        }
+      }
+    },
+    "tone": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "harmonics": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "prefixItems": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          ],
+          "items": {
+            "type": "integer",
+            "minimum": -100,
+            "maximum": 100
+          }
+        },
+        "wave": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 19,
+          "default": 3
+        },
+        "blend": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "default": 0
+        },
+        "spread": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 48,
+          "default": 8
+        },
+        "octave": {
+          "type": "integer",
+          "minimum": -2,
+          "maximum": 2,
+          "default": 0
+        },
+        "fine": {
+          "type": "integer",
+          "minimum": -100,
+          "maximum": 100,
+          "default": 0
+        },
+        "filter": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4,
+          "default": 0
+        },
+        "cutoff": {
+          "type": "integer",
+          "minimum": 30,
+          "maximum": 19000,
+          "default": 3800
+        },
+        "resonance": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "default": 12
+        },
+        "rate": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 180,
+          "default": 8
+        },
+        "depth": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "default": 0
+        },
+        "drive": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "default": 0
+        },
+        "volume": {
+          "type": "integer",
+          "minimum": -24,
+          "maximum": 12,
+          "default": 0
+        },
+        "attack": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4000
+        },
+        "decay": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6000
+        },
+        "sustain": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "release": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 4000
+        }
+      },
+      "if": {
+        "required": [
+          "harmonics"
+        ]
+      },
+      "then": {
+        "required": [
+          "blend"
+        ],
+        "properties": {
+          "blend": {
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "effect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "stages",
+        "knobs"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069])(?=.*\\S).+$",
+          "maxLength": 40
+        },
+        "tags": {
+          "type": "string",
+          "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069])(?=.*\\S).+$|^$",
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069])(?=.*\\S).+$|^$",
+          "maxLength": 180
+        },
+        "mix": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "default": 100
+        },
+        "stages": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 6,
+          "items": {
+            "$ref": "#/$defs/stage"
+          }
+        },
+        "knobs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/knob"
+          }
+        }
+      }
+    },
+    "stage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/kind"
+        },
+        "a": {
+          "type": "integer"
+        },
+        "b": {
+          "type": "integer"
+        },
+        "mix": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "abyss",
+                  "triotap"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 32,
+                "maximum": 800
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 82
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "air"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 12
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "airpan"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 1200,
+                "maximum": 11500
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "ambience",
+                  "amp",
+                  "biasdrive",
+                  "cab412",
+                  "cathedral",
+                  "dimension",
+                  "diode",
+                  "dist",
+                  "drive",
+                  "dualdiff",
+                  "dualroom",
+                  "duckverb",
+                  "early",
+                  "earroom",
+                  "fold",
+                  "fuzz",
+                  "gated",
+                  "hall",
+                  "kicktone",
+                  "lofi",
+                  "magnetic",
+                  "oct",
+                  "octstack",
+                  "phone",
+                  "plate",
+                  "pocketdeck",
+                  "rectifier",
+                  "room",
+                  "shimmer",
+                  "sinefold",
+                  "slew",
+                  "snapdrum",
+                  "spring",
+                  "tapesat",
+                  "thirdorder",
+                  "transistor",
+                  "tube",
+                  "vinyl"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "ascend",
+                  "descend"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 35,
+                "maximum": 1000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 12
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "attack"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": -100,
+                "maximum": 100
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 10,
+                "maximum": 280
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "autofilter",
+                  "bbd",
+                  "chorus",
+                  "driftpan",
+                  "ensemble",
+                  "flange",
+                  "jet",
+                  "pan",
+                  "phaser",
+                  "pump",
+                  "rotary",
+                  "seasick",
+                  "spinphase",
+                  "stepwah",
+                  "tape",
+                  "trem",
+                  "vibrato",
+                  "vowel"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 160
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "azimuth"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": -250,
+                "maximum": 250
+              },
+              "b": {
+                "type": "integer",
+                "minimum": -12,
+                "maximum": 12
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "balance"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": -100,
+                "maximum": 100
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 200
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "band"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 35,
+                "maximum": 18000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 3,
+                "maximum": 60
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "baritone"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 12
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "bass"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 40,
+                "maximum": 500
+              },
+              "b": {
+                "type": "integer",
+                "minimum": -18,
+                "maximum": 18
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "basscolour"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 49,
+                "maximum": 330
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "bassenh"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 50,
+                "maximum": 250
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "basstube"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 70,
+                "maximum": 1000
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "basswidth"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 40,
+                "maximum": 2100
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 180
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "bellequal",
+                  "bellnarrow",
+                  "midfocus",
+                  "sidefocus"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 35,
+                "maximum": 16000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": -15,
+                "maximum": 15
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "bloomverb",
+                  "canyon",
+                  "echoorbit",
+                  "gallery",
+                  "golden",
+                  "shadow",
+                  "tapeheads",
+                  "tapfilter",
+                  "tile"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 25,
+                "maximum": 950
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 88
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "bp4"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 35,
+                "maximum": 16000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 4,
+                "maximum": 70
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "breathdouble"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 60
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "center",
+                  "width"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 200
+              },
+              "b": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "chimepair",
+                  "fifthoct",
+                  "harmony",
+                  "majortriad",
+                  "minortriad",
+                  "openfifth",
+                  "susvoices",
+                  "upperglass"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": -12,
+                "maximum": 12
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "clarity"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 950,
+                "maximum": 7000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 12
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "clip"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 30
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "clockpan",
+                  "harmtrem",
+                  "jetzero",
+                  "pulsar",
+                  "trichorus",
+                  "twinphase",
+                  "vintagevibe",
+                  "wandering"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 180
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "cloud",
+                  "dualtime"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 35,
+                "maximum": 1000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 85
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "comb"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 40,
+                "maximum": 4000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": -95,
+                "maximum": 95
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "comp"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": -50,
+                "maximum": 0
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 20
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "conespeaker"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 170,
+                "maximum": 1750
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "crosschoir",
+                  "flutterensemble",
+                  "orbitamp",
+                  "swingtrem"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 145
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "crossfeed"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 300,
+                "maximum": 4800
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "crush"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 16
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 64
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "deess"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 2000,
+                "maximum": 12000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": -60,
+                "maximum": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "delay"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 25,
+                "maximum": 1000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 88
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "depop"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 65,
+                "maximum": 360
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "depthpan"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": -100,
+                "maximum": 100
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dj"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": -100,
+                "maximum": 100
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 40
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "doubler"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 50
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 5,
+                "maximum": 40
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dualscrub",
+                  "radialecho",
+                  "rushroll",
+                  "skiptape"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 32,
+                "maximum": 800
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dubdelay"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 60,
+                "maximum": 1000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 110
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "duckecho"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 35,
+                "maximum": 1000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "dynbass"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 60,
+                "maximum": 420
+              },
+              "b": {
+                "type": "integer",
+                "minimum": -44,
+                "maximum": -6
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "excite"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 350,
+                "maximum": 12000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "expand"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": -70,
+                "maximum": 0
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 8
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "fetlimit",
+                  "lowguard",
+                  "optical",
+                  "sideguard"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": -60,
+                "maximum": -1
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 10,
+                "maximum": 1200
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "formant"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 400
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "freqshift"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": -1000,
+                "maximum": 1000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "gain"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": -18,
+                "maximum": 18
+              },
+              "b": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "gate"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": -70,
+                "maximum": -4
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 8,
+                "maximum": 500
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "glitchstep",
+                  "graincloud",
+                  "halfspeed",
+                  "pingcut",
+                  "reversegrain",
+                  "scratch",
+                  "shufflecut",
+                  "tapestop"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 32,
+                "maximum": 1000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "glue"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": -40,
+                "maximum": 0
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 15,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "gritgate"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "b": {
+                "type": "integer",
+                "minimum": -64,
+                "maximum": -9
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "haas"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": -400,
+                "maximum": 400
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "high",
+                  "low"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 35,
+                "maximum": 18000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 5,
+                "maximum": 60
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "highshelf"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 1000,
+                "maximum": 16000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": -18,
+                "maximum": 18
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "hissgate",
+                  "nycomp"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": -60,
+                "maximum": -1
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "hornspeaker"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 540,
+                "maximum": 2800
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "hp24"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 28,
+                "maximum": 12000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 5,
+                "maximum": 36
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "hp48",
+                  "lp48"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 35,
+                "maximum": 16000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "humfilter"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 40,
+                "maximum": 120
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 3,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "leadfocus"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 180,
+                "maximum": 1600
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "leveler"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": -30,
+                "maximum": -6
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "limit"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": -36,
+                "maximum": 0
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 10,
+                "maximum": 600
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "lowfocus"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 40,
+                "maximum": 480
+              },
+              "b": {
+                "type": "integer",
+                "minimum": -15,
+                "maximum": 15
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "lowshelf"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 30,
+                "maximum": 1000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": -18,
+                "maximum": 18
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "lp24"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 35,
+                "maximum": 18000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 40
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "matrixrot"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": -90,
+                "maximum": 90
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 180
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "maximize"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 24
+              },
+              "b": {
+                "type": "integer",
+                "minimum": -12,
+                "maximum": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "microshift"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 75
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 15,
+                "maximum": 120
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "monobass"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 40,
+                "maximum": 400
+              },
+              "b": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "mulaw"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 3,
+                "maximum": 12
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "multi"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 15,
+                "maximum": 340
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "multiband"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": -50,
+                "maximum": 0
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 20
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "notch"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 35,
+                "maximum": 18000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 3,
+                "maximum": 150
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "peak"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 35,
+                "maximum": 18000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": -18,
+                "maximum": 18
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "phasewide"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 110,
+                "maximum": 8200
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "ping"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 30,
+                "maximum": 900
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 88
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "pitch"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": -12,
+                "maximum": 12
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 20,
+                "maximum": 120
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "pitchfall"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 12
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 35,
+                "maximum": 850
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "presenceair"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 850,
+                "maximum": 7600
+              },
+              "b": {
+                "type": "integer",
+                "minimum": -15,
+                "maximum": 15
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "proxmic"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 72,
+                "maximum": 430
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "pulsechop"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 180
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 5,
+                "maximum": 95
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "punchcomp"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": -42,
+                "maximum": -3
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "radio"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 1200
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 1500,
+                "maximum": 8000
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "repeatroll"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 32,
+                "maximum": 1000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 16
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "resonator"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 40,
+                "maximum": 2000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "reverse"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 50,
+                "maximum": 500
+              },
+              "b": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "rhythm"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 160
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 5,
+                "maximum": 95
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "ribbonmic"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 900,
+                "maximum": 15500
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "ring"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 12,
+                "maximum": 2000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "sampler"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 800,
+                "maximum": 24000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "sideair"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 500,
+                "maximum": 14000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": -18,
+                "maximum": 15
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "sideharmony",
+                  "smile",
+                  "twovoice"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": -12,
+                "maximum": 12
+              },
+              "b": {
+                "type": "integer",
+                "minimum": -12,
+                "maximum": 12
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "slap"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 12,
+                "maximum": 170
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "softgate"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": -54,
+                "maximum": -6
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "sonarpulse"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 120,
+                "maximum": 2690
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 34,
+                "maximum": 880
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "sparkvoice"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": -12,
+                "maximum": 12
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 145
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "splitpan"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 80,
+                "maximum": 5000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": -100,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "stereoize"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 30
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "stutter"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 30,
+                "maximum": 500
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 8
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "suboct"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 4000
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "sustain"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": -18,
+                "maximum": 12
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 10,
+                "maximum": 380
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "swap"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "b": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "swell"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 20,
+                "maximum": 2000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "swellroom"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 65,
+                "maximum": 610
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "tailkeeper"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 45,
+                "maximum": 800
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "tame"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 750,
+                "maximum": 12500
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "tapeecho"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 40,
+                "maximum": 1000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 95
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "tilt"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 5000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": -12,
+                "maximum": 12
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "transientwidth"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 12,
+                "maximum": 480
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "treble"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 800,
+                "maximum": 16000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": -18,
+                "maximum": 18
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "trill"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 160
+              },
+              "b": {
+                "type": "integer",
+                "minimum": -12,
+                "maximum": 12
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "twinchoir"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 75
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "twincut"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 45,
+                "maximum": 9000
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 4,
+                "maximum": 70
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "upward"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": -54,
+                "maximum": -6
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 18
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "vocalbody"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 200
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "vocalsteady"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 18,
+                "maximum": 540
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "vslap"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 24,
+                "maximum": 190
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "wah"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 25,
+                "maximum": 600
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "windoweq"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "a": {
+                "type": "integer",
+                "minimum": 20,
+                "maximum": 1800
+              },
+              "b": {
+                "type": "integer",
+                "minimum": 1900,
+                "maximum": 20000
+              }
+            }
+          }
+        }
+      ]
+    },
+    "knob": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "initial",
+        "links"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^(?!.*[\\u0000-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069])(?=.*\\S).+$",
+          "maxLength": 16
+        },
+        "initial": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "links": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 18,
+          "items": {
+            "$ref": "#/$defs/link"
+          }
+        }
+      }
+    },
+    "link": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stage",
+        "param",
+        "from",
+        "to"
+      ],
+      "properties": {
+        "stage": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "param": {
+          "enum": [
+            "a",
+            "b",
+            "mix"
+          ]
+        },
+        "from": {
+          "type": "integer"
+        },
+        "to": {
+          "type": "integer"
+        }
+      }
+    }
+  }
+}

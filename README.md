@@ -1,5 +1,11 @@
 # OtoRoom（オトルーム） 0.0.17
 
+> **開発中の 0.0.18 向けプラグイン資料**
+>
+> [`.otoroomp` の作り方と仕様](plugins/README.md) ・ [開発ガイド PDF](output/pdf/OtoRoom-Plugin-Guide.pdf) ・ [作例 2 種と JSON Schema](plugins/)
+>
+> このブランチでは資料と作例を先行公開しています。以下の 0.0.17 では `.otoroomp` を読み込めません。
+
 OtoRoom は Windows 10 / 11 x64 向けに開発中の作曲ソフトです。ピアノロールで音符を入力し、歌声・楽器・録音を重ねて、楽曲や歌詞付きの動画に書き出せます。まずは内蔵のピアノとドラムだけで始められます。
 
 [最初の一曲](#インストールと最初の一曲) ・ [ピッチ補正](#録った歌のピッチ補正と逆再生) ・ [歌詞出力](#歌詞ファイルの出力) ・ [4小節の練習曲](#4小節の練習曲) ・ [キー早見表](#キー早見表) ・ [困ったとき](#困ったとき) ・ [利用規約](TERMS.md) ・ [バグ報告](https://docs.google.com/forms/d/e/1FAIpQLSdoQotzB_e3wuvpzrbm6M7mXw-AEeAKbOCIV47WeYCTkg84yw/viewform)

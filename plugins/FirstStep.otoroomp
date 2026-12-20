@@ -1,0 +1,18 @@
+{
+  "formatVersion": 1,
+  "id": "example.first-step",
+  "name": "はじめの一歩",
+  "version": "1.0.0",
+  "windows": [
+    {
+      "id": "player",
+      "name": "ミニプレイヤー",
+      "controls": [
+        { "type": "status" },
+        { "type": "meter" },
+        { "type": "command", "target": "playPause" },
+        { "type": "command", "target": "stop" }
+      ]
+    }
+  ]
+}

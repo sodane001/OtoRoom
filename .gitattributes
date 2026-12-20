@@ -1,0 +1,4 @@
+output/pdf/*.pdf binary
+plugins/*.otoroomp text eol=lf
+plugins/*.json text eol=lf
+plugins/*.md text eol=lf

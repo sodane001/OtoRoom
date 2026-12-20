@@ -1,0 +1,81 @@
+{
+  "formatVersion": 1,
+  "id": "example.glass-garden",
+  "name": "Glass Garden",
+  "version": "1.0.0",
+  "author": "OtoRoom",
+  "description": "透明感のある鍵盤と、音の輪郭を残す粒の細かいエコー。演奏パネルから音色を試してみましょう。",
+  "instruments": [
+    {
+      "id": "bell",
+      "name": "硝子の鍵盤",
+      "tags": "ベル 鍵盤 透明 Bell",
+      "description": "高い倍音がきらめき、静かに消える鍵盤です。",
+      "baseSound": 200,
+      "tone": {
+        "harmonics": [100, 14, 38, 4, 7, 0, 18, 1, 0, 0, 4],
+        "blend": 100, "spread": 5, "volume": -2,
+        "attack": 4, "decay": 670, "sustain": 18, "release": 860
+      }
+    },
+    {
+      "id": "mist",
+      "name": "朝もやパッド",
+      "tags": "パッド 柔らかい Pad",
+      "description": "基音と低い倍音にゆっくり揺れるフィルターを重ねます。",
+      "baseSound": 200,
+      "tone": {
+        "harmonics": [100, 46, 16, 6, 3, 1], "blend": 82, "spread": 11,
+        "attack": 188, "decay": 690, "sustain": 78, "release": 915,
+        "filter": 1, "cutoff": 1860, "resonance": 8, "rate": 4, "depth": 21, "volume": -4
+      }
+    }
+  ],
+  "effects": [
+    {
+      "id": "dew",
+      "name": "朝露エコー",
+      "tags": "反射 遅延 コーラス echo",
+      "description": "原音にコーラスと反射を重ねます。「距離」で遅延と反復を、「揺れ」でコーラスの量を変えます。",
+      "mix": 78,
+      "stages": [
+        { "kind": "chorus", "a": 6, "b": 38 },
+        { "kind": "delay", "mix": 46 }
+      ],
+      "knobs": [
+        {
+          "name": "距離", "initial": 42,
+          "links": [
+            { "stage": 1, "param": "a", "from": 90, "to": 570 },
+            { "stage": 1, "param": "b", "from": 17, "to": 72 }
+          ]
+        },
+        {
+          "name": "揺れ", "initial": 35,
+          "links": [{ "stage": 0, "param": "mix", "from": 0, "to": 68 }]
+        }
+      ]
+    }
+  ],
+  "windows": [
+    {
+      "id": "garden",
+      "name": "硝子の演奏室",
+      "tags": "演奏 鍵盤",
+      "controls": [
+        { "type": "status" },
+        { "type": "meter" },
+        { "type": "heading", "label": "音色を選ぶ" },
+        { "type": "preview", "target": "bell", "label": "硝子の鍵盤を聴く" },
+        { "type": "instrument", "target": "bell", "label": "硝子の鍵盤を使う" },
+        { "type": "newInstrument", "target": "mist", "label": "朝もやパッドを別のアイテムに" },
+        { "type": "heading", "label": "響きを作る" },
+        { "type": "effect", "target": "dew", "label": "朝露エコーを追加" },
+        { "type": "tool", "target": "fxpanel", "label": "ノブで距離と揺れを調整" },
+        { "type": "command", "target": "playPause" },
+        { "type": "command", "target": "stop" },
+        { "type": "text", "label": "音符を入力してから再生します。エコーはボタンを押すたびに 1 個追加されます。" }
+      ]
+    }
+  ]
+}
