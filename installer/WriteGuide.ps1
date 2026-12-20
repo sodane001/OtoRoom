@@ -2,6 +2,9 @@ param([string]$Output = 'build/OtoRoom/図解ガイド.html')
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $template=Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'Guide.template.html')
+$version=([xml](Get-Content -Raw -LiteralPath (Join-Path $root 'src/OtoRoom.csproj'))).Project.PropertyGroup.Version
+if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected a three-part OtoRoom version.' }
+$template=$template.Replace('{{AppVersion}}',$version)
 # Capture only fixed test scenes created with isolated test profiles.
 # Record shows the generated input test, never an actual recording device.
 $allowed='Logo','NewInstruments','Tempo','RampSettings','Scale','Progression','Backing','DrumRoll','Motion','MotionSynth','MotionPen','MotionRange','Presets','Expression','Breaths','Chorus','Humanize','Record','Master','Visualizer','LyricsFilm','ExportFilm'

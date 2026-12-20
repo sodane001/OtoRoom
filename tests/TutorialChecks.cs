@@ -8,14 +8,20 @@ static partial class Studio16Checks
 {
     static void TutorialChecks(Studio s,Action<string> view)
     {
-        Check(Lesson.Latest==22&&Lesson.From("fresh")==0&&Lesson.From("0.0.14.0")==14&&Lesson.From("0.0.15")==15,
+        Check(UI.Version=="1.0.0"&&typeof(UI).Assembly.GetName().Version==new Version(1,0,0,0),
+            "1.0.0 product version and Windows assembly version");
+        Check(Lesson.Latest==22&&Lesson.From("fresh")==0&&Lesson.From("0.1.0.0")==0&&Lesson.From("0.0.14.0")==14&&Lesson.From("0.0.15")==15,
             "installer version, file or product version, fresh install");
+        Check(Lesson.For(0).Length==44&&Lesson.For(Lesson.From("0.0.21.0")).Length==2&&
+            new[]{"0.0.22","0.0.22.0","1.0.0","1.0.0.0","same"}.All(v=>Lesson.For(Lesson.From(v)).Length==0),
+            "major version rollover preserves all lessons and skips chapters already covered by 0.0.22");
         var newest=Lesson.For(16);var previous=Lesson.For(15);var upgrade=Lesson.For(14);
         Check(newest.Length==17&&newest.Count(l=>l.Since==17)==9&&previous.Count(l=>l.Since==16)==14&&upgrade.Length==previous.Length+1&&upgrade[0].Since==15&&
             Lesson.For(13).Select(l=>l.Since).Distinct().SequenceEqual(new[]{14,15,16,17,18,19,20,21,22}),"only new tutorials including skipped releases");
         Check(Lesson.For(18).Length==5&&Lesson.For(19).First().Diagram=="mp4api"&&Lesson.For(20).First().Diagram=="vocaloidSync"&&
             Lesson.For(21).Select(c=>c.Diagram).SequenceEqual(new[]{"voiceShape","voiceCapture"})&&
-            Lesson.For(22).Length==0&&Tutorial.Run(["--tutorial-only=0.0.22.0"])&&!Tutorial.Run(["--mcp"])&&!Tutorial.Run(["曲.otoroom"]),"same-version setup exits, normal startup and MCP unaffected");
+            Tutorial.Run(["--tutorial-only=0.0.22.0"])&&Tutorial.Run(["--tutorial-only=1.0.0.0"])&&
+            !Tutorial.Run(["--mcp"])&&!Tutorial.Run(["曲.otoroom"]),"same-version setup exits, normal startup and MCP unaffected");
         Check(Lesson.All.All(l=>s.Workspace.All.Any(t=>t.Id==l.Tool)),"all lessons target real dockable tools");
         void Capture(Window window,string name)
         {

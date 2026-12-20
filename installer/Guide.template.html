@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>OtoRoom 0.0.22 ｜ 図解ガイド</title>
+<title>OtoRoom {{AppVersion}} ｜ 図解ガイド</title>
 <style>
 * { box-sizing:border-box }
 :root { font-family: "Yu Gothic UI","Hiragino Kaku Gothic ProN",Meiryo,sans-serif; color-scheme:dark; --ink:#f1f5f5; --muted:#acb5bf; --soft:#c7cfd6; --dark:#141618; --panel:#1c1f22; --boundary:#363b40; --accent:#6ae6d3; --light:#93c3ff; --hot:#ffcc80; --side:237px; --top:59px; scroll-padding-top:calc(var(--top) + 25px) }
@@ -81,7 +81,7 @@ dialog button { color:var(--accent); background:#243737; padding:2px 13px; margi
 @media print { :root{color-scheme:light; --ink:black; --muted:#444; --soft:#222; --accent:#14675c; --dark:white; --panel:white; --hot:#905900; --boundary:#aaa} header{position:static} aside,header a,figcaption,.lead,.keys,footer,.rect.on,dialog{display:none} header .mark,kbd{background:white} main{margin:0;padding:0} .steps{grid-template-columns:1fr;background:white} .steps button{display:block;padding:6px 12px;color:black} .steps button strong{display:inline;margin-right:8px} section{break-after:page;break-inside:avoid; padding:12px 0; border:0} section:last-of-type{break-after:auto} .photo img{max-height:49vh;object-fit:contain} }
 </style></head>
 <body id="home">
-<header><img src="{{Logo}}" width="32" height="32" alt=""><strong>OtoRoom</strong><span class="mark">0.0.22</span><b>図解ガイド</b><a href="#home">目次へ ↑</a></header>
+<header><img src="{{Logo}}" width="32" height="32" alt=""><strong>OtoRoom</strong><span class="mark">{{AppVersion}}</span><b>図解ガイド</b><a href="#home">目次へ ↑</a></header>
 <aside><input type="search" id="find" aria-label="目次を検索" placeholder="機能や操作から探す"><div id="none" role="status" hidden>該当する項目がありません</div>
 <nav aria-label="図解ガイドの目次"><h3>最初の操作</h3><a href="#NewInstruments"><b>01</b>基本操作</a>
 <h3>作曲とアレンジ</h3><a href="#Tempo"><b>02</b>テンポマップ</a>
@@ -499,7 +499,7 @@ dialog button { color:var(--accent); background:#243737; padding:2px 13px; margi
 <button type="button" aria-pressed="false" data-area="3,70,94,28"><strong><span>03</span>配置する</strong>UTAU へは新規トラックにコピーします。VOCALOID7 では初期設定で既存の音符の後に追加します。置換は確認画面で決定します。</button></div>
 <p class="tip"><b>TIP</b>未接続なら VOCALOID7 の下書きができます。再接続して空の歌声パートを選ぶと内容を送れます。</p>
 </section>
-<footer><span>OtoRoom 0.0.22　・　初期キーで説明しています。現在の割り当ては F1 で確認できます。</span><a href="#home">目次へ ↑</a></footer>
+<footer><span>OtoRoom {{AppVersion}}　・　初期キーで説明しています。現在の割り当ては F1 で確認できます。</span><a href="#home">目次へ ↑</a></footer>
 </article></main>
 <dialog aria-labelledby="zoom-name"><div><strong id="zoom-name"></strong><button autofocus>閉じる　Esc</button></div><div class="imagebox"><img alt="" title="クリックで元の大きさと全体表示を切り替えます"></div></dialog>
 <script>

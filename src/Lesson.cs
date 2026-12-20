@@ -5,13 +5,17 @@ namespace OtoRoom;
 internal sealed record Lesson(int Since,string Tool,string Label,string Title,
     string Start,string Try,string Finish,string Diagram="")
 {
-    internal static int Latest=>System.Version.Parse(UI.Version).Build;
+    // The tutorial groups still describe the 0.0.x versions that introduced
+    // them. 1.0.0 carries all of 0.0.22's lessons, with no new group.
+    internal static int Latest=>All[^1].Since;
     internal static int From(string? prior)
     {
-        if(!System.Version.TryParse(prior,out var v)||v.Major!=0||v.Minor!=0||v.Build<1)return 0;
-        return v.Build;
+        if(prior=="same")return Latest;
+        if(!System.Version.TryParse(prior,out var v)||v.Build<0)return 0;
+        if(v.Major>=1)return Latest;
+        return v.Minor==0?v.Build:0;
     }
-    internal static Lesson[] For(int previous)=>All.Where(c=>c.Since>previous&&c.Since<=Latest).ToArray();
+    internal static Lesson[] For(int previous)=>All.Where(c=>c.Since>previous).ToArray();
     internal static readonly Lesson[] All=[
         new(1,"roll","最初の一曲","ピアノロールにメロディを描く",
             "起動画面で曲名と作業フォルダーを指定し、「作成して開く」を押します。あとから起動画面の一覧で曲を選べます。",

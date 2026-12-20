@@ -3,8 +3,9 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $root
 $version = (Get-Item -LiteralPath 'build/OtoRoom/OtoRoom.exe').VersionInfo.ProductVersion
-if ($version -ne '0.0.22') { throw 'Build 0.0.22 first.' }
-$work = Join-Path $root ('checks/Studio022/Setup-' + [guid]::NewGuid().ToString('N'))
+$expected = ([xml](Get-Content -Raw -LiteralPath 'src/OtoRoom.csproj')).Project.PropertyGroup.Version
+if ($version -ne $expected) { throw "Build $expected first." }
+$work = Join-Path $root ('checks/Setup-' + $version + '-' + [guid]::NewGuid().ToString('N'))
 [void](New-Item -ItemType Directory -Path $work)
 $work = (Resolve-Path -LiteralPath $work).Path
 function Test-OtoRoomInstaller([string]$release, [string]$name, [string]$dest, [string]$prior) {
@@ -29,7 +30,7 @@ function Get-OtoRoomAssociation {
     return [Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\Software\Classes\OtoRoom.Project\shell\open\command','','')
 }
 $assoc = Get-OtoRoomAssociation
-$priorVersions = if ($Quick) { @('fresh','0.0.21') } else { @('fresh','0.0.14','0.0.15','0.0.16','0.0.17','0.0.18','0.0.19','0.0.20','0.0.21') }
+$priorVersions = if ($Quick) { @('fresh','0.0.22') } else { @('fresh','0.0.14','0.0.15','0.0.16','0.0.17','0.0.18','0.0.19','0.0.20','0.0.21','0.0.22') }
 foreach ($previous in $priorVersions) {
     $dir = Join-Path $work "from-$previous"
     [void](New-Item -ItemType Directory -Path $dir)
